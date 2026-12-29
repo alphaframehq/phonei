@@ -50,6 +50,14 @@ public class MainActivity extends Activity {
     int bg,panel,line,fg,muted,accent,onAccent;
     UiDesign design;
     String page="home",devToken="";
+    final DevProviderSession devProviderSession=new DevProviderSession(run -> runOnUiThread(run));
+    DevProviderDialog devProviderDialog;
+    boolean devProviderEnabled(){return DevProviderDialog.allowed(this)&&devProviderSession.enabled();}
+    void closeDevProviderDialog(){if(devProviderDialog!=null){devProviderDialog.close();devProviderDialog=null;}}
+    void openDevProviderDialog(){
+        if(!DevProviderDialog.allowed(this)||!foreground)return;
+        closeDevProviderDialog();devProviderDialog=new DevProviderDialog(this,devProviderSession);devProviderDialog.show();
+    }
     final PageTrail navigation=new PageTrail();
     JSONArray messages=new JSONArray();
     AlertDialog activeDialog;
@@ -183,13 +191,14 @@ public class MainActivity extends Activity {
         else if(page.equals("home"))updateState(sharedDraft ? analysisStatus() : modeStatus());
     }
     @Override protected void onPause(){
+        closeDevProviderDialog();devProviderSession.disable();
         foreground=false;stopSpeech();stopReading();stopWake();cancelPack();cancelReader();
         if(activeDialog!=null){activeDialog.dismiss();activeDialog=null;}
         if(menuDrawer!=null){menuDrawer.dismiss();menuDrawer=null;}
         // A cloud response may finish after leaving the screen. Cancel and ignore it.
         cancelCloud();persist();super.onPause();
     }
-    @Override protected void onDestroy(){cloud.close();reader.close();personalWake.close();stopSpeech();if(tts!=null)tts.shutdown();super.onDestroy();}
+    @Override protected void onDestroy(){closeDevProviderDialog();devProviderSession.close();cloud.close();reader.close();personalWake.close();stopSpeech();if(tts!=null)tts.shutdown();super.onDestroy();}
     @Override public void onBackPressed(){
         if(!page.equals("home"))backPage();
         else if(capturingWake){stopWake();updateState(tr("Stopped","रोक दिया"));}
@@ -246,6 +255,7 @@ public class MainActivity extends Activity {
 
     void go(String target){displayPage(navigation.go(target));}
     void displayPage(String target){
+        closeDevProviderDialog();
         if(!target.equals("home")&&page.equals("home")&&input!=null)draft=input.getText().toString();
         stopSpeech();stopReading();stopWake();cancelCloud();cancelPack();cancelReader();page=target;
         if(target.equals("home"))home();
@@ -283,6 +293,7 @@ public class MainActivity extends Activity {
     void home(){HomeScreen.render(this);}
     String modeStatus(){
         if(store.str("mode","Cloud").equals("Offline"))return tr("Offline commands","ऑफ़लाइन कमांड");
+        if(devProviderEnabled())return safety("Development AI session · confirm every request","डेवलपमेंट AI सेशन · हर अनुरोध की पुष्टि");
         if(CloudClient.validEndpoint(store.str("server","")))return tr("Cloud configured · confirm before sending","क्लाउड सेटअप · भेजने से पहले पुष्टि");
         return tr("Local commands ready · cloud needs setup","लोकल कमांड तैयार · क्लाउड सेटअप बाकी");
     }
@@ -359,6 +370,9 @@ public class MainActivity extends Activity {
         stopWake();
         String raw=input.getText().toString().trim();
         if(raw.isEmpty())return;
+        if(devProviderSession.containsSecret(raw)){
+            input.setText("");append("assistant",safety("Private request blocked. Do not put the provider key in chat.","निजी अनुरोध रोका गया। प्रदाता कुंजी चैट में न डालें।"));return;
+        }
         if(workflow!=null&&!workflow.done()){
             if(!sharedDraft&&Command.parse(raw).kind==Command.Kind.CANCEL){
                 input.setText("");
@@ -387,7 +401,7 @@ public class MainActivity extends Activity {
             sharedDraft=false;researchSource="";go("home");
         }
         RequestRouter.Decision plan=RequestRouter.plan(raw,analysis,store.routes(),store.suggestionRoutes(),
-            store.str("mode","Cloud").equals("Offline"),CloudClient.validEndpoint(store.str("server","")));
+            store.str("mode","Cloud").equals("Offline"),devProviderEnabled()||CloudClient.validEndpoint(store.str("server","")));
         Command command=plan.command;
         if(command!=null&&(command.kind==Command.Kind.DIAL||command.kind==Command.Kind.SMS))append("user",tr("Private phone command","निजी फ़ोन कमांड"));
         else if(Command.safeCloudCandidate(raw))append("user",raw);
@@ -421,6 +435,18 @@ public class MainActivity extends Activity {
         }
     }
     void cloudPrompt(String prompt,String role,String sourceHost){
+        if(devProviderEnabled()){
+            DevProviderSession.Review reviewed=devProviderSession.review();
+            if(reviewed==null)return;
+            String source=sourceHost.isEmpty()?"":sourceHost+"\n\n";
+            activeDialog=dialogBuilder().setTitle(safety("Send to development AI?","डेवलपमेंट AI को भेजें?"))
+                .setMessage(source+reviewed.target.provider.label+"\n"+reviewed.target.endpoint(reviewed.model)+"\n"+reviewed.model
+                    +"\n\n"+safety("This one request uses your provider key and may incur charges. The selected endpoint receives the text shown below. No tool or action execution, no automatic fallback.","यह एक अनुरोध आपकी प्रदाता कुंजी से भेजा जाएगा और शुल्क लग सकता है। नीचे दिखाया गया टेक्स्ट जाएगा। कोई टूल, कार्रवाई या स्वतः फ़ॉलबैक नहीं।")
+                    +"\n\n"+DevProviderClient.reviewedText(prompt,role))
+                .setNegativeButton(tr("Cancel","रद्द"),(d,w)->append("assistant",tr("Not sent.","नहीं भेजा गया।")))
+                .setPositiveButton(safety("Send once","एक बार भेजें"),(d,w)->askDevProvider(reviewed,prompt,role)).create();
+            activeDialog.show();return;
+        }
         String server=store.str("server","");
         String source = sourceHost.isEmpty() ? "" : tr("Source shown on this phone","इस फ़ोन पर दिखाया गया स्रोत") + " · " + sourceHost + "\n\n";
         activeDialog=dialogBuilder().setTitle(safety("Send to cloud AI?","क्लाउड AI को भेजें?"))
@@ -431,6 +457,24 @@ public class MainActivity extends Activity {
             .setNegativeButton(tr("Cancel","रद्द"),(d,w)->append("assistant",tr("Not sent.","नहीं भेजा गया।")))
             .setPositiveButton(safety("Send once","एक बार भेजें"),(d,w)->askCloud(server,prompt,role)).create();
         activeDialog.show();
+    }
+    void askDevProvider(DevProviderSession.Review review,String prompt,String role){
+        if(!foreground||getSystemService(KeyguardManager.class).isDeviceLocked()
+            ||!DevProviderDialog.allowed(this)||store.str("mode","Cloud").equals("Offline")
+            ||!devProviderSession.stillCurrent(review)||!Command.safeCloudCandidate(prompt)
+            ||devProviderSession.containsSecret(prompt)){
+            append("assistant",safety("Development request not sent. Review the current session.","डेवलपमेंट अनुरोध नहीं भेजा गया। वर्तमान सेशन की समीक्षा करें।"));return;
+        }
+        activeCloud=true;send.setText(tr("Stop","रोकें"));updateState(tr("Thinking…","सोच रहा है…"));
+        boolean started=devProviderSession.send(review,prompt,role,(pageResult,answer,error)->{
+            activeCloud=false;
+            if(!foreground||!page.equals("home")||!devProviderSession.stillCurrent(review))return;
+            send.setText(tr("Send ↑","भेजें ↑"));updateState(modeStatus());
+            if(error!=null)append("assistant",safety("Development AI request failed. No automatic retry or fallback.","डेवलपमेंट AI अनुरोध विफल। स्वतः दोबारा प्रयास या फ़ॉलबैक नहीं।")+"\n"+error);
+            else append("assistant",safety("Development AI response (untrusted):","डेवलपमेंट AI उत्तर (अविश्वसनीय):")+"\n"+answer);
+        });
+        if(!started){activeCloud=false;send.setText(tr("Send ↑","भेजें ↑"));updateState(modeStatus());
+            append("assistant",safety("Development request not sent. Check the session or shorten the text.","डेवलपमेंट अनुरोध नहीं भेजा गया। सेशन या टेक्स्ट की लंबाई जाँचें।"));}
     }
     void askCloud(String server,String prompt,String role){
         if(!foreground||getSystemService(KeyguardManager.class).isDeviceLocked())return;
@@ -443,7 +487,7 @@ public class MainActivity extends Activity {
             if(ok)readAnswer(answer);
         });
     }
-    void cancelCloud(){if(activeCloud){cloud.cancel();activeCloud=false;if(send!=null)send.setText(tr("Send ↑","भेजें ↑"));}}
+    void cancelCloud(){devProviderSession.cancel();if(activeCloud){cloud.cancel();activeCloud=false;if(send!=null)send.setText(tr("Send ↑","भेजें ↑"));}}
     void review(Command command) {
         review(command, false);
     }
@@ -695,6 +739,12 @@ public class MainActivity extends Activity {
                 base(tr("Intelligence router","इंटेलिजेंस राउटर"),false);
                 choose(tr("Intelligence mode","बुद्धिमत्ता मोड"),"mode",new String[]{"Cloud","Offline"},"Cloud");
                 row(tr("Development AI server","डेवलपमेंट AI सर्वर"),store.str("server","Not configured"),()->serverDialog());
+                if(DevProviderDialog.allowed(this)){
+                    DevProviderSession.Review selected=devProviderSession.review();
+                    row(safety("Development API tester","डेवलपमेंट API परीक्षक"),
+                        selected==null?safety("OpenRouter, Gemini or compatible HTTPS · session only","OpenRouter, Gemini या compatible HTTPS · केवल सेशन")
+                            :selected.target.provider.label+" · "+selected.model,()->openDevProviderDialog());
+                }
                 label(content,tr("Local commands require no model. Optional local chat models and background wake service are not included. The trained wake detector is a foreground prototype.","लोकल कमांड को मॉडल की ज़रूरत नहीं। लोकल चैट मॉडल और बैकग्राउंड वेक सेवा नहीं हैं। सीखा वेक डिटेक्टर फ़ोरग्राउंड प्रयोग है।"),14,muted);
                 break;
             case "memory":
