@@ -40,7 +40,7 @@ public class CommandTest {
             "set timer for five minutes; cancel","cancel five minute timer","alarm five am",
             "दो सेकंड का टाइमर लगाओ","एक मिनट का टाइमर मत लगाओ","शून्य मिनट का टाइमर लगाओ",
             "minus paanch minute ka timer lagao","paanch minute ka timer mat lagao",
-            "temporizador de cinco minutos","五分のタイマー","৫ মিনিটের টাইমার সেট করুন"})
+            "五分のタイマー","৫ মিনিটের টাইমার সেট করুন"})
             check(invalid,"UNKNOWN:0");
         if(!Command.parse("Search for five minute timer").arg.equals("five minute timer")
             || !Command.parse("SMS 9876543210: पाँच मिनट का टाइमर लगाओ").body.equals("पाँच मिनट का टाइमर लगाओ"))
@@ -89,6 +89,51 @@ public class CommandTest {
         check("Abre la calculadora","CALCULATOR:0");
         check("abre los ajustes","SETTINGS:0");
         check("temporizador de 5 minutos","TIMER:5");
+        String[] spanishWords={"un","dos","tres","cuatro","cinco","seis","siete","ocho","nueve","diez"};
+        String[] frenchWords={"une","deux","trois","quatre","cinq","six","sept","huit","neuf","dix"};
+        String[] portugueseWords={"um","dois","três","quatro","cinco","seis","sete","oito","nove","dez"};
+        for(int i=0;i<10;i++){
+            String expected="TIMER:"+(i+1);
+            check("temporizador de "+spanishWords[i]+(i==0?" minuto":" minutos"),expected);
+            check("minuteur "+(i==0?"d’":"de ")+frenchWords[i]+(i==0?" minute":" minutes"),expected);
+            check("temporizador de "+portugueseWords[i]+(i==0?" minuto":" minutos"),expected);
+        }
+        check("minuteur d'une minute","TIMER:1");
+        check("minuteur une minute","TIMER:1");
+        check("temporizador un minuto","TIMER:1");
+        check("temporizador um minuto","TIMER:1");
+        check("temporizador três minutos","TIMER:3");
+        for(String unknown:new String[]{"no temporizador de cinco minutos","não temporizador de cinco minutos",
+            "ne lance pas le minuteur de cinq minutes","temporizador de cinco segundos",
+            "minuteur de cinq secondes","temporizador de dois segundos","temporizador de cero minutos",
+            "temporizador de menos cinco minutos","minuteur de onze minutes","temporizador de onze minutos",
+            "temporizador de cinco minutos; abre la cámara","minuteur de cinq minutes et ouvre la calculatrice",
+            "temporizador de dois minutos e abra a câmera","temporizador de um minutos","temporizador de un minutos",
+            "minuteur d’une minutes","minuteur de une minute","temporizador de dos minuto",
+            "temporizador de dois minuto","minuteur de deux minute","cinco minutos","五分のタイマー"}){
+            check(unknown,"UNKNOWN:0");
+        }
+        if(!LanguageEngine.detect("temporizador de cinco minutos","Auto").equals("Auto")
+            || !LanguageEngine.detect("temporizador de seis minutos","Auto").equals("Auto")
+            || !LanguageEngine.detect("temporizador de cinco minutos","es").equals("es")
+            || !LanguageEngine.detect("temporizador de cinco minutos","pt").equals("pt")
+            || !LanguageEngine.detect("temporizador de cinco minutos","fr").equals("Auto")
+            || !LanguageEngine.detect("temporizador de dois minutos","Auto").equals("pt")
+            || !LanguageEngine.detect("temporizador de dos minutos","Auto").equals("es")
+            || !LanguageEngine.detect("minuteur de cinq minutes","Auto").equals("fr"))
+            throw new AssertionError("global word timer language ambiguity");
+        if(!Command.parse("busca temporizador de cinco minutos").arg.equals("temporizador de cinco minutos")
+            || !Command.parse("SMS 5550100: minuteur de cinq minutes").body.equals("minuteur de cinq minutes"))
+            throw new AssertionError("global timer number words must not rewrite text payloads");
+        RequestRouter.Decision globalSpoken=RequestRouter.plan("minuteur de cinq minutes",false,
+            java.util.Collections.emptyMap(),java.util.Collections.emptyMap(),true,false);
+        if(globalSpoken.route!=RequestRouter.Route.ACTION_REVIEW||globalSpoken.command.value!=5
+            ||ActionApproval.canRemember(globalSpoken.command,globalSpoken.directAction,false))
+            throw new AssertionError("global word timer still requires per-request action review");
+        RequestRouter.Decision externalGlobalSpoken=RequestRouter.plan("minuteur de cinq minutes",true,
+            java.util.Collections.emptyMap(),java.util.Collections.emptyMap(),false,true);
+        if(externalGlobalSpoken.route!=RequestRouter.Route.CLOUD_ANALYSIS)
+            throw new AssertionError("shared global timer phrase remains analysis only");
         check("busca Museo del Prado","SEARCH:0");
         check("ouvre la calculatrice","CALCULATOR:0");
         check("minuteur de 7 minutes","TIMER:7");
