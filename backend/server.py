@@ -22,6 +22,7 @@ from provider_protocol import (MAX_RESPONSE, ProviderError, ProviderTarget, enco
 
 MAX_BODY = 16_384
 MAX_ACTIVATION_BODY = 1_024
+REQUEST_BODY_TIMEOUT_SECONDS = 10
 MAX_TEXT = 2_000
 ROLES = {
     "route": "Identify the user's broad intent and ask for missing details. Describe a supported next step in plain text. Never invent device state or claim to perform an action.",
@@ -60,6 +61,34 @@ def validate_translations(answer, chunk):
 
 class InputError(Exception):
     pass
+
+
+def read_request_body(stream, connection, length, limit, *, timeout=REQUEST_BODY_TIMEOUT_SECONDS):
+    """Read an admitted body within both a byte cap and a total monotonic deadline.
+
+    This starts after header validation; it is not a header, proxy or provider
+    deadline. Preserve the socket inactivity setting for subsequent response I/O.
+    """
+    if type(length) is not int or not 0 < length <= limit:
+        raise InputError("Payload too large")
+    deadline = time.monotonic() + timeout
+    previous = connection.gettimeout()
+    data = bytearray()
+    try:
+        while len(data) < length:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError("Request body deadline exceeded")
+            connection.settimeout(remaining if previous is None else min(previous, remaining))
+            chunk = stream.read1(min(8192, length - len(data)))
+            if time.monotonic() >= deadline:
+                raise TimeoutError("Request body deadline exceeded")
+            if not chunk:
+                raise InputError("Incomplete request")
+            data.extend(chunk)
+        return bytes(data)
+    finally:
+        connection.settimeout(previous)
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -216,6 +245,7 @@ def handler_for(access_token, provider, budget, *, sessions=None,
 
     class Handler(BaseHTTPRequestHandler):
         server_version = "Phonei/0.3"
+        body_timeout = REQUEST_BODY_TIMEOUT_SECONDS
 
         def log_message(self, *_args):
             pass  # No prompt, IP, headers, request path or response content in logs.
@@ -281,12 +311,12 @@ def handler_for(access_token, provider, budget, *, sessions=None,
                     if (len(lengths) == 1 and lengths[0].isascii() and lengths[0].isdigit()
                             and 0 < int(lengths[0]) <= MAX_ACTIVATION_BODY):
                         length = int(lengths[0])
-                        raw = self.rfile.read(length)
-                        if len(raw) == length:
-                            body = json.loads(raw.decode("utf-8"), object_pairs_hook=distinct_fields)
-                            if isinstance(body, dict) and set(body) == {"invitation"}:
-                                invitation = body["invitation"]
-                except (ValueError, UnicodeError, OSError, RecursionError):
+                        raw = read_request_body(self.rfile, self.connection, length, MAX_ACTIVATION_BODY,
+                                                timeout=self.body_timeout)
+                        body = json.loads(raw.decode("utf-8"), object_pairs_hook=distinct_fields)
+                        if isinstance(body, dict) and set(body) == {"invitation"}:
+                            invitation = body["invitation"]
+                except (InputError, ValueError, UnicodeError, OSError, RecursionError):
                     pass
             try:
                 status, result = sessions.redeem_invitation(invitation, invite_attempts)
@@ -334,9 +364,8 @@ def handler_for(access_token, provider, budget, *, sessions=None,
                 if not 0 < length <= MAX_BODY:
                     self.reply(413, {"error": "Payload too large"})
                     return
-                raw = self.rfile.read(length)
-                if len(raw) != length:
-                    raise InputError("Incomplete request")
+                raw = read_request_body(self.rfile, self.connection, length, MAX_BODY,
+                                        timeout=self.body_timeout)
                 text, language, request_id = validate_request(json.loads(raw),role=="localize")
             except (InputError, ValueError, UnicodeDecodeError, TimeoutError) as exc:
                 self.reply(400, {"error": str(exc) if isinstance(exc, InputError) else "Invalid JSON"})
