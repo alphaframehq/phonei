@@ -1,0 +1,49 @@
+# TEMPLATE ONLY. Install/start only through separately approved CI deployment.
+[Unit]
+Description=Phonei private staging gateway
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=60
+StartLimitBurst=3
+ConditionPathExists=/opt/phonei/current/backend/server.py
+
+[Service]
+Type=simple
+User=phonei-staging
+Group=phonei-staging
+WorkingDirectory=/opt/phonei/current
+EnvironmentFile=/etc/phonei/gateway.env
+EnvironmentFile=/etc/phonei/staging-limits.env
+# Override any conflicting env-file entries. Invitation activation stays off.
+ExecStartPre=/usr/bin/python3 -c "import sys; sys.exit(0 if sys.version_info[:2] == (3, 12) else 1)"
+ExecStart=/usr/bin/env PORT=8080 PHONEI_SESSION_DB=/var/lib/phonei/sessions.sqlite3 PHONEI_ENABLE_INVITE_ACTIVATION=0 /usr/bin/python3 -B backend/server.py
+StateDirectory=phonei
+StateDirectoryMode=0700
+UMask=0077
+Restart=on-failure
+RestartSec=3s
+TimeoutStopSec=30s
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ProtectProc=invisible
+RestrictSUIDSGID=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+ReadOnlyPaths=/opt/phonei
+ReadWritePaths=/var/lib/phonei
+TasksMax=64
+MemoryMax=256M
+CPUQuota=100%
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

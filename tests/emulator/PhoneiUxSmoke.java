@@ -120,8 +120,9 @@ public final class PhoneiUxSmoke extends Instrumentation {
         tap("Menu");tap("Settings");await("Phonei engines");
         checkpoint("settings","Phonei engines",false);
         if(expandedProfile())checkpoint("expanded-settings-voice","Voice & wake word",false);
-        else requireReachable("Voice & wake word");
-        requireReachable("Permissions & privacy");
+        else requireReadableTarget("Voice & wake word");
+        // Privacy is the final Settings card. The checkpoint must expose the complete,
+        // 48dp actionable card using fresh scroll/touch fallback at every font scale.
         checkpoint("settings-privacy","Permissions & privacy",false);
         backHome();
 
@@ -795,7 +796,7 @@ public final class PhoneiUxSmoke extends Instrumentation {
     private AccessibilityNodeInfo requireReadableTarget(String label){
         long until=SystemClock.uptimeMillis()+24000;
         boolean forward=true,showRequested=false;
-        int pageMoves=0;
+        int pageMoves=0,fallbackMoves=0;
         Rect lastViewport=new Rect(),lastBounds=new Rect();
         while(SystemClock.uptimeMillis()<until){
             waitPackage(APP);
@@ -827,16 +828,16 @@ public final class PhoneiUxSmoke extends Instrumentation {
             }
             boolean moved=container.performAction(forward?AccessibilityNodeInfo.ACTION_SCROLL_FORWARD:AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD);
             if(moved){
-                SystemClock.sleep(280);
+                fallbackMoves=0;SystemClock.sleep(280);
                 // A stale accessibility scroll can report success without movement.
                 // Every other page retry uses a real bounded gesture in the viewport.
                 if(++pageMoves%2==0)nudgeScroll(viewport,forward);
-            }else if(forward){
-                // Try a real forward gesture before reversing; then check the opposite range.
-                nudgeScroll(viewport,true);forward=false;
             }else{
-                nudgeScroll(viewport,false);
-                SystemClock.sleep(200);
+                // A transiently false native scroll at the top is not proof of the end.
+                // Sweep a bounded series of real nudges toward the requested range before
+                // reversing, re-querying fresh bounds after every gesture.
+                nudgeScroll(viewport,forward);
+                if(++fallbackMoves>=8){forward=!forward;fallbackMoves=0;}
             }
         }
         throw new AssertionError("Could not expose complete actionable control "+label+" bounds="+lastBounds+" viewport="+lastViewport);
@@ -906,7 +907,7 @@ public final class PhoneiUxSmoke extends Instrumentation {
         if(permission)waitPermissionController();else waitPackage(APP);
         if("device-tools".equals(name))requireReadableTarget(label);
         else if("home-device-target".equals(name))requireReadableTarget(label);
-        else if(expandedProfile()&&("expanded-settings-voice".equals(name)||"settings-privacy".equals(name)))requireReadableTarget(label);
+        else if("settings-privacy".equals(name)||"expanded-settings-voice".equals(name))requireReadableTarget(label);
         else if(label!=null)await(label);
         if(expandedProfile()){
             if("home".equals(name))verifyExpandedComposer(null);

@@ -43,11 +43,12 @@ adb shell am instrument -w -r com.phonei.emulator.tests/com.phonei.emulator.Phon
 if [ "$status" -ne 0 ] || grep -Fq 'shortMsg=Process crashed' "$out/result.log"; then
     bash scripts/print-emulator-crash.sh || true
 fi
-test "$status" -eq 0
-grep -Fq 'PHONEI_SMOKE_PASS cases=4' "$out/result.log"
-grep -Eq '^INSTRUMENTATION_CODE: -1[[:space:]]*$' "$out/result.log"
+baseline_failed=0
+test "$status" -eq 0 && grep -Fq 'PHONEI_SMOKE_PASS cases=4' "$out/result.log" && grep -Eq '^INSTRUMENTATION_CODE: -1[[:space:]]*$' "$out/result.log" || baseline_failed=1
 
 # Separate synthetic no-network developer provider profile: never Fetch/Test/Send.
+# Always run from cleared app data even when another independent suite fails.
+# Both suites must pass; this preserves failure while collecting all evidence.
 adb shell pm clear com.phonei.app.dev
 status=0
 adb shell am instrument -w -r com.phonei.emulator.tests/com.phonei.emulator.DevProviderSmoke | tee "$out/dev-provider.log" || status=$?
@@ -57,3 +58,5 @@ fi
 test "$status" -eq 0
 grep -Fq 'PHONEI_DEV_PROVIDER_PASS' "$out/dev-provider.log"
 grep -Eq '^INSTRUMENTATION_CODE: -1[[:space:]]*$' "$out/dev-provider.log"
+
+test "$baseline_failed" -eq 0
