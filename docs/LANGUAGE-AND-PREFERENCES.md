@@ -1,0 +1,46 @@
+# Phonei languages and preferences
+
+Phonei's local command parser recognizes a fixed set of phrases. It is not a general-purpose translator or a promise that every app, phone, or phrase is supported.
+
+## First use
+
+1. In Phonei's settings, open **Language & appearance**. Leave **App language** and **AI reply language** on **Auto**, or select the language you want for each.
+2. In **Voice & wake word**, choose **Voice language** (shown when on-device recognition is available) if you want a fixed recognizer language. Voice still depends on Android's available recognition service and sound/language packs. Typing does not require microphone access.
+3. Try a typed command below. Check the proposed action and any argument before proceeding. Phonei may ask for an Android permission, may open another app or settings page, or may report that no compatible handler is installed.
+4. When a non-bundled interface language is selected, Phonei shows an English fallback if its UI pack is missing. The optional pack download requires a configured cloud gateway and confirmation. It requests translations only for Phonei's fixed public UI labels; the downloaded pack can then be used offline.
+
+## What to try
+
+| Typed example | Parsed intent |
+|---|---|
+| Open Wi-Fi settings | Wi-Fi settings |
+| calculator kholo | Calculator |
+| सुबह ७ बजे का अलार्म लगाओ | Alarm at 7:00 a.m. |
+| Abre la calculadora | Calculator |
+| minuteur de 7 minutes | Seven-minute timer |
+| Suche nach Café Berlin | Search with “Café Berlin” |
+| pesquise por Museu do Amanhã | Search with “Museu do Amanhã” |
+| مؤقت لمدة ٥ دقائق | Five-minute timer |
+| buka pengaturan | System settings |
+| 東京を検索。 | Search with “東京” |
+
+The seven global command modules (Spanish, French, German, Portuguese, Arabic, Indonesian and Japanese) cover documented subsets of calculator, camera, settings, Wi-Fi settings, weather, cancel, minute timers, search and maps. Selected fixed phrases also exist in Bengali, Marathi, Gujarati, Tamil, Telugu, Kannada, Malayalam, Punjabi, Urdu, Odia and Assamese. English, Hindi and Hinglish have the original command patterns, including alarm and timer. The local parser does not add new communications, phone permissions or device privileges in this update.
+
+Search and map commands parse locally, but the resulting reviewed handoff may use a browser, another app, or the network. A supported fixed phrase can accept Unicode spaces, local decimal digits and normal sentence terminators, such as the Japanese full stop. Search/map payloads keep the entered wording, accents, case and internal spacing. Exact supported phrases are listed in the [command tests](../CommandTest.java) and [locale module](../src/com/phonei/app/GlobalCommands.java). A translated UI pack is separate from command coverage, and an unsupported or negated phrase does not match a fixed local command.
+
+## Auto language and privacy
+
+- A recognized phrase can establish the language of that request. A shared phrase such as “temporizador de 5 minutos” means the same timer action in Spanish or Portuguese. It does not establish a new language preference on its own. A matching language preference can guide language/voice selection without changing the action.
+- Auto uses local script and vocabulary clues. For example, Japanese kana can provide evidence; Han characters alone cannot distinguish Japanese from other languages. Tied supported scripts do not force a language label. A supported regional tag, such as es-419, maps to the language Phonei supports rather than guaranteeing that exact regional voice.
+- Local preference learning records bounded language and shortcut labels, not transcripts or raw message text in the preference profile. Shared/research drafts are excluded from language learning; cloud analysis and app handoffs follow their existing review rules. Chat history is a separate setting. In **Memory & learning**, use **Reset learned preferences** to clear the learned labels, or turn off **Adaptive preferences** to stop collecting them.
+- A language preference, installed UI pack or recognized command does not grant permission to execute an action or send data to a cloud provider.
+
+## Verification and limits
+
+Run the source checks from the repository root with:
+
+    bash check.sh
+
+The fixtures cover Unicode spaces and digits, payload preservation, negation, compound actions, locale tag validation, cross-language ambiguity and preference isolation. These fixtures do not verify Android's speech recognition availability, wake accuracy, accessibility, OEM-specific handoffs or real UI-pack translation quality. Use the [test matrix](TEST-MATRIX.md) to verify those on target devices.
+
+Platform references: [Android Character.UnicodeScript](https://developer.android.com/reference/java/lang/Character.UnicodeScript), [Android Locale.Builder](https://developer.android.com/reference/java/util/Locale.Builder), and [Unicode Script Property](https://www.unicode.org/reports/tr24/).

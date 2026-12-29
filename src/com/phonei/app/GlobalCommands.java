@@ -1,12 +1,15 @@
 package com.phonei.app;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /** Built-in locale modules produce the same typed actions used by the review flow. */
 final class GlobalCommands {
+    private static final String SEP = Command.SEP;
     private static final class Module {
         final String language;
         final Map<String, Command.Kind> controls = new LinkedHashMap<>();
@@ -48,54 +51,57 @@ final class GlobalCommands {
     }
 
     static final class Match {
-        final String language;
+        private final List<String> languages;
         final Command command;
-        Match(String language, Command command) {
-            this.language = language;
+        Match(List<String> languages, Command command) {
+            this.languages = languages;
             this.command = command;
+        }
+        String languageFor(String preference) {
+            if (languages.size() == 1) return languages.get(0);
+            // Resolve pronunciation, not execution. Never learn from this as new evidence.
+            return languages.contains(preference) ? preference : "Auto";
         }
     }
 
     private static final Module[] MODULES = {
         new Module("es", "abre la calculadora|abrir calculadora", "abre la cámara|abrir cámara",
             "abre los ajustes|abrir ajustes", "abre los ajustes de wifi|ajustes de wifi", "el tiempo|abre el tiempo", "cancelar",
-            "temporizador (?:de )?([0-9]{1,3}) minutos?", "(?:busca|buscar)\\s+(.{1,400})", "mapa de\\s+(.{1,300})"),
+            "temporizador (?:de )?([0-9]{1,3}) minutos?", "(?:busca|buscar)" + SEP + "(.{1,400})", "mapa" + SEP + "de" + SEP + "(.{1,300})"),
         new Module("fr", "ouvre la calculatrice|ouvrir la calculatrice", "ouvre l’appareil photo|ouvre l'appareil photo",
             "ouvre les paramètres", "ouvre les paramètres wi-fi|paramètres wi-fi", "la météo|ouvre la météo", "annuler",
-            "minuteur (?:de )?([0-9]{1,3}) minutes?", "(?:recherche|cherche)\\s+(.{1,400})", "carte de\\s+(.{1,300})"),
+            "minuteur (?:de )?([0-9]{1,3}) minutes?", "(?:recherche|cherche)" + SEP + "(.{1,400})", "carte" + SEP + "de" + SEP + "(.{1,300})"),
         new Module("de", "öffne den taschenrechner", "öffne die kamera",
             "öffne die einstellungen", "öffne die wlan-einstellungen|wlan-einstellungen", "wetter|öffne das wetter", "abbrechen",
-            "timer (?:für )?([0-9]{1,3}) minuten?", "suche(?: nach)?\\s+(.{1,400})", "karte von\\s+(.{1,300})"),
+            "timer (?:für )?([0-9]{1,3}) minuten?", "suche" + SEP + "(?:nach(?:" + SEP + "|$))?+(.{1,400})", "karte" + SEP + "von" + SEP + "(.{1,300})"),
         new Module("pt", "abra a calculadora|abrir a calculadora", "abra a câmera|abra a câmara",
             "abra as configurações|abra as definições", "abra as configurações de wi-fi|configurações de wi-fi", "previsão do tempo", "cancele",
-            "temporizador (?:de )?([0-9]{1,3}) minutos?", "(?:pesquise(?: por)?|busque)\\s+(.{1,400})", "mapa para\\s+(.{1,300})"),
+            "temporizador (?:de )?([0-9]{1,3}) minutos?", "(?:pesquise" + SEP + "(?:por(?:" + SEP + "|$))?+|busque" + SEP + ")(.{1,400})", "mapa" + SEP + "para" + SEP + "(.{1,300})"),
         new Module("ar", "افتح الآلة الحاسبة|افتح الحاسبة", "افتح الكاميرا",
             "افتح الإعدادات", "افتح إعدادات الواي فاي", "الطقس|اعرض الطقس", "إلغاء",
-            "مؤقت (?:لمدة )?([0-9]{1,3}) (?:دقائق|دقيقة)", "ابحث عن\\s+(.{1,400})", "خريطة\\s+(.{1,300})"),
+            "مؤقت (?:لمدة )?([0-9]{1,3}) (?:دقائق|دقيقة)", "ابحث" + SEP + "عن" + SEP + "(.{1,400})", "خريطة" + SEP + "(.{1,300})"),
         new Module("id", "buka kalkulator", "buka kamera",
             "buka pengaturan", "buka pengaturan wifi|buka pengaturan wi-fi", "cuaca|lihat cuaca", "batalkan",
-            "timer ([0-9]{1,3}) menit", "cari\\s+(.{1,400})", "peta\\s+(.{1,300})"),
+            "timer ([0-9]{1,3}) menit", "cari" + SEP + "(.{1,400})", "peta" + SEP + "(.{1,300})"),
         new Module("ja", "電卓を開いて|電卓を開く", "カメラを開いて|カメラを開く",
             "設定を開いて|設定を開く", "wi-fi設定を開いて|wi-fi設定を開く", "天気を見せて|天気", "キャンセル",
-            "([0-9]{1,3})分(?:の)?タイマー(?:をセット)?", "(.{1,400})を検索", "(.{1,300})の地図"),
+            "([0-9]{1,3})分(?:の)?タイマー(?:をセット)?", "(.{1,400})を検索[。！.!]*", "(.{1,300})の地図[。！.!]*"),
     };
 
     static Match match(String normalized, String raw) {
         if (raw.length() > 2000) return null;
-        Match result = null;
+        Command result = null;
+        List<String> languages = new ArrayList<>();
         for (Module module : MODULES) {
             Command command = module.parse(normalized, raw);
             if (command == null) continue;
-            if (result == null) {
-                result = new Match(module.language, command);
-            } else {
-                // Identical task phrases can be shared by more than one language.
-                if (result.command.kind != command.kind || result.command.value != command.value
-                        || !result.command.arg.equals(command.arg)) return null;
-                result = new Match("Auto", command);
-            }
+            // Only identical actions may be shared across languages, regardless of preferences.
+            if (result != null && (result.kind != command.kind || result.value != command.value
+                    || !result.arg.equals(command.arg) || !result.body.equals(command.body))) return null;
+            result = command;
+            languages.add(module.language);
         }
-        return result;
+        return result == null ? null : new Match(languages, result);
     }
 
     static boolean supportsLanguage(String language) {
@@ -106,7 +112,7 @@ final class GlobalCommands {
     private static Command matchQuery(Pattern pattern, String raw, Command.Kind kind) {
         Matcher match = pattern.matcher(raw);
         if (!match.matches()) return null;
-        String query = match.group(1).trim();
+        String query = Command.trimSpace(match.group(1));
         return query.isEmpty() ? null : new Command(kind, query);
     }
 
