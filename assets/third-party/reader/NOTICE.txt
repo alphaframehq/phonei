@@ -1,0 +1,20 @@
+Phonei on-device research reader: third-party dependency notices
+
+The locked runtime includes:
+- OkHttp 4.12.1, Copyright Square, Inc. and contributors. Apache License 2.0.
+  https://github.com/square/okhttp/tree/parent-4.12.1
+- Okio JVM 3.6.0, Copyright Square, Inc. and contributors. Apache License 2.0.
+  https://github.com/square/okio/tree/parent-3.6.0
+- Kotlin standard library 1.9.10, Copyright JetBrains s.r.o. and Kotlin Programming Language contributors. Apache License 2.0.
+  https://github.com/JetBrains/kotlin/tree/v1.9.10
+- JetBrains JVM Annotations 13.0, Copyright JetBrains s.r.o. and contributors. Apache License 2.0.
+  https://github.com/JetBrains/java-annotations
+
+The OkHttp publicsuffixes.gz resource is compiled from the Public Suffix List.
+It and its upstream notice are preserved, subject to Mozilla Public License 2.0.
+Source correspondence for this exact OkHttp release:
+https://raw.githubusercontent.com/square/okhttp/parent-4.12.1/okhttp/src/test/resources/okhttp3/internal/publicsuffix/public_suffix_list.dat
+SHA-256: e8b273972eb5a70e888bd3e7d7c5b9b04e600a59d69def9136a74d70ae6fcdd3
+Upstream notice: https://raw.githubusercontent.com/square/okhttp/parent-4.12.1/okhttp/src/main/resources/okhttp3/internal/publicsuffix/NOTICE
+Public Suffix List project: https://publicsuffix.org/
+License: https://www.mozilla.org/MPL/2.0/

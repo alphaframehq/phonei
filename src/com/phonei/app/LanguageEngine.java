@@ -86,8 +86,20 @@ final class LanguageEngine {
             if(ENGLISH_WORDS.contains(word))english++;
         }
         if(hints>=2||hints==1&&"Hinglish".equals(preferred))return "Hinglish";
+        // A single Hindi imperative is sufficient evidence only for an already
+        // recognized, reusable local command. It cannot change command routing,
+        // inspect query/message arguments, or replace a supplied language fallback.
+        if(hints==1&&"Auto".equals(preferred)&&knownHinglishCommand(raw,sample))return "Hinglish";
         if(latin>=4&&hints==0&&english>=1)return "English";
         return preferred;
+    }
+    private static boolean knownHinglishCommand(String raw,String sample){
+        String normalized=Command.normalizeText(sample);
+        int space=normalized.lastIndexOf(' ');
+        if(space<=0)return false;
+        String verb=normalized.substring(space+1);
+        if(!verb.equals("kholo")&&!verb.equals("lagao")&&!verb.equals("karo"))return false;
+        return Command.reusable(Command.parse(raw));
     }
     static String device(){String c=canonical(Locale.getDefault().toLanguageTag());return c.equals("Auto")?"English":c;}
     static Locale locale(String code){

@@ -43,10 +43,20 @@ public class MainActivity extends Activity {
     Button send,mic;
     SpeechRecognizer speech;
     TextToSpeech tts;
-    boolean ttsReady,wake,activeCloud,foreground,sharedDraft,pendingSpeech;
+    boolean ttsReady,activeCloud,foreground,sharedDraft;
     private String researchSource = "";
     int ttsGeneration;
-    int speechId;
+    final SpeechSession speechSession=new SpeechSession();
+    private final Handler speechHandler=new Handler(Looper.getMainLooper());
+    private boolean speechScreenOffRegistered;
+    private final BroadcastReceiver speechScreenOff=new BroadcastReceiver(){
+        @Override public void onReceive(Context context,Intent intent){
+            if(!Intent.ACTION_SCREEN_OFF.equals(intent.getAction()))return;
+            boolean active=speech!=null||speechSession.handoffPending()||capturingWake;
+            stopSpeech();stopWake();
+            if(active)updateState(tr("Stopped","रोक दिया"));
+        }
+    };
     int bg,panel,line,fg,muted,accent,onAccent;
     UiDesign design;
     String page="home";
@@ -186,23 +196,23 @@ public class MainActivity extends Activity {
         stateBundle.putBoolean("analysis",sharedDraft);stateBundle.putString("researchSource",researchSource);stateBundle.putString("page",page);stateBundle.putStringArrayList("pageTrail",navigation.snapshot());
         // Routine authorization is never saved in UI state; LocalStore keeps only the recovery marker.
     }
-    @Override protected void onResume(){super.onResume();foreground=true;if(pendingSpeech){pendingSpeech=false;listen(wake);}
-        else if(page.equals("home"))updateState(sharedDraft ? analysisStatus() : modeStatus());
+    @Override protected void onResume(){super.onResume();foreground=true;registerSpeechScreenOff();
+        if(page.equals("home"))updateState(sharedDraft ? analysisStatus() : modeStatus());
     }
     @Override protected void onPause(){
-        foreground=false;stopSpeech();stopReading();stopWake();cancelPack();cancelReader();
+        foreground=false;stopSpeech();stopReading();stopWake();cancelPack();cancelReader();unregisterSpeechScreenOff();
         if(activeDialog!=null){activeDialog.dismiss();activeDialog=null;}
         if(menuDrawer!=null){menuDrawer.dismiss();menuDrawer=null;}
         // A cloud response may finish after leaving the screen. Cancel and ignore it.
         cancelCloud();persist();super.onPause();
     }
-    @Override protected void onDestroy(){cloud.close();reader.close();personalWake.close();stopSpeech();if(tts!=null)tts.shutdown();super.onDestroy();}
+    @Override protected void onDestroy(){unregisterSpeechScreenOff();cloud.close();reader.close();personalWake.close();stopSpeech();if(tts!=null)tts.shutdown();super.onDestroy();}
     @Override public void onBackPressed(){
         if(!page.equals("home"))backPage();
         else if(capturingWake){stopWake();updateState(tr("Stopped","रोक दिया"));}
         else if(activeReader){cancelReader();updateState(tr("Stopped","रोक दिया"));}
         else if(activeCloud){cancelCloud();updateState(tr("Stopped","रोक दिया"));}
-        else if(speech!=null){stopSpeech();updateState(tr("Stopped","रोक दिया"));}
+        else if(speech!=null||speechSession.handoffPending()){stopSpeech();updateState(tr("Stopped","रोक दिया"));}
         else super.onBackPressed();
     }
     void backPage(){displayPage(navigation.back());}
@@ -297,10 +307,10 @@ public class MainActivity extends Activity {
     void updateState(String s){
         if(page.equals("home")&&state!=null){
             state.setText(s);
-            boolean busy=activeCloud||activeReader||speech!=null||capturingWake;
+            boolean busy=activeCloud||activeReader||speech!=null||speechSession.handoffPending()||capturingWake;
             state.setTextColor(busy?design.primary:muted);
             if(activityIndicator!=null)activityIndicator.setVisibility(busy?View.VISIBLE:View.GONE);
-            boolean voiceActive=speech!=null||capturingWake;
+            boolean voiceActive=speech!=null||speechSession.handoffPending()||capturingWake;
             if(heroTitle!=null){heroTitle.setText(voiceActive?tr("Listening…","सुन रहा है…"):tr("Hey, how can I help?","नमस्ते, कैसे मदद करूँ?"));
                 heroSubtitle.setText(voiceActive?tr("Foreground voice session","फ़ोरग्राउंड आवाज़ सत्र"):tr("Your personal AI agent","आपका निजी AI एजेंट"));
                 heroStatus.setText(voiceActive?tr("Microphone active","माइक्रोफ़ोन सक्रिय"):"●  "+tr("Ready","तैयार"));
@@ -1051,13 +1061,38 @@ public class MainActivity extends Activity {
             else updateState(tr("Wake listening ended. Tap to retry.","वेक सुनना समाप्त। फिर दबाएँ।"));
         });
     }
+    private void registerSpeechScreenOff(){
+        if(speechScreenOffRegistered)return;
+        IntentFilter filter=new IntentFilter(Intent.ACTION_SCREEN_OFF);
+        try{
+            if(Build.VERSION.SDK_INT>=33)registerReceiver(speechScreenOff,filter,Context.RECEIVER_NOT_EXPORTED);
+            else registerReceiver(speechScreenOff,filter);
+            speechScreenOffRegistered=true;
+        }catch(RuntimeException ignored){speechScreenOffRegistered=false;}
+    }
+    private void unregisterSpeechScreenOff(){
+        if(!speechScreenOffRegistered)return;
+        speechScreenOffRegistered=false;
+        try{unregisterReceiver(speechScreenOff);}catch(RuntimeException ignored){}
+    }
+    private boolean speechUiReady(){
+        return foregroundWakeHome()&&!sharedDraft&&input!=null;
+    }
+    private boolean speechCaptureReady(){
+        return SpeechSession.ready(speechUiReady(),wakeMicrophoneGranted(),hasOnDeviceSpeech(),speechScreenOffRegistered,sharedDraft);
+    }
+    private void speechUnavailable(){
+        if(speechUiReady())updateState(tr("Voice unavailable or unclear. Try typing.","आवाज़ उपलब्ध नहीं। लिखें।"));
+    }
     void requestSpeech(boolean wakeMode){
         stopWake();stopSpeech();stopReading();
+        if(!speechUiReady())return;
         if(!hasOnDeviceSpeech()){updateState(tr("On-device speech unavailable. Type your command.","लोकल स्पीच उपलब्ध नहीं। लिखें।"));return;}
-        wake=wakeMode;
-        if(checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED)
+        if(!speechScreenOffRegistered){speechUnavailable();return;}
+        if(!wakeMicrophoneGranted()){
+            // Android permission is necessary, but it is not permission to resume a past attempt.
             requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO},1);
-        else listen(wakeMode);
+        }else listen(wakeMode);
     }
     @Override public void onRequestPermissionsResult(int id,String[] names,int[] values){
         super.onRequestPermissionsResult(id,names,values);
@@ -1068,38 +1103,60 @@ public class MainActivity extends Activity {
             return;
         }
         if(id==2){Toast.makeText(this,tr("Tap wake training again after granting microphone access.","माइक्रोफ़ोन अनुमति के बाद वेक प्रशिक्षण फिर दबाएँ।"),Toast.LENGTH_SHORT).show();return;}
-        if(id==1&&values.length>0&&values[0]==PackageManager.PERMISSION_GRANTED&&page.equals("home")){if(foreground)listen(wake);else pendingSpeech=true;}
-        else updateState(tr("Microphone unavailable. Type a command.","माइक्रोफ़ोन नहीं मिला। लिखें।"));
-    }
-    void listen(boolean wakeMode){
-        if(!foreground||!page.equals("home")||getSystemService(KeyguardManager.class).isDeviceLocked())return;
-        if(checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){
-            updateState(tr("Microphone unavailable. Type a command.","माइक्रोफ़ोन नहीं मिला। लिखें।"));
+        if(id==1){
+            if(speechUiReady()&&speechSession.idle()&&!capturingWake)
+                updateState(values.length>0&&values[0]==PackageManager.PERMISSION_GRANTED&&wakeMicrophoneGranted()
+                    ?tr("Microphone allowed. Tap Speak or Hey Phonei again.","माइक्रोफ़ोन की अनुमति मिली। बोलें या Hey Phonei फिर दबाएँ।")
+                    :tr("Microphone unavailable. Type a command.","माइक्रोफ़ोन नहीं मिला। लिखें।"));
             return;
         }
-        stopSpeech();wake=wakeMode;
-        final int id=++speechId;
+    }
+    void listen(boolean wakeMode){
+        if(!speechCaptureReady()){stopSpeech();speechUnavailable();return;}
+        stopSpeech();
+        final long id=speechSession.begin();
         try{
             speech=SpeechRecognizer.createOnDeviceSpeechRecognizer(this);
             speech.setRecognitionListener(new RecognitionListener(){
-                boolean current(){return id==speechId&&speech!=null;}
+                boolean current(){return speechSession.current(id)&&speech!=null;}
+                boolean eligible(){
+                    if(!current())return false;
+                    if(speechCaptureReady())return true;
+                    stopSpeech();speechUnavailable();return false;
+                }
                 public void onResults(Bundle b){
-                    if(!current())return;
-                    ArrayList<String> words=b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-                    stopSpeech();
-                    if(words==null||words.isEmpty()){updateState(tr("No words recognized.","आवाज़ समझ नहीं आई।"));return;}
-                    String phrase=words.get(0);
+                    if(!eligible())return;
+                    ArrayList<String> words=b==null?null:b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                    String phrase=words==null||words.isEmpty()||words.get(0)==null?"":words.get(0).trim();
+                    if(phrase.isEmpty()){stopSpeech();updateState(tr("No words recognized.","आवाज़ समझ नहीं आई।"));return;}
                     if(wakeMode){
                         if(Command.normalize(phrase).matches("hey[ ,]+(phonei|phoney|phony|phone i)|हे फोनी")){
+                            final long followup=speechSession.reserveFollowup(id);
+                            releaseSpeechRecognizer();
                             updateState(tr("Wake phrase heard. Say a command.","वेक वर्ड सुना। कमांड बोलें।"));
-                            // Android speech service needs time to release the first recognition session.
-                            int stoppedId=speechId;
-                            new Handler(Looper.getMainLooper()).postDelayed(()->{if(foreground&&page.equals("home")&&speechId==stoppedId)listen(false);},300);
-                        }else updateState(tr("Wake phrase missed. Tap to retry.","वेक वर्ड नहीं मिला। फिर प्रयास करें।"));
-                    }else if(page.equals("home")){String previous=input.getText().toString().trim();input.setText(previous.isEmpty()?phrase:previous+" "+phrase);input.setSelection(input.length());updateState(tr("Check the transcript, then send.","टेक्स्ट देखकर भेजें।"));}
+                            // Keep Stop available while Android releases the first recognizer.
+                            speechHandler.postDelayed(()->{
+                                if(!speechSession.pending(followup))return;
+                                if(!speechCaptureReady()){stopSpeech();speechUnavailable();return;}
+                                listen(false);
+                            },300);
+                        }else{stopSpeech();updateState(tr("Wake phrase missed. Tap to retry.","वेक वर्ड नहीं मिला। फिर प्रयास करें।"));}
+                    }else{
+                        stopSpeech();
+                        if(!speechUiReady()||!wakeMicrophoneGranted())return;
+                        String previous=input.getText().toString().trim();
+                        input.setText(previous.isEmpty()?phrase:previous+" "+phrase);input.setSelection(input.length());
+                        updateState(tr("Check the transcript, then send.","टेक्स्ट देखकर भेजें।"));
+                    }
                 }
-                public void onError(int error){if(current()){stopSpeech();updateState(tr("Voice unavailable or unclear. Try typing.","आवाज़ उपलब्ध नहीं। लिखें।"));}}
-                public void onReadyForSpeech(Bundle b){}public void onBeginningOfSpeech(){}public void onRmsChanged(float v){if(current()&&foreground&&page.equals("home")&&voiceMeter!=null)voiceMeter.level(v);}public void onBufferReceived(byte[] b){}public void onEndOfSpeech(){}public void onPartialResults(Bundle b){}public void onEvent(int e,Bundle b){}
+                public void onError(int error){if(current()){stopSpeech();speechUnavailable();}}
+                public void onReadyForSpeech(Bundle b){}public void onBeginningOfSpeech(){}
+                public void onRmsChanged(float v){
+                    if(!current())return;
+                    if(!speechUiReady()||!wakeMicrophoneGranted()){stopSpeech();speechUnavailable();return;}
+                    if(voiceMeter!=null)voiceMeter.level(v);
+                }
+                public void onBufferReceived(byte[] b){}public void onEndOfSpeech(){}public void onPartialResults(Bundle b){}public void onEvent(int e,Bundle b){}
             });
             Intent req=new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
             String lang=LanguageEngine.canonical(store.str("voiceLang","Auto"));
@@ -1108,10 +1165,24 @@ public class MainActivity extends Activity {
                 req.putExtra(RecognizerIntent.EXTRA_ENABLE_LANGUAGE_DETECTION,true)
                    .putExtra(RecognizerIntent.EXTRA_ENABLE_LANGUAGE_SWITCH,RecognizerIntent.LANGUAGE_SWITCH_BALANCED);
             speech.startListening(req);
+            speechHandler.postDelayed(()->{if(speechSession.current(id)){stopSpeech();speechUnavailable();}},30000);
             if(mic!=null)mic.setText(tr("Stop","रोकें"));updateState(wakeMode?tr("Say Hey Phonei, then pause…","Hey Phonei बोलकर रुकें…"):tr("Listening for one command…","एक कमांड सुन रहा है…"));
-        }catch(RuntimeException e){stopSpeech();updateState(tr("Voice service unavailable.","स्पीच सर्विस उपलब्ध नहीं।"));}
+        }catch(RuntimeException e){stopSpeech();if(speechUiReady())updateState(tr("Voice service unavailable.","स्पीच सर्विस उपलब्ध नहीं।"));}
     }
-    void stopSpeech(){if(voiceMeter!=null)voiceMeter.hide();speechId++;if(speech!=null){SpeechRecognizer old=speech;speech=null;old.destroy();}if(mic!=null)mic.setText(tr("Speak","बोलें"));}
+    private void releaseSpeechRecognizer(){
+        speechHandler.removeCallbacksAndMessages(null);
+        SpeechRecognizer old=speech;speech=null;
+        if(old!=null){
+            try{old.cancel();}catch(RuntimeException ignored){}
+            try{old.destroy();}catch(RuntimeException ignored){}
+        }
+    }
+    void stopSpeech(){
+        speechSession.invalidate();
+        releaseSpeechRecognizer();
+        if(voiceMeter!=null)voiceMeter.hide();
+        if(mic!=null)mic.setText(tr("Speak","बोलें"));
+    }
     void readAnswer(String answer){
         if(!store.bool("tts",false)||!foreground)return;
         if(tts==null){

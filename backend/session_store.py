@@ -9,7 +9,7 @@ import sqlite3
 import stat
 import threading
 from contextlib import closing, contextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from uuid import UUID, uuid4
 
@@ -99,19 +99,51 @@ class SessionStore:
             ).rowcount == 1
 
     @staticmethod
-    def _active_install(db, digest, now):
-        row = db.execute(
-            "SELECT installation_id FROM sessions WHERE token_digest = ? AND expires_at > ?",
+    def _active_session(db, digest, now):
+        return db.execute(
+            "SELECT installation_id, expires_at FROM sessions WHERE token_digest = ? AND expires_at > ?",
             (digest, int(now.timestamp())),
         ).fetchone()
-        return row[0] if row else None
+
+    @staticmethod
+    def _usage(db, day, installation):
+        used = db.execute(
+            "SELECT COUNT(*) FROM reservations WHERE day = ?", (day,)
+        ).fetchone()[0]
+        install_used = db.execute(
+            "SELECT COUNT(*) FROM reservations WHERE day = ? AND installation_id = ?",
+            (day, installation),
+        ).fetchone()[0]
+        return used, install_used
 
     def authorized(self, authorization):
         digest = digest_header(authorization)
         if digest is None:
             return False
         with closing(self._connect()) as db:
-            return self._active_install(db, digest, self.now()) is not None
+            return self._active_session(db, digest, self.now()) is not None
+
+    def status(self, authorization):
+        """Authorized, read-only snapshot of effective daily allowance; no reservation."""
+        digest = digest_header(authorization)
+        if digest is None:
+            return None
+        with closing(self._connect()) as db:
+            db.execute("BEGIN")
+            now = self.now().astimezone(timezone.utc)
+            session = self._active_session(db, digest, now)
+            if session is None:
+                return None
+            installation, expires_at = session
+            used, install_used = self._usage(db, now.date().isoformat(), installation)
+            remaining = max(0, min(self.daily_calls - used, self.install_daily_calls - install_used))
+        reset_at = (now + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+        return {
+            "status": "active",
+            "expires_at": datetime.fromtimestamp(expires_at, timezone.utc).isoformat().replace("+00:00", "Z"),
+            "remaining_calls": remaining,
+            "quota_resets_at": reset_at.isoformat().replace("+00:00", "Z"),
+        }
 
     def reserve(self, authorization, request_id):
         """Check session again and reserve capacity atomically before a provider call."""
@@ -123,23 +155,18 @@ class SessionStore:
         reserved = False
         try:
             with self._write() as db:
-                now = self.now()
-                installation = self._active_install(db, digest, now)
-                if installation is None:
+                now = self.now().astimezone(timezone.utc)
+                session = self._active_session(db, digest, now)
+                if session is None:
                     return 401
+                installation = session[0]
                 day = now.date().isoformat()
                 if db.execute(
                     "SELECT 1 FROM reservations WHERE day = ? AND installation_id = ? AND request_id = ?",
                     (day, installation, request_id),
                 ).fetchone():
                     return 409
-                used = db.execute(
-                    "SELECT COUNT(*) FROM reservations WHERE day = ?", (day,)
-                ).fetchone()[0]
-                install_used = db.execute(
-                    "SELECT COUNT(*) FROM reservations WHERE day = ? AND installation_id = ?",
-                    (day, installation),
-                ).fetchone()[0]
+                used, install_used = self._usage(db, day, installation)
                 if used >= self.daily_calls or install_used >= self.install_daily_calls:
                     return 429
                 db.execute(
