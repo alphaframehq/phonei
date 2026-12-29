@@ -1,0 +1,371 @@
+package com.phonei.emulator;
+
+import android.app.Activity;
+import android.app.Instrumentation;
+import android.app.UiAutomation;
+import android.accessibilityservice.AccessibilityService;
+import android.accessibilityservice.AccessibilityServiceInfo;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.content.res.Configuration;
+import android.graphics.Rect;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.ParcelFileDescriptor;
+import android.os.SystemClock;
+import android.speech.SpeechRecognizer;
+import android.view.accessibility.AccessibilityNodeInfo;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.util.Locale;
+import java.util.concurrent.TimeoutException;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+/** Opt-in, synthetic-fixture-only installed app QA. Never invoke on physical/customer devices. */
+public final class PhoneiUxSmoke extends Instrumentation {
+    private static final String APP="com.phonei.app.dev";
+    private static final String DIR="/data/local/tmp/phonei-qa";
+    private static final long WAIT=16000;
+    private static final String MIC="android.permission.RECORD_AUDIO";
+    private static final String DRAFT="Example task (QA)";
+    private Bundle args;
+    private UiAutomation ui;
+    private String profile;
+    private int screenshots;
+    private String voiceOutcome="NOT_REQUESTED";
+
+    @Override public void onCreate(Bundle arguments){
+        super.onCreate(arguments);args=arguments;start();
+    }
+
+    @Override public void onStart(){
+        Bundle result=new Bundle();
+        try{
+            ui=getUiAutomation();
+            AccessibilityServiceInfo info=ui.getServiceInfo();
+            info.flags|=AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS;
+            ui.setServiceInfo(info);
+            if(!APP.equals(getTargetContext().getPackageName())||
+                !("1".equals(shell("getprop ro.kernel.qemu").trim())||"1".equals(shell("getprop ro.boot.qemu").trim())))
+                throw new AssertionError("QA requires the isolated Phonei development emulator");
+            profile=args==null?"":args.getString("profile","");
+            boolean voice=profile.equals("voice-deny")||profile.equals("voice-once");
+            if(!voice&&!profile.equals("compact-light")&&!profile.equals("compact-dark-large-font")&&
+                !profile.equals("expanded-light")&&!profile.equals("expanded-dark-large-font"))
+                throw new AssertionError("Unknown QA profile");
+            Context context=getTargetContext();
+            SharedPreferences prefs=context.getSharedPreferences("phonei_private",Context.MODE_PRIVATE);
+            // The host clears this test app for each profile; never replace existing records.
+            if(!prefs.getAll().isEmpty())throw new AssertionError("Fresh emulator app data required");
+            SharedPreferences.Editor fixture=prefs.edit().putString("language","English").putString("theme","System");
+            if(voice)fixture.putString("wakeTemplates",syntheticTemplates());
+            if(!fixture.commit())throw new AssertionError("Could not seed test-only fixture");
+            shell("mkdir -p "+DIR);
+            launch();
+            await("Send ↑");
+            if(voice)verifyVoice();else verifyUx();
+            report(result,"PHONEI_QA_PASS profile="+profile+" screenshots="+screenshots+" voice="+voiceOutcome);
+            finish(Activity.RESULT_OK,result);
+        }catch(Throwable error){
+            report(result,"PHONEI_QA_FAIL profile="+profile+" "+error);
+            finish(Activity.RESULT_CANCELED,result);
+        }
+    }
+
+    private void verifyUx() throws Exception{
+        verifyConfiguration();
+        targetBounds("Send ↑");
+        checkpoint("home","Send ↑",false);
+        tapReachable("Control my phone");await("Quick controls");
+        checkpoint("device","Quick controls",false);
+        requireReachable("Calculator");checkpoint("device-tools","Calculator",false);
+        backHome();
+
+        tapReachable("Research anything");await("Prepare search");
+        checkpoint("research","Prepare search",false);
+        tapReachable("Read a public page");await("Public HTTPS page");
+        checkpoint("research-dialog","Public HTTPS page",false);
+        tap("Cancel");await("Prepare search");backHome();
+
+        tapReachable("Automate my tasks");await("Teach a command");
+        checkpoint("automation","Teach a command",false);
+        requireReachable("Manage learned routes");backHome();
+
+        tap("Menu");tap("Settings");await("Phonei engines");
+        checkpoint("settings","Phonei engines",false);
+        requireReachable("Voice & wake word");
+        requireReachable("Permissions & privacy");
+        checkpoint("settings-privacy","Permissions & privacy",false);
+        backHome();
+
+        setField("Open calculator");tap("Send ↑");await("Allow once");
+        checkpoint("approval","Allow once",false);
+        tap("Cancel");await("Send ↑");waitPackage(APP);
+    }
+
+    private void verifyConfiguration() throws Exception{
+        Configuration config=getTargetContext().getResources().getConfiguration();
+        boolean compact=profile.startsWith("compact-");
+        boolean dark=profile.contains("-dark-");
+        float expectedScale=dark?2.0f:1.0f;
+        boolean actualDark=(config.uiMode&Configuration.UI_MODE_NIGHT_MASK)==Configuration.UI_MODE_NIGHT_YES;
+        if(compact?(config.screenWidthDp<320||config.screenWidthDp>=400):config.screenWidthDp<840)
+            throw new AssertionError("Actual width does not match profile: "+config.screenWidthDp+"dp");
+        if(Math.abs(config.fontScale-expectedScale)>.05f||actualDark!=dark)
+            throw new AssertionError("Actual font or dark mode differs from requested profile");
+        JSONObject data=new JSONObject();
+        data.put("profile",profile).put("sdk",Build.VERSION.SDK_INT).put("widthDp",config.screenWidthDp)
+            .put("heightDp",config.screenHeightDp).put("fontScale",config.fontScale).put("dark",actualDark);
+        evidence("PHONEI_QA_CONFIG "+data);
+    }
+
+    private void verifyVoice() throws Exception{
+        final boolean[] available={false};
+        runOnMainSync(()->{
+            try{available[0]=Build.VERSION.SDK_INT>=31&&SpeechRecognizer.isOnDeviceRecognitionAvailable(getTargetContext());}
+            catch(RuntimeException ignored){}
+        });
+        if(!available[0]){
+            assertAbsent("Speak",700);assertAbsent("Hey Phonei",700);
+            tap("Menu");tap("Settings");tapReachable("Voice & wake word");
+            await("Not available on this device. Typing remains available.");
+            checkpoint("voice-unavailable","Local speech",false);
+            tap("Back");await("Phonei engines");backHome();
+            setField(DRAFT);
+            if(!DRAFT.equals(fieldText()))throw new AssertionError("Typing fallback broken");
+            voiceOutcome="NO_ON_DEVICE_SERVICE";
+            return;
+        }
+        tap("Menu");tap("Settings");tapReachable("Voice & wake word");
+        requireReachable("Hey Phonei");
+        AccessibilityNodeInfo row=clickableAncestor(await("Hey Phonei"));
+        if(!contains(row,"Three voice feature samples saved"))throw new AssertionError("Trained wake entry missing");
+        checkpoint("trained-entry","Hey Phonei",false);
+        if(micGranted())throw new AssertionError("Microphone unexpectedly granted on fresh fixture");
+        tap("Hey Phonei");
+        waitPermissionController();
+        checkpoint("permission-dialog",null,true);
+        if(profile.equals("voice-deny")){
+            permissionButton("permission_deny_button","Don't allow");
+            waitPackage(APP);await("Send ↑");assertAbsent("Stop listening",1100);
+            if(micGranted())throw new AssertionError("Microphone granted after denial");
+            checkpoint("denied","Send ↑",false);
+            setField(DRAFT);if(!DRAFT.equals(fieldText()))throw new AssertionError("Typing fallback broken");
+            voiceOutcome="DENIAL_VERIFIED";
+            return;
+        }
+        permissionButton("permission_allow_one_time_button","Only this time");
+        waitPackage(APP);await("Send ↑");assertAbsent("Stop listening",1400);
+        if(!micGranted())throw new AssertionError("One-time microphone grant not observed");
+        checkpoint("grant-no-auto-arm","Send ↑",false);
+        setField(DRAFT);
+        tap("Hey Phonei"); // explicit fresh tap after grant
+        long until=SystemClock.uptimeMillis()+WAIT;
+        while(SystemClock.uptimeMillis()<until){
+            if(find(root(),"Stop listening")!=null){
+                checkpoint("active","Stop listening",false);
+                tap("Stop listening");await("Send ↑");assertAbsent("Stop listening",1200);
+                if(!DRAFT.equals(fieldText()))throw new AssertionError("Stop unexpectedly mutated draft");
+                checkpoint("stopped","Send ↑",false);
+                voiceOutcome="ONE_TIME_AND_STOP_VERIFIED";
+                if(micGranted()){
+                    tap("Hey Phonei");
+                    if(find(root(),"Stop listening")!=null){
+                        if(!ui.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME))throw new AssertionError("Home action rejected");
+                        launch();await("Send ↑");assertAbsent("Stop listening",1200);
+                        if(!DRAFT.equals(fieldText()))throw new AssertionError("Background recovery mutated draft");
+                        checkpoint("resumed-no-rearm","Send ↑",false);
+                        voiceOutcome="ONE_TIME_STOP_BACKGROUND_VERIFIED";
+                    }
+                }
+                return;
+            }
+            if(find(root(),"Wake listening ended. Tap to retry.")!=null){
+                // Emulators may lack a working input route even with an installed recognizer.
+                voiceOutcome="ONE_TIME_VERIFIED_CAPTURE_NOT_OBSERVED";
+                checkpoint("capture-unavailable","Send ↑",false);return;
+            }
+            SystemClock.sleep(100);
+        }
+        throw new AssertionError("No observable capture result after explicit trained tap");
+    }
+
+    private static String syntheticTemplates() throws Exception{
+        JSONArray outer=new JSONArray();
+        for(int n=0;n<3;n++){
+            JSONArray row=new JSONArray();row.put(1.0);
+            for(int i=0;i<240;i++)row.put(i%10==0?0.9:-0.1);
+            outer.put(row);
+        }
+        return outer.toString();
+    }
+
+    private boolean micGranted(){return getTargetContext().checkSelfPermission(MIC)==PackageManager.PERMISSION_GRANTED;}
+
+    private void launch(){
+        getTargetContext().startActivity(new Intent(Intent.ACTION_MAIN)
+            .setClassName(APP,"com.phonei.app.MainActivity")
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_SINGLE_TOP|Intent.FLAG_ACTIVITY_CLEAR_TOP));
+        waitPackage(APP);
+    }
+    private void backHome(){tap("Back");waitPackage(APP);await("Send ↑");}
+    private AccessibilityNodeInfo root(){return ui.getRootInActiveWindow();}
+    private String packageName(){
+        AccessibilityNodeInfo node=root();return node==null||node.getPackageName()==null?"":node.getPackageName().toString();
+    }
+    private void waitPackage(String pkg){
+        long until=SystemClock.uptimeMillis()+WAIT;
+        while(SystemClock.uptimeMillis()<until){if(pkg.equals(packageName()))return;SystemClock.sleep(150);}
+        throw new AssertionError("Expected foreground package "+pkg);
+    }
+    private void waitPermissionController(){
+        long until=SystemClock.uptimeMillis()+WAIT;
+        while(SystemClock.uptimeMillis()<until){if(packageName().contains("permissioncontroller"))return;SystemClock.sleep(150);}
+        throw new AssertionError("Native permission controller not visible");
+    }
+    private void permissionButton(String suffix,String label){
+        long until=SystemClock.uptimeMillis()+WAIT;
+        while(SystemClock.uptimeMillis()<until){
+            if(packageName().contains("permissioncontroller")){
+                AccessibilityNodeInfo found=findResource(root(),suffix);
+                if(found==null)found=find(root(),label);
+                if(click(found))return;
+            }
+            SystemClock.sleep(150);
+        }
+        throw new AssertionError("Expected permission control "+suffix);
+    }
+    private static AccessibilityNodeInfo findResource(AccessibilityNodeInfo node,String suffix){
+        if(node==null)return null;
+        String id=node.getViewIdResourceName();
+        if(node.isVisibleToUser()&&id!=null&&id.endsWith("/"+suffix))return node;
+        for(int i=0;i<node.getChildCount();i++){
+            AccessibilityNodeInfo child=findResource(node.getChild(i),suffix);if(child!=null)return child;
+        }
+        return null;
+    }
+    private static boolean equalsLabel(CharSequence v,String label){
+        if(v==null)return false;
+        String text=v.toString().toLowerCase(Locale.ROOT),needle=label.toLowerCase(Locale.ROOT);
+        return text.equals(needle)||text.startsWith(needle+", ");
+    }
+    private static AccessibilityNodeInfo find(AccessibilityNodeInfo node,String label){
+        if(node==null)return null;
+        if(node.isVisibleToUser()&&(equalsLabel(node.getText(),label)||equalsLabel(node.getContentDescription(),label)))return node;
+        for(int i=0;i<node.getChildCount();i++){
+            AccessibilityNodeInfo child=find(node.getChild(i),label);if(child!=null)return child;
+        }
+        return null;
+    }
+    private static boolean contains(AccessibilityNodeInfo node,String label){
+        if(node==null)return false;
+        if(node.getText()!=null&&node.getText().toString().contains(label))return true;
+        if(node.getContentDescription()!=null&&node.getContentDescription().toString().contains(label))return true;
+        for(int i=0;i<node.getChildCount();i++)if(contains(node.getChild(i),label))return true;
+        return false;
+    }
+    private static AccessibilityNodeInfo clickableAncestor(AccessibilityNodeInfo node){
+        for(AccessibilityNodeInfo current=node;current!=null;current=current.getParent())if(current.isClickable()&&current.isEnabled())return current;
+        return null;
+    }
+    private static boolean click(AccessibilityNodeInfo node){
+        AccessibilityNodeInfo target=clickableAncestor(node);
+        return target!=null&&target.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+    }
+    private AccessibilityNodeInfo await(String label){
+        long until=SystemClock.uptimeMillis()+WAIT;
+        while(SystemClock.uptimeMillis()<until){
+            AccessibilityNodeInfo target=find(root(),label);if(target!=null)return target;
+            SystemClock.sleep(150);
+        }
+        throw new AssertionError("Expected visible label "+label);
+    }
+    private void tap(String label){
+        long until=SystemClock.uptimeMillis()+WAIT;
+        while(SystemClock.uptimeMillis()<until){if(click(find(root(),label)))return;SystemClock.sleep(150);}
+        throw new AssertionError("Could not click "+label);
+    }
+    private void assertAbsent(String label,long duration){
+        long until=SystemClock.uptimeMillis()+duration;
+        while(SystemClock.uptimeMillis()<until){
+            if(find(root(),label)!=null)throw new AssertionError("Unexpected visible "+label);
+            SystemClock.sleep(100);
+        }
+    }
+    private static AccessibilityNodeInfo scrollable(AccessibilityNodeInfo node){
+        if(node==null)return null;
+        if(node.isVisibleToUser()&&node.isScrollable())return node;
+        for(int i=0;i<node.getChildCount();i++){
+            AccessibilityNodeInfo child=scrollable(node.getChild(i));if(child!=null)return child;
+        }
+        return null;
+    }
+    private void requireReachable(String label){
+        // Check backwards as well as forwards: a rebuilt Home may retain its scroll position.
+        for(int phase=0;phase<2;phase++)for(int i=0;i<12;i++){
+            if(find(root(),label)!=null)return;
+            AccessibilityNodeInfo sc=scrollable(root());
+            if(sc==null||!sc.performAction(phase==0?AccessibilityNodeInfo.ACTION_SCROLL_FORWARD:AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD))break;
+            SystemClock.sleep(250);
+        }
+        await(label);
+    }
+    private void tapReachable(String label){requireReachable(label);tap(label);}
+    private void targetBounds(String label) throws Exception{
+        AccessibilityNodeInfo action=clickableAncestor(await(label));
+        if(action==null)throw new AssertionError("No actionable target "+label);
+        Rect rect=new Rect();action.getBoundsInScreen(rect);
+        if(rect.width()<=0||rect.height()<=0)throw new AssertionError("Empty action bounds");
+        float density=getTargetContext().getResources().getDisplayMetrics().density;
+        evidence("PHONEI_QA_TARGET "+new JSONObject().put("profile",profile).put("label",label)
+            .put("widthDp",Math.round(rect.width()/density)).put("heightDp",Math.round(rect.height()/density)));
+    }
+    private static AccessibilityNodeInfo field(AccessibilityNodeInfo node){
+        if(node==null)return null;if(node.isEditable()&&node.isVisibleToUser())return node;
+        for(int i=0;i<node.getChildCount();i++){AccessibilityNodeInfo found=field(node.getChild(i));if(found!=null)return found;}
+        return null;
+    }
+    private String fieldText(){
+        AccessibilityNodeInfo f=field(root());return f==null||f.getText()==null?"":f.getText().toString();
+    }
+    private void setField(String value){
+        long until=SystemClock.uptimeMillis()+WAIT;
+        while(SystemClock.uptimeMillis()<until){
+            AccessibilityNodeInfo f=field(root());Bundle b=new Bundle();
+            b.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,value);
+            if(f!=null&&f.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,b)&&value.equals(fieldText()))return;
+            SystemClock.sleep(150);
+        }
+        throw new AssertionError("Could not enter synthetic fixture");
+    }
+    private void checkpoint(String name,String label,boolean permission) throws Exception{
+        if(!name.matches("[a-z0-9-]+"))throw new AssertionError("Invalid fixed screenshot name");
+        // No arbitrary foreground windows, messages, or files enter the artifact.
+        try{ui.waitForIdle(300,2500);}catch(TimeoutException ignored){}
+        if(permission)waitPermissionController();else waitPackage(APP);
+        if(label!=null)await(label);
+        if(permission?!packageName().contains("permissioncontroller"):!APP.equals(packageName()))
+            throw new AssertionError("Foreground changed before screenshot");
+        String path=DIR+"/"+profile+"-"+name+".png";
+        // UiAutomation can use Runtime.exec(String), which does not parse shell quotes.
+        // Use fixed, separate commands and remove only this run\'s stale checkpoint first.
+        shell("rm -f "+path);
+        shell("screencap -p "+path);
+        String size=shell("stat -c %s "+path).trim();
+        if(!size.matches("[0-9]+")||Long.parseLong(size)<=8)throw new AssertionError("Screenshot capture failed for "+name);
+        screenshots++;evidence("PHONEI_QA_SCREEN "+profile+"-"+name+".png");
+    }
+    private String shell(String command) throws Exception{
+        try(InputStream in=new ParcelFileDescriptor.AutoCloseInputStream(ui.executeShellCommand(command));
+            ByteArrayOutputStream out=new ByteArrayOutputStream()){
+            byte[] buffer=new byte[4096];int count;
+            while((count=in.read(buffer))!=-1){if(out.size()+count>65536)throw new AssertionError("Unexpected shell output");out.write(buffer,0,count);}
+            return out.toString("UTF-8");
+        }
+    }
+    private void evidence(String line){Bundle p=new Bundle();report(p,line);sendStatus(1,p);}
+    private static void report(Bundle result,String line){result.putString("stream","\n"+line+"\n");}
+}
