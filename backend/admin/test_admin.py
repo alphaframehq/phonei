@@ -185,6 +185,13 @@ class AdminHttpTest(unittest.TestCase):
         self.assertEqual(b.request("POST",route,body,{"Origin":"https://attacker.example"})[0],403)
         self.assertEqual(b.request("POST",route,body,{"Host":"attacker.example"})[0],403)
         self.assertEqual(b.request("POST",route,body,{"X-CSRF-Token":"wrong"})[0],403)
+        status,data,_=b.request("POST",route,body)
+        self.assertEqual((status,data["error"]),(403,"reauth_required"))
+        self.assertTrue(self.f.store.authorized("Bearer "+self.f.token))
+        self.assertEqual(b.request("GET","/admin/api/v1/audit")[1]["events"],[])
+        status,data,_=b.request("POST","/admin/api/v1/auth/reauth",{"password":self.f.owner_secret})
+        self.assertEqual(status,200)
+        b.csrf=data["csrf"]
         self.assertEqual(b.request("POST",route,{"installation_id":self.f.installation_id,"confirm":False})[0],400)
         self.assertEqual(b.request("POST",route,{"installation_id":"bad","confirm":True})[0],400)
         self.assertTrue(self.f.store.authorized("Bearer "+self.f.token))

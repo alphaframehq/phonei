@@ -177,6 +177,23 @@ final class GatewayOnboarding {
         }
     }
 
+    /** Authenticated read-only metadata snapshot. No provider work or quota admission. */
+    static GatewayCapabilities fetchCapabilities(String endpoint,GatewaySession session,Transport transport)throws Failure{
+        String origin=GatewaySession.originOf(endpoint);
+        if(origin==null)throw new Failure(Code.INVALID_ORIGIN);
+        String token=session.tokenFor(origin);
+        if(!SESSION.matcher(token).matches())throw new Failure(Code.INSTALLATION_REQUIRED);
+        try(Request request=new Request("GET",origin+"/v1/capabilities","Bearer "+token,new byte[0]);
+            Response response=transport.exchange(request)){
+            requireOrigin(response,origin);
+            if(!token.equals(session.tokenFor(origin)))throw new Failure(Code.ORIGIN_CHANGED);
+            if(response.status!=200)throw new Failure(response.status==401?Code.REAUTHENTICATE:Code.UNAVAILABLE);
+            try{return GatewayCapabilities.parse(response.body);}
+            catch(IOException invalid){throw new Failure(Code.INVALID_RESPONSE);}
+        }catch(Failure error){throw error;}
+        catch(IOException|RuntimeException unavailable){throw new Failure(Code.UNAVAILABLE);}
+    }
+
     private static void requireOrigin(Response response, String expected) throws Failure {
         if (response == null || response.redirected) throw new Failure(Code.INVALID_RESPONSE);
         if (!GatewaySession.sameOrigin(expected, response.origin)) throw new Failure(Code.ORIGIN_CHANGED);

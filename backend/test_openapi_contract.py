@@ -62,6 +62,16 @@ class OpenAPIContractTest(unittest.TestCase):
                 self.assertLessEqual(len(data), schema["maxLength"])
             if "pattern" in schema:
                 self.assertIsNotNone(re.search(schema["pattern"], data))
+        elif kind == "array":
+            self.assertIsInstance(data,list)
+            if schema.get("uniqueItems"):
+                self.assertEqual(len(data),len(set(data)))
+            if "minItems" in schema:
+                self.assertGreaterEqual(len(data),schema["minItems"])
+            if "maxItems" in schema:
+                self.assertLessEqual(len(data),schema["maxItems"])
+            for value in data:
+                self.assert_schema(schema["items"],value)
         elif kind == "integer":
             self.assertIs(type(data), int)
             if "minimum" in schema:
@@ -107,7 +117,15 @@ class OpenAPIContractTest(unittest.TestCase):
 
     def test_schema_routes_version_auth_limits_and_language_sets(self):
         self.assertTrue(SPEC["openapi"].startswith("3.1."))
-        expected_paths = {"/healthz", "/v1/session/status", "/v1/session/activate", "/v1/ai/respond/stream"} | {
+        from gateway_http import MAX_CONNECTIONS,MAX_HEADER_LINE,MAX_HEADER_BYTES,HEADER_TIMEOUT
+        admission=SPEC["x-phonei-private-admission"]
+        self.assertEqual(admission["bind"],"127.0.0.1")
+        self.assertEqual(admission["default-worker-connections"],MAX_CONNECTIONS)
+        self.assertEqual(admission["worker-connections-config-range"],[1,128])
+        self.assertEqual(admission["max-request-line-and-header-line-bytes"],MAX_HEADER_LINE)
+        self.assertEqual(admission["max-request-line-and-headers-total-bytes"],MAX_HEADER_BYTES)
+        self.assertEqual(admission["max-request-line-and-header-read-seconds"],HEADER_TIMEOUT)
+        expected_paths = {"/healthz", "/v1/session/status", "/v1/session/activate", "/v1/ai/respond/stream", "/v1/capabilities"} | {
             "/v1/ai/" + role for role in set(ROLES) | {"localize"}
         }
         self.assertEqual(set(SPEC["paths"]), expected_paths)
@@ -137,6 +155,11 @@ class OpenAPIContractTest(unittest.TestCase):
                               ("max-text-utf8-bytes",MAX_TEXT_BYTES),("max-delta-utf8-bytes",MAX_DELTA_BYTES)):
             self.assertEqual(stream["x-phonei-"+key],expected)
         self.assertEqual(set(schemas["StreamError"]["properties"]["code"]["enum"]),ERROR_CODES)
+        capability = SPEC["paths"]["/v1/capabilities"]["get"]
+        self.assertEqual(capability["security"], [{"InstallationBearer":[]}])
+        self.assertEqual(set(capability["responses"]), {"200","400","401","503"})
+        self.assertEqual(capability["x-phonei-max-response-body-bytes"],4096)
+        self.assertEqual(set(schemas["GatewayCapabilities"]["properties"]["languages"]["items"]["enum"]),set(LANGUAGES))
         self.assertEqual(SPEC["paths"]["/healthz"]["get"]["security"], [])
         self.assertEqual(SPEC["paths"]["/v1/session/status"]["get"]["security"], [{"InstallationBearer":[]}])
         activation = SPEC["paths"]["/v1/session/activate"]["post"]
@@ -164,6 +187,7 @@ class OpenAPIContractTest(unittest.TestCase):
         server = self.start(handler_for(TOKEN, provider, Budget(7)))
         self.call(server, "/healthz", method="GET", expected=200)
         self.call(server, "/v1/session/status", method="GET", token=TOKEN, expected=401)
+        self.call(server, "/v1/capabilities", method="GET", token=TOKEN, expected=401)
         self.call(server, "/v1/session/activate", body={"invitation":"not-enabled"}, expected=404)
         self.call(server, "/v1/ai/respond/stream", token=TOKEN, body=self.payload(), expected=404)
         self.call(server, "/v1/ai/respond", body=self.payload(), expected=401)
@@ -195,6 +219,9 @@ class OpenAPIContractTest(unittest.TestCase):
         disabled = self.start(handler_for(None, provider, None, sessions=sessions))
         self.call(disabled, "/v1/session/activate", body={"invitation":invite}, expected=404)
         self.call(disabled, "/v1/session/status", method="GET", token=manual, expected=200)
+        capabilities=self.call(disabled,"/v1/capabilities",method="GET",token=manual,expected=200)
+        self.assertEqual(capabilities["streaming"]["state"],"disabled")
+        self.assertEqual(capabilities["provider_verification"],"not_checked")
         enabled = self.start(handler_for(None, provider, None, sessions=sessions,
                                          invite_activation=True, invite_attempts=3))
         self.call(enabled, "/v1/session/status", method="GET", expected=401)

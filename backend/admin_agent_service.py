@@ -208,6 +208,16 @@ class AdminAgentController:
             raise Rejected(401, "unauthorized")
         return self.operators[context.operator_id], context
 
+    def _clock(self, previous=None):
+        try:
+            now = self.now()
+        except Exception:
+            raise Rejected(503, "unavailable") from None
+        if (type(now) is not int or not 0 <= now <= 2**63-301
+                or previous is not None and now < previous):
+            raise Rejected(503, "unavailable")
+        return now
+
     def handle(self, route, body, *, agent_authorization=None, human_transport_context=None):
         """Transport-neutral POST controller. No public gateway routes are installed.
 
@@ -228,12 +238,12 @@ class AdminAgentController:
                     raise Rejected(401, "unauthorized")
                 actor, context = self._human(human_transport_context)
             value = _decode(body)
-            now = self.now()
-            if type(now) is not int or not 0 <= now <= 2**63-301:
-                raise Rejected(503, "unavailable")
             with self.store._write() as db:
                 require_staging_tenant(db, self.tenant_id)
                 db.row_factory = sqlite3.Row
+                # BEGIN IMMEDIATE may block behind a real writer. Request-arrival
+                # time is not authority to approve/execute after a deadline.
+                now = self._clock()
                 if route == "inspect":
                     result = self._inspect(db, actor, value, now)
                 elif route == "propose":
@@ -243,7 +253,9 @@ class AdminAgentController:
                     row = self._row(db, value["proposal_id"], actor)
                     operator, agent = self._current_pair(row)
                     proposal, current, _ = self._recheck(db, row, operator, agent, now)
+                    now = self._clock(now)
                     result = self._public(row, include_review=(row["state"] in ("pending", "approved")
+                                                               and now < proposal.expires_at
                                                                and current == proposal.operation))
                 elif route == "decision":
                     result = self._decision(db, actor, context, value, now)
@@ -341,6 +353,7 @@ class AdminAgentController:
         target = self._target(action, value["tenant_id"], value["target_id"])
         operator = self.operators[agent.approver_id]
         operation, review = self._operation(db, action, target, value["arguments"], operator, agent, now)
+        now = self._clock(now)
         count = db.execute("SELECT COUNT(*) FROM agent_proposals WHERE agent_id=? AND state IN "
                            "('pending','approved') AND expires_at>?", (agent.principal.id, now)).fetchone()[0]
         daily = db.execute("SELECT COUNT(*) FROM agent_proposals WHERE agent_id=? AND created_at>=?",
@@ -408,17 +421,27 @@ class AdminAgentController:
             raise Rejected(403, "forbidden")
         if self.tenant_id not in operator.principal.tenant_ids:
             raise Rejected(403, "forbidden")
+        # Apply the current exact target grants BEFORE pagination. Otherwise 100
+        # newer now-out-of-scope records can hide all retained authorized history.
+        filters = []
+        params = [operator.principal.id, self.tenant_id]
+        for kind, actions in (("installation", ("session.revoke", "session.inspect")),
+                              ("pool-config", ("config.preview",))):
+            ids = sorted(target.id for target in operator.principal.targets
+                         if target.tenant_id == self.tenant_id and target.kind == kind)
+            if ids:
+                # Only fixed SQL and placeholder counts are assembled here.
+                # All action names and exact target identities are bound values.
+                filters.append("(action IN (" + ",".join("?" for _ in actions) + ")"
+                               " AND target_id IN (" + ",".join("?" for _ in ids) + "))")
+                params.extend(actions)
+                params.extend(ids)
+        if not filters:
+            return {"events": []}
         rows = db.execute("SELECT proposal_id,event,actor_id,agent_id,action,tenant_id,target_id,"
                           "revision,payload_sha256,at FROM agent_audit WHERE operator_id=? AND tenant_id=? "
-                          "ORDER BY seq DESC LIMIT 100", (operator.principal.id, self.tenant_id)).fetchall()
-        # Also respect current exact target grants after a privilege reduction.
-        events = []
-        for row in rows:
-            kind = "installation" if row["action"] in ("session.revoke", "session.inspect") else "pool-config"
-            target = TargetScope(row["tenant_id"], kind, row["target_id"])
-            if target in operator.principal.targets:
-                events.append(dict(row))
-        return {"events": events}
+                          "AND (" + " OR ".join(filters) + ") ORDER BY seq DESC LIMIT 100", params).fetchall()
+        return {"events": [dict(row) for row in rows]}
 
     @staticmethod
     def _match(row, digest, state):
@@ -451,7 +474,8 @@ class AdminAgentController:
         self._match(row, value["payload_sha256"], "pending")
         current_operator, agent = self._current_pair(row)
         proposal, current, _ = self._recheck(db, row, current_operator, agent, now)
-        if current != proposal.operation:
+        now = self._clock(now)
+        if current != proposal.operation or now >= proposal.expires_at:
             return self._stale(db, row, operator, now)
         envelope = record_decision(proposal, value["decision"], operator.principal, agent.principal,
                                    current_operation=current, now=now,
@@ -468,7 +492,10 @@ class AdminAgentController:
         self._match(row, value["payload_sha256"], "approved")
         operator, current_agent = self._current_pair(row)
         proposal, current, review = self._recheck(db, row, operator, current_agent, now)
-        if current != proposal.operation:
+        # Recomputing the exact operation may itself take time. Check the
+        # proposal and human reauth against the fresh clock before execution.
+        now = self._clock(now)
+        if current != proposal.operation or now >= proposal.expires_at:
             return self._stale(db, row, agent, now)
         envelope = ApprovalEnvelope(proposal, operator.principal.id, "approve",
                                     row["decided_at"], row["reauthenticated_at"])

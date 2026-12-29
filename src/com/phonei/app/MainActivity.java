@@ -51,6 +51,7 @@ public class MainActivity extends Activity {
     private GatewayCheck gatewayCheck=GatewayCheck.NOT_RUN;
     private java.time.Instant gatewayExpiry;
     private long gatewayRevision;
+    private final GatewayCapabilityState gatewayCapabilities=new GatewayCapabilityState();
     Button send,mic;
     SpeechRecognizer speech;
     TextToSpeech tts;
@@ -565,7 +566,7 @@ public class MainActivity extends Activity {
         return discovered+"\n"+tr("Catalog complete for this query","इस अनुरोध की मॉडल सूची पूरी है");
     }
     private void resetGatewayObservation(java.time.Instant expiry){
-        gatewayCheck=GatewayCheck.NOT_RUN;gatewayExpiry=expiry;gatewayRevision++;
+        gatewayCheck=GatewayCheck.NOT_RUN;gatewayExpiry=expiry;gatewayRevision++;gatewayCapabilities.clear();
     }
     private String connectionDetail(){
         DevProviderSession.Review active=devProviderEnabled()?devProviderSession.review():null;
@@ -591,7 +592,20 @@ public class MainActivity extends Activity {
         return tr("Phonei gateway","Phonei गेटवे")+"\n"+tr("Model chosen by server","मॉडल सर्वर तय करता है")
             +"\nPOST "+safeOrigin+"/v1/ai/respond\nGET "+safeOrigin+"/v1/session/status\n"+observation
             +(gatewayExpiry==null?"":"\n"+tr("Expires (UTC): ","समाप्ति (UTC): ")+gatewayExpiry)
-            +"\n"+tr("Generation test not recorded","जनरेशन परीक्षण दर्ज नहीं है");
+            +"\n"+tr("Generation test not recorded","जनरेशन परीक्षण दर्ज नहीं है")
+            +"\n"+gatewayCapabilityLabel();
+    }
+    private String gatewayCapabilityLabel(){
+        switch(gatewayCapabilities.observation(store.str("server",""),gatewayRevision,SystemClock.elapsedRealtime())){
+            case CONFIGURED:return tr("Streaming configured · provider not tested","स्ट्रीमिंग सेट है · प्रदाता परीक्षण नहीं हुआ");
+            case LIMITED:return tr("Streaming configured for some routes · provider not tested","कुछ रूट में स्ट्रीमिंग सेट है · प्रदाता परीक्षण नहीं हुआ");
+            case DISABLED:return tr("Gateway streaming disabled","गेटवे स्ट्रीमिंग बंद");
+            case STALE:return tr("Streaming configuration check is stale","स्ट्रीमिंग स्थिति पुरानी है");
+            case REAUTHENTICATE:return tr("Installation token required for streaming check","स्ट्रीमिंग जाँच के लिए इंस्टॉलेशन टोकन चाहिए");
+            case INVALID:return tr("Streaming configuration response invalid","स्ट्रीमिंग स्थिति का उत्तर अमान्य");
+            case UNAVAILABLE:return tr("Streaming configuration unavailable","स्ट्रीमिंग स्थिति उपलब्ध नहीं");
+            default:return tr("Streaming configuration not checked","स्ट्रीमिंग स्थिति जाँची नहीं गई");
+        }
     }
     void refreshConnectionStatus(){
         if(devEvidenceReview!=null&&!devProviderSession.stillCurrent(devEvidenceReview))clearDevEndpointEvidence();
@@ -940,7 +954,9 @@ public class MainActivity extends Activity {
             .setMessage(source + safety("The server may use an external AI provider. Review the text to send and the server address.",
                 "सर्वर बाहरी AI प्रदाता का इस्तेमाल कर सकता है। भेजा जाने वाला टेक्स्ट और सर्वर का पता देखें।")
                 + "\n\n" + tr("Text to send","भेजने वाला टेक्स्ट") + "\n" + prompt
-                + "\n\n" + tr("AI server","AI सर्वर") + "\n" + (reviewedStream?server+GatewayStreamingCall.PATH:server))
+                + "\n\n" + tr("AI server","AI सर्वर") + "\n" + (reviewedStream?server+GatewayStreamingCall.PATH:server)
+                + "\n\n" + gatewayCapabilityLabel()
+                + (reviewedStream?"\n"+tr("Development streaming test. No automatic fallback.","डेवलपमेंट स्ट्रीमिंग परीक्षण। स्वतः फ़ॉलबैक नहीं।"):""))
             .setNegativeButton(tr("Cancel","रद्द"),(d,w)->append("assistant",tr("Not sent.","नहीं भेजा गया।")))
             .setPositiveButton(safety("Send once","एक बार भेजें"),(d,w)->{if(activeDialog==d){activeDialog=null;askCloud(server,prompt,role,reviewedGateway,reviewedStream);}}).create();
         activeDialog.show();
@@ -1481,6 +1497,7 @@ public class MainActivity extends Activity {
                 content.addView(aiDetail);gap(content,8);refreshConnectionStatus();
                 row(tr("Use a one-time invitation","एक बार का आमंत्रण उपयोग करें"),tr("Activate an operator-issued installation token.","ऑपरेटर के दिए इंस्टॉलेशन टोकन का सक्रियण करें।"),()->activateGatewayInvitation());
                 row(tr("Check session status","सेशन की स्थिति देखें"),tr("Check expiry and remaining AI calls with your configured server.","अपने सर्वर से सेशन की अवधि और बची AI कॉल देखें।"),()->checkGatewayStatus());
+                row(tr("Check streaming configuration","स्ट्रीमिंग स्थिति जाँचें"),tr("Read gateway capabilities. No AI generation or provider call.","गेटवे की सुविधा पढ़ें। AI जनरेशन या प्रदाता कॉल नहीं।"),()->checkGatewayCapabilities());
                 choose(tr("Intelligence mode","बुद्धिमत्ता मोड"),"mode",new String[]{"Cloud","Offline"},"Cloud");
                 if(DevProviderDialog.allowed(this))
                     toggle(tr("Test live gateway replies","लाइव गेटवे उत्तर जाँचें"),
@@ -1686,6 +1703,31 @@ public class MainActivity extends Activity {
         AlertDialog dialog=gatewayStatusDialog;
         gatewayStatusDialog=null;
         if(dialog!=null)dialog.dismiss();
+    }
+    void checkGatewayCapabilities(){
+        cancelGatewayStatus();
+        if(!manualGatewayDialogAllowed())return;
+        String origin=GatewaySession.originOf(store.str("server",""));
+        if(origin==null||gatewaySession.tokenFor(origin).isEmpty()||offlineMode()){
+            dialogBuilder().setTitle(tr("Check streaming configuration","स्ट्रीमिंग स्थिति जाँचें"))
+                .setMessage(tr("Configure an installation token in cloud mode first. Nothing was sent.","पहले क्लाउड मोड में इंस्टॉलेशन टोकन सेट करें। कुछ नहीं भेजा गया।"))
+                .setPositiveButton(tr("Close","बंद करें"),null).show();return;
+        }
+        final long revision=gatewayRevision;
+        final AlertDialog dialog=dialogBuilder().setTitle(tr("Check streaming configuration","स्ट्रीमिंग स्थिति जाँचें"))
+            .setMessage(tr("Checking your configured server…","आपके सर्वर की स्थिति जाँच रहे हैं…"))
+            .setPositiveButton(tr("Close","बंद करें"),null).create();
+        gatewayStatusDialog=dialog;
+        dialog.setOnDismissListener(d->{if(gatewayStatusDialog==dialog){gatewayStatusDialog=null;gatewayStatusClient.cancel();}});
+        dialog.show();
+        gatewayStatusClient.checkCapabilities(origin,gatewaySession,(value,error)->{
+            if(gatewayStatusDialog!=dialog||!manualGatewayDialogAllowed()||gatewayRevision!=revision
+                ||offlineMode()||!GatewaySession.sameOrigin(origin,store.str("server","")))return;
+            gatewayCapabilities.recordFetch(origin,revision,SystemClock.elapsedRealtime(),value,error);
+            if(error==GatewayOnboarding.Code.REAUTHENTICATE)gatewayCheck=GatewayCheck.REAUTHENTICATE;
+            dialog.setMessage(gatewayCapabilityLabel()+"\n\n"+tr("Configuration only. No provider generation tested.","सिर्फ कॉन्फ़िगरेशन। प्रदाता जनरेशन नहीं जाँचा गया।"));
+            refreshConnectionStatus();
+        });
     }
     void checkGatewayStatus(){
         cancelGatewayStatus();

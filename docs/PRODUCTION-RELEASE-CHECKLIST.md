@@ -90,3 +90,31 @@ remains explicit and blocked-capability is not a pass. The exact stream
 lease-order backend repair and parser time-boundary correction have focused
 and full synthetic/regression evidence; adaptive card visibility is measured
 by actual screenshots and reachable controls, not policy tests alone.
+
+## Capability and admission gates
+Run 52611572967 progressed through assistant/background wake (emulator input
+silenced is not acoustic success) and the normal 320dp/200%-font view, then
+failed the real keyboard target-height requirement. Keep the full 48dp gate;
+the clipped Send action is not a release pass.
+
+Gateway capability evidence is an authenticated, bodyless read-only status,
+bound to the current origin/revision and elapsed observation time. It is
+configuration, not provider generation proof. Default public ingress remains
+denied and no deployed service is implied. Do not silently change a reviewed
+reply mode or fall back from an incomplete stream.
+Admin write admission rechecks current session/CSRF and scope after body read;
+session revocation requires recent explicit password reauthentication. Agent
+audit lists are SQL-scoped before pagination and approvals recheck trusted
+transaction time before decision/effect. These are tested local control-plane
+boundaries. Actual browser CI and phishing-resistant MFA, production TLS,
+operator authorization, deployment and external tenant isolation remain
+distinct release gates. No real server credentials or provider key are needed
+for the synthetic acceptance suite.
+
+Exact run 52612267156's dedicated localized API36 job passed all three
+320dp/200% profiles (Hindi LTR, complete synthetic Arabic RTL, incomplete Arabic
+cache English/LTR fallback), with 3 screenshots and explicit mirrored-navigation,
+exact-draft, research-cancel and tasks-return evidence for each.
+Its first installed TLS streaming fixture run failed after APK installation
+and synthetic fixture transfer; no valid success marker was observed.
+It remains an unresolved installed test, even though local TLS tests pass.

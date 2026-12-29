@@ -279,14 +279,18 @@ class AdminHandler(BaseHTTPRequestHandler):
             if self.server.agent is None:
                 raise ServiceError(404, "agent_unavailable")
             route = path[len(API+"/agent/"):]
+            # Body parsing may outlive a logout or rotation on another request.
+            stepup = self.server.auth.authorize_mutation(
+                handle, session, self._header("X-CSRF-Token"))
             status, result = self.server.agent.handle(
                 route, json.dumps(data, separators=(",", ":"), allow_nan=False).encode("utf-8"),
                 principal=session.principal, csrf_verified=True,
-                reauthenticated_at=self.server.auth.explicit_stepup(session))
+                reauthenticated_at=stepup)
             self._json(status, result)
         elif path == API+"/installations/revoke" and set(data)=={"installation_id","confirm"}:
-            self.server.service.require(session.principal, "revoke")
-            self.server.auth.recent(session)
+            self.server.auth.authorize_mutation(
+                handle, session, self._header("X-CSRF-Token"),
+                scope="revoke", require_stepup=True)
             self._json(200, self.server.service.revoke(session.principal, data["installation_id"], data["confirm"]))
         else:
             raise ServiceError(400, "invalid_request")

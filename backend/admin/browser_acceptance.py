@@ -232,11 +232,10 @@ class AdminBrowserTest(unittest.TestCase):
             self.assertIsNone(page.evaluate("(key) => localStorage.getItem(key)", PREF_KEY))
             revoke = page.get_by_role("button", name=message(page, "revoke_confirm", installation=fixture.installation_id), exact=True)
             expect(revoke).to_be_visible()
-            # Synthetic fixture only: simulate recent-auth having elapsed without
-            # waiting five minutes. Never print cookies, CSRF, passwords or tokens.
+            # A fresh ordinary login is not explicit reauthentication. The
+            # real confirmation flow must prompt without any synthetic time change.
+            # Never print cookies, CSRF, passwords or gateway tokens.
             old_handle = next(c["value"] for c in context.cookies() if c["name"] == SESSION_COOKIE)
-            row = fixture.server.auth.session(old_handle)
-            row.authenticated -= 301
             revoke.click()
             expect(page.locator("#revoke-dialog")).to_be_visible()
             page.locator("#revoke-confirm").click()

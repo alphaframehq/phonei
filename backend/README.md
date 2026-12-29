@@ -21,7 +21,7 @@ Run: `python3 backend/server.py`. Use an HTTPS reverse proxy pointing to 127.0.0
 
 Run tests: `cd backend && python3 -m unittest -v`.
 
-The gateway requires exactly one application/json Content-Type and one Content-Length. Each admitted AI or invitation body has a 10-second total monotonic read budget (after header validation), with per-read socket timeout bounded by time remaining; a trickle cannot extend it. Timeout/incomplete AI requests do not reserve quota or reach a provider, and activation retains the generic denial and attempt limiter. Header parsing, upstream DNS/header behavior, reverse-proxy limits and server thread/connection caps are separate deployment gates; this is not an end-to-end deadline. Any Transfer-Encoding header (including empty or duplicate) and duplicate Content-Type headers are rejected before reading a body or reserving inference. The gateway rejects unknown fields, sensitive-pattern matches, oversized inputs, duplicate IDs and over-budget requests before inference. Provider redirects are disabled. It sends only one approved prompt and returns text. Tests inject a fake provider; they do not contact a billed provider. Provider selection, retention/terms, actual response validation, latency and price need a credentialed smoke test. Neither mode is a public production auth or billing system. Before a public release, add enrollment and abuse controls, cross-host rate limiting, report handling, audit monitoring and TLS verification. Restrict staging access to trusted testers.
+The gateway requires exactly one application/json Content-Type and one Content-Length. Each admitted AI or invitation body has a 10-second total monotonic read budget (after header validation), with per-read socket timeout bounded by time remaining; a trickle cannot extend it. Timeout/incomplete AI requests do not reserve quota or reach a provider, and activation retains the generic denial and attempt limiter. The private gateway also bounds accepted worker connections (32 by default, configurable via `PHONEI_MAX_GATEWAY_CONNECTIONS` from 1 to 128), and enforces a five-second monotonic total request-line/header deadline, 8192 bytes per line and 16 KiB total including framing before body handling. Oversize/slow headers and pre-auth connection overload close the connection before inference or quota reservation; an unparsed TCP close is not an HTTP 429 or a retry signal. The header timer ends before the separate request body deadline. Kernel backlog, external reverse-proxy/TLS limits and provider DNS/connect/header behavior are still distinct production gates; these bounds are not an end-to-end deadline. Any Transfer-Encoding header (including empty or duplicate) and duplicate Content-Type headers are rejected before reading a body or reserving inference. The gateway rejects unknown fields, sensitive-pattern matches, oversized inputs, duplicate IDs and over-budget requests before inference. Provider redirects are disabled. It sends only one approved prompt and returns text. Tests inject a fake provider; they do not contact a billed provider. Provider selection, retention/terms, actual response validation, latency and price need a credentialed smoke test. Neither mode is a public production auth or billing system. Before a public release, add enrollment and abuse controls, cross-host rate limiting, report handling, audit monitoring and TLS verification. Restrict staging access to trusted testers.
 
 ## Revocable installation sessions (opt-in staging)
 
@@ -447,3 +447,26 @@ The existing proxy template denies this new route until separately reviewed;
 shared multi-process/replica scheduling, actual edge/mobile TLS and timeout/
 disconnect verification, user-approved live provider budget/profile and
 production release checks remain required.
+
+
+## Authenticated configured capability metadata
+
+`GET /v1/capabilities` is a bodyless, revocable-installation-bearer-only
+read endpoint on the private gateway. It reports version 1 operations,
+language codes, request size limits, and configured effective streaming target
+slots with `disabled`, `limited` (one or two of analysis/fast/main), or
+`configured` (all three) and exact NDJSON v1 envelope bounds. It does not call
+a model, reserve a request, consume quota, expose a provider URL/model/key or
+claim health; `provider_verification` is always `not_checked`. A configured
+target still needs real authorized provider/profile verification, and limited
+metadata cannot guarantee the selected prompt is stream-capable. The client
+must choose an explicit mode before spending, never automatically retry or
+fall back after a successful/uncertain/partial paid request.
+
+Responses are bounded to 4096 UTF-8 bytes, no-store, with 401 for missing,
+invalid, expired, revoked or staging bearer; 400 for invalid body/framing
+headers after authorization and 503 for unavailable private storage/metadata.
+Unknown/query paths do not match. The existing proxy template still denies
+this route; no public endpoint, actual provider configuration or deployment is
+added. `test_capabilities` and the OpenAPI regression use disposable local
+HTTP and assert no provider work or quota reservation.

@@ -8,7 +8,7 @@ import threading
 import time
 from pathlib import Path
 from datetime import datetime, timezone
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 from http.client import HTTPException
 from urllib.parse import urlsplit
 from urllib.request import Request, build_opener, HTTPRedirectHandler
@@ -19,10 +19,14 @@ from session_store import SessionStore, MAX_INVITE_ATTEMPTS
 from privacy_guard import sensitive
 from provider_protocol import (MAX_RESPONSE, ProviderError, ProviderTarget, encode_success,
                                public_error, read_json)
-from stream_protocol import StreamControl, StreamFault, gateway_frames
+from stream_protocol import (StreamControl, StreamFault, gateway_frames, MAX_FRAME_BYTES,
+                             MAX_FRAMES, MAX_WIRE_BYTES, MAX_DELTA_BYTES,
+                             MAX_TEXT_CHARS as STREAM_MAX_TEXT_CHARS, MAX_TEXT_BYTES)
 from stream_transport import ChatUpstream, DisconnectWatch, validate_stream_target
+from gateway_http import BoundedGatewayServer, BoundedHeaders, MAX_CONNECTIONS
 
 MAX_BODY = 16_384
+MAX_CAPABILITIES_RESPONSE = 4096
 MAX_ACTIVATION_BODY = 1_024
 REQUEST_BODY_TIMEOUT_SECONDS = 10
 MAX_TEXT = 2_000
@@ -195,8 +199,13 @@ class CompatibleProvider:
         return self.main
 
     @property
+    def stream_slots(self):
+        return tuple(name for name, (_,profile) in zip(("main","fast","analysis"),self._stream_targets)
+                     if profile is not None)
+
+    @property
     def supports_streaming(self):
-        return any(profile is not None for _,profile in self._stream_targets)
+        return bool(self.stream_slots)
 
     def stream_target(self, text):
         selected = self.pick_target("respond", text)
@@ -275,7 +284,7 @@ def handler_for(access_token, provider, budget, *, sessions=None,
         # Intentional mode switch: a stale shared token cannot bypass per-install limits.
         authorized, reserve, release = sessions.authorized, sessions.reserve, sessions.release
 
-    class Handler(BaseHTTPRequestHandler):
+    class Handler(BoundedHeaders, BaseHTTPRequestHandler):
         server_version = "Phonei/0.3"
         body_timeout = REQUEST_BODY_TIMEOUT_SECONDS
 
@@ -302,8 +311,45 @@ def handler_for(access_token, provider, budget, *, sessions=None,
             super().setup()
             self.connection.settimeout(10)
 
+        def capabilities(self):
+            tokens=self.headers.get_all("Authorization",[])
+            supplied=tokens[0] if len(tokens)==1 else ""
+            try:
+                allowed=sessions is not None and sessions.authorized(supplied)
+            except sqlite3.Error:
+                self.reply(503,{"error":"Session storage unavailable"})
+                return
+            if not allowed:
+                self.reply(401,{"error":"Access denied"})
+                return
+            lengths=self.headers.get_all("Content-Length",[])
+            if (lengths not in ([],["0"]) or self.headers.get_all("Transfer-Encoding",[])
+                    or self.headers.get_all("Content-Encoding",[]) or self.headers.get_all("Expect",[])):
+                self.reply(400,{"error":"Invalid capability request"})
+                return
+            slots=sorted(provider.stream_slots) if stream_enabled else []
+            state="configured" if len(slots)==3 else "limited" if slots else "disabled"
+            payload={
+                "version":1, "operations":sorted(set(ROLES)|{"localize"}),
+                "languages":sorted(LANGUAGES),
+                "request":{"max_body_bytes":MAX_BODY,"max_text_codepoints":MAX_TEXT},
+                "streaming":{"state":state,"protocol":"ndjson-v1","operation":"respond",
+                    "eligible_target_slots":slots,"max_frame_bytes":MAX_FRAME_BYTES,
+                    "max_frames":MAX_FRAMES,"max_response_bytes":MAX_WIRE_BYTES,
+                    "max_delta_utf8_bytes":MAX_DELTA_BYTES,"max_text_codepoints":STREAM_MAX_TEXT_CHARS,
+                    "max_text_utf8_bytes":MAX_TEXT_BYTES},
+                "provider_verification":"not_checked",
+            }
+            encoded=json.dumps(payload,ensure_ascii=True,separators=(",",":")).encode("utf-8")
+            if len(encoded)>MAX_CAPABILITIES_RESPONSE:
+                self.reply(503,{"error":"Capability information unavailable"})
+                return
+            self.reply_bytes(200,encoded)
+
         def do_GET(self):
-            if self.path == "/healthz":
+            if self.path == "/v1/capabilities":
+                self.capabilities()
+            elif self.path == "/healthz":
                 self.reply(200, {"service": "phonei", "status": "running"})
             elif self.path == "/v1/session/status":
                 tokens = self.headers.get_all("Authorization", [])
@@ -582,7 +628,8 @@ def main():
                               invite_activation=activation == "1", invite_attempts=invite_attempts,
                               stream_enabled=streaming=="1")
     port = int(os.getenv("PORT", "8080"))
-    server = ThreadingHTTPServer(("127.0.0.1", port), handler)
+    connections = int(os.getenv("PHONEI_MAX_GATEWAY_CONNECTIONS", str(MAX_CONNECTIONS)))
+    server = BoundedGatewayServer(("127.0.0.1", port), handler,max_connections=connections)
     print(f"Phonei staging gateway listening on loopback:{port}", flush=True)
     try:
         server.serve_forever()

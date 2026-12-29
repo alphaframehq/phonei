@@ -266,16 +266,30 @@ class AuthState:
         if not _match(CSRF, csrf) or not hmac.compare_digest(session.csrf, csrf):
             raise AuthError(403, "forbidden")
 
-    def recent(self, session):
-        if self.clock() - session.authenticated > RECENT_AUTH_TTL:
-            raise AuthError(403, "reauth_required")
+    def authorize_mutation(self, handle, session, csrf, *, scope=None, require_stepup=False):
+        """Linearize admission after body parsing, before calling a stateful service.
 
-    def explicit_stepup(self, session):
-        # Ordinary login is not step-up. Both monotonic age and the bridge's
-        # trusted wall-clock check must pass; never accept a client timestamp.
-        if session.reauthenticated_at is None or not 0 <= self.clock() - session.authenticated <= RECENT_AUTH_TTL:
-            return None
-        return session.reauthenticated_at
+        Logout/rotation/expiry which happened before this check invalidates the
+        request. Work already admitted may finish; do not hold the auth lock while
+        executing database or Agent work. Ordinary password login is not step-up.
+        This is staging password reauthentication, not production MFA.
+        """
+        if not _match(SESSION, handle):
+            raise AuthError(401, "session_expired")
+        with self.lock:
+            now = self.clock()
+            self._prune(now)
+            if session is None or self.sessions.get(_digest(handle)) is not session:
+                raise AuthError(401, "session_expired")
+            self.check_csrf(session, csrf)
+            if scope is not None and not session.principal.allows(scope):
+                raise AuthError(403, "forbidden")
+            explicit = (session.reauthenticated_at if session.reauthenticated_at is not None
+                        and 0 <= now - session.authenticated <= RECENT_AUTH_TTL else None)
+            if require_stepup and explicit is None:
+                raise AuthError(403, "reauth_required")
+            session.touched = now
+            return explicit
 
     def reauthenticate(self, handle, csrf, secret):
         session = self.session(handle)

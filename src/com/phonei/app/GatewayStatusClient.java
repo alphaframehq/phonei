@@ -14,6 +14,7 @@ final class GatewayStatusClient implements AutoCloseable {
     interface Reply {
         void done(GatewayOnboarding.SessionStatus status, GatewayOnboarding.Code error);
     }
+    interface CapabilitiesReply { void done(GatewayCapabilities capabilities,GatewayOnboarding.Code error); }
     interface ActivationReply {
         void done(GatewayOnboarding.ActivationCredential credential, GatewayOnboarding.Code error);
     }
@@ -22,7 +23,8 @@ final class GatewayStatusClient implements AutoCloseable {
     }
 
     private static final int CONNECT_MS = 6000, READ_MS = 6000, TOTAL_MS = 12000;
-    private static final String STATUS_PATH = "/v1/session/status", ACTIVATE_PATH = "/v1/session/activate";
+    private static final String STATUS_PATH = "/v1/session/status", ACTIVATE_PATH = "/v1/session/activate",
+        CAPABILITIES_PATH="/v1/capabilities";
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final ScheduledExecutorService timer = Executors.newSingleThreadScheduledExecutor();
     private final ExecutorService disconnecter = Executors.newSingleThreadExecutor();
@@ -68,6 +70,44 @@ final class GatewayStatusClient implements AutoCloseable {
             }
             finish(attempt, session, origin, token, reply, status, error);
         });
+    }
+
+    /** Explicit read-only capability check; no paid call or automatic retry. */
+    synchronized void checkCapabilities(String endpoint,GatewaySession session,CapabilitiesReply reply){
+        cancel();
+        if(closed)return;
+        String origin=GatewaySession.originOf(endpoint),token=session.tokenFor(endpoint);
+        Attempt attempt=new Attempt(new HttpTransport(factory),null);
+        pending=attempt;
+        GatewaySession snapshot=new GatewaySession();snapshot.set(origin,token);
+        attempt.deadline=timer.schedule(()->{
+            if(finishCapabilities(attempt,session,origin,token,reply,null,GatewayOnboarding.Code.UNAVAILABLE))
+                attempt.stop(disconnecter);
+        },timeoutMs,TimeUnit.MILLISECONDS);
+        attempt.job=worker.submit(()->{
+            GatewayCapabilities value=null;GatewayOnboarding.Code failure=null;
+            try{value=GatewayOnboarding.fetchCapabilities(endpoint,snapshot,attempt.transport);}
+            catch(GatewayOnboarding.Failure error){failure=error.code;}
+            finally{snapshot.set(null,"");attempt.transport.close();}
+            finishCapabilities(attempt,session,origin,token,reply,value,failure);
+        });
+    }
+    private boolean finishCapabilities(Attempt attempt,GatewaySession session,String origin,String token,
+                      CapabilitiesReply reply,GatewayCapabilities value,GatewayOnboarding.Code failure){
+        synchronized(this){
+            if(pending!=attempt||attempt.completed)return false;
+            attempt.completed=true;
+            if(attempt.deadline!=null)attempt.deadline.cancel(false);
+        }
+        poster.accept(()->{
+            synchronized(this){
+                if(pending!=attempt)return;
+                pending=null;
+            }
+            if(origin!=null&&!token.equals(session.tokenFor(origin)))return;
+            reply.done(value,failure);
+        });
+        return true;
     }
 
     /** Takes ownership of the explicitly reviewed one-use invitation. Never replays it. */
@@ -196,7 +236,9 @@ final class GatewayStatusClient implements AutoCloseable {
         @Override public GatewayOnboarding.Response exchange(GatewayOnboarding.Request request) throws IOException {
             URL url = new URL(request.url);
             String origin = originOf(url), path = url.getPath();
-            boolean status = "GET".equals(request.method) && STATUS_PATH.equals(path)
+            boolean capabilities="GET".equals(request.method)&&CAPABILITIES_PATH.equals(path)
+                &&request.authorization()!=null&&request.contentType()==null;
+            boolean status = "GET".equals(request.method) && (STATUS_PATH.equals(path)||capabilities)
                 && request.authorization() != null && request.contentType() == null;
             boolean activation = "POST".equals(request.method) && ACTIVATE_PATH.equals(path)
                 && request.authorization() == null && "application/json".equals(request.contentType());
@@ -246,16 +288,18 @@ final class GatewayStatusClient implements AutoCloseable {
                 String type = connection.getContentType();
                 if (type == null || !type.split(";", 2)[0].trim().equalsIgnoreCase("application/json"))
                     throw new IOException("Invalid content type");
-                long length = connection.getHeaderFieldLong("Content-Length", -1L);
+                long length=capabilities?strictCapabilitiesHeaders(connection):connection.getHeaderFieldLong("Content-Length",-1L);
                 if (length > GatewayOnboarding.MAX_RESPONSE_BYTES) throw new IOException("Response too large");
                 byte[] buffer = new byte[GatewayOnboarding.MAX_RESPONSE_BYTES + 1];
                 try (InputStream input = connection.getInputStream()) {
                     int used = 0, count;
                     while ((count = input.read(buffer, used, buffer.length - used)) != -1) {
                         synchronized (this) { if (cancelled) throw new IOException("Cancelled"); }
+                        if(count==0)throw new IOException("Incomplete gateway response");
                         used += count;
                         if (used > GatewayOnboarding.MAX_RESPONSE_BYTES) throw new IOException("Response too large");
                     }
+                    if(capabilities&&length>=0&&used!=length)throw new IOException("Incomplete gateway response");
                     byte[] body = Arrays.copyOf(buffer, used);
                     try { return new GatewayOnboarding.Response(actualOrigin, code, body, false); }
                     finally { Arrays.fill(body, (byte)0); }
@@ -264,6 +308,34 @@ final class GatewayStatusClient implements AutoCloseable {
                 connection.disconnect();
                 synchronized (this) { if (active == connection) active = null; }
             }
+        }
+        private static long strictCapabilitiesHeaders(HttpsURLConnection c)throws IOException{
+            String type=header(c,"Content-Type"), encoding=header(c,"Content-Encoding"),
+                cache=header(c,"Cache-Control"), length=header(c,"Content-Length"), transfer=header(c,"Transfer-Encoding");
+            if(type==null||type.length()>128||cache==null||cache.length()>256
+                ||(encoding!=null&&!"identity".equalsIgnoreCase(encoding.trim()))
+                ||(transfer!=null&&(!"chunked".equalsIgnoreCase(transfer.trim())||length!=null)))throw new IOException("Invalid gateway response");
+            String[] pieces=type.toLowerCase(java.util.Locale.ROOT).split(";",-1);
+            if(!"application/json".equals(pieces[0].trim())||pieces.length>2
+                ||(pieces.length==2&&!pieces[1].trim().matches("charset\\s*=\\s*(utf-8|\"utf-8\")")))
+                throw new IOException("Invalid gateway response");
+            boolean noStore=false;
+            for(String directive:cache.split(","))noStore|="no-store".equalsIgnoreCase(directive.trim());
+            if(!noStore)throw new IOException("Invalid gateway response");
+            if(length==null)return -1;
+            if(!length.matches("[1-9][0-9]{0,3}"))throw new IOException("Invalid gateway response");
+            return Long.parseLong(length);
+        }
+        private static String header(HttpsURLConnection c,String name)throws IOException{
+            String seen=null;
+            for(java.util.Map.Entry<String,java.util.List<String>> entry:c.getHeaderFields().entrySet()){
+                if(entry.getKey()==null||!entry.getKey().equalsIgnoreCase(name))continue;
+                java.util.List<String> values=entry.getValue();
+                if(seen!=null||values==null||values.size()!=1||values.get(0)==null||values.get(0).isEmpty())
+                    throw new IOException("Invalid gateway response");
+                seen=values.get(0);
+            }
+            return seen;
         }
         private static String originOf(URL url) {
             if (!"https".equalsIgnoreCase(url.getProtocol())) return null;

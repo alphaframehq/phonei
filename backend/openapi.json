@@ -1078,6 +1078,85 @@
         }
       }
     },
+    "/v1/capabilities": {
+      "get": {
+        "operationId": "gatewayCapabilities",
+        "summary": "Authenticated configured capability metadata, no provider call",
+        "description": "Revocable installation session only. Reports configured gateway routes and effective streaming target slots, never live provider health or verified model access. No quota reservation, provider request, retry or fallback. Requires bodyless GET; existing staging proxy does not expose the route until separately reviewed.",
+        "tags": [
+          "Session",
+          "AI"
+        ],
+        "security": [
+          {
+            "InstallationBearer": []
+          }
+        ],
+        "x-phonei-max-response-body-bytes": 4096,
+        "responses": {
+          "200": {
+            "description": "Bounded configured capability metadata; not a live health test.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GatewayCapabilities"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Authenticated request contained invalid body/framing headers.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, expired or revoked installation bearer; shared staging bearer denied.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Session storage or capability metadata unavailable.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/session/activate": {
       "post": {
         "operationId": "activateInvitation",
@@ -1589,7 +1668,187 @@
             ]
           }
         }
+      },
+      "CapabilityRequestLimits": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "max_body_bytes",
+          "max_text_codepoints"
+        ],
+        "properties": {
+          "max_body_bytes": {
+            "type": "integer",
+            "const": 16384
+          },
+          "max_text_codepoints": {
+            "type": "integer",
+            "const": 2000
+          }
+        }
+      },
+      "StreamingCapabilities": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "state",
+          "protocol",
+          "operation",
+          "eligible_target_slots",
+          "max_frame_bytes",
+          "max_frames",
+          "max_response_bytes",
+          "max_delta_utf8_bytes",
+          "max_text_codepoints",
+          "max_text_utf8_bytes"
+        ],
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "disabled",
+              "limited",
+              "configured"
+            ],
+            "description": "Disabled has no effective slots; limited has one or two; configured has all three. Configuration is not a live health guarantee."
+          },
+          "protocol": {
+            "type": "string",
+            "const": "ndjson-v1"
+          },
+          "operation": {
+            "type": "string",
+            "const": "respond"
+          },
+          "eligible_target_slots": {
+            "type": "array",
+            "uniqueItems": true,
+            "minItems": 0,
+            "maxItems": 3,
+            "items": {
+              "type": "string",
+              "enum": [
+                "analysis",
+                "fast",
+                "main"
+              ]
+            }
+          },
+          "max_frame_bytes": {
+            "type": "integer",
+            "const": 8192
+          },
+          "max_frames": {
+            "type": "integer",
+            "const": 1024
+          },
+          "max_response_bytes": {
+            "type": "integer",
+            "const": 262144
+          },
+          "max_delta_utf8_bytes": {
+            "type": "integer",
+            "const": 1024
+          },
+          "max_text_codepoints": {
+            "type": "integer",
+            "const": 12000
+          },
+          "max_text_utf8_bytes": {
+            "type": "integer",
+            "const": 48000
+          }
+        }
+      },
+      "GatewayCapabilities": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "version",
+          "operations",
+          "languages",
+          "request",
+          "streaming",
+          "provider_verification"
+        ],
+        "properties": {
+          "version": {
+            "type": "integer",
+            "const": 1
+          },
+          "operations": {
+            "type": "array",
+            "uniqueItems": true,
+            "minItems": 4,
+            "maxItems": 4,
+            "items": {
+              "type": "string",
+              "enum": [
+                "analyze",
+                "localize",
+                "respond",
+                "route"
+              ]
+            }
+          },
+          "languages": {
+            "type": "array",
+            "uniqueItems": true,
+            "minItems": 22,
+            "maxItems": 22,
+            "items": {
+              "type": "string",
+              "enum": [
+                "Auto",
+                "English",
+                "Hindi",
+                "Hinglish",
+                "bn",
+                "mr",
+                "gu",
+                "ta",
+                "te",
+                "kn",
+                "ml",
+                "pa",
+                "ur",
+                "or",
+                "as",
+                "es",
+                "fr",
+                "de",
+                "pt",
+                "ar",
+                "id",
+                "ja"
+              ]
+            }
+          },
+          "request": {
+            "$ref": "#/components/schemas/CapabilityRequestLimits"
+          },
+          "streaming": {
+            "$ref": "#/components/schemas/StreamingCapabilities"
+          },
+          "provider_verification": {
+            "type": "string",
+            "const": "not_checked"
+          }
+        }
       }
     }
+  },
+  "x-phonei-private-admission": {
+    "bind": "127.0.0.1",
+    "default-worker-connections": 32,
+    "worker-connections-config-range": [
+      1,
+      128
+    ],
+    "max-request-line-and-header-line-bytes": 8192,
+    "max-request-line-and-headers-total-bytes": 16384,
+    "max-request-line-and-header-read-seconds": 5,
+    "overload": "Connection closes before HTTP request parsing or quota reservation; not an automatic retry signal.",
+    "scope": "Private gateway worker/header stage. Separate request body, provider and external edge deadlines."
   }
 }
