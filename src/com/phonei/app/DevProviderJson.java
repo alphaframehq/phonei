@@ -37,6 +37,12 @@ final class DevProviderJson {
         if(!(o instanceof List))throw invalid();return (List<Object>)o;
     }
     static String str(Object o){return o instanceof String?(String)o:"";}
+    static Long nonnegativeInteger(Object o){
+        if(!(o instanceof NumberToken))return null;
+        String value=((NumberToken)o).value;
+        if(!value.matches("[0-9]{1,19}"))return null;
+        try{return Long.parseLong(value);}catch(NumberFormatException overflow){return null;}
+    }
     private static IOException invalid(){return new IOException("Invalid provider JSON");}
     private void ws(){while(at<input.length()&&(input.charAt(at)==' '||input.charAt(at)=='\n'||input.charAt(at)=='\r'||input.charAt(at)=='\t'))at++;}
     private boolean take(char c){ws();if(at<input.length()&&input.charAt(at)==c){at++;return true;}return false;}
