@@ -57,6 +57,7 @@ final class WorkspaceScreen {
                 a.fullButton(a.content,a.tr("Teach a command","कमांड सिखाएँ"),true,v->a.teachDialog());
                 ScreenWidgets.group(a,a.content,a.tr("Your offline routines","आपकी ऑफ़लाइन रूटीन"));
                 Map<String,String> routes=a.store.routes();
+                LocalStore.SavedReminder savedReminder=a.store.savedReminder();
                 if(routes.isEmpty()){
                     a.label(a.content,a.tr("No saved routines yet. Teach a phrase such as “Focus mode” for supported steps.","अभी कोई रूटीन नहीं। समर्थित चरणों के लिए “Focus mode” जैसा वाक्य सिखाएँ।"),15,a.muted);
                     a.gap(a.content,14);
@@ -78,6 +79,11 @@ final class WorkspaceScreen {
                     a.gap(routine,14);
                     a.fullButton(routine,a.tr("Review routine","रूटीन देखें"),true,v->a.prepareDraft(name));
                     a.fullButton(routine,a.tr("Edit steps","चरण बदलें"),false,v->a.editRouteDialog(name));
+                    if(savedReminder!=null&&savedReminder.name.equals(name)){
+                        a.gap(routine,6);
+                        a.label(routine,a.reminderStatus(savedReminder.reminder),13,a.muted);
+                    }
+                    a.fullButton(routine,a.tr("Routine reminder","रूटीन रिमाइंडर"),false,v->a.showRoutineReminder(name));
                     a.content.addView(routine);a.gap(a.content,12);
                 }
                 a.fullButton(a.content,a.tr("Manage learned routes","सीखी रूटीन प्रबंधित करें"),false,v->a.go("actions"));
