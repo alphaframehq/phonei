@@ -17,6 +17,10 @@ on:
         description: Include installed offline TTS engine callbacks through actual local TLS gateway (no acoustic measurement)
         type: boolean
         default: false
+      provider_picker_ui:
+        description: Include isolated native dynamic model picker with synthetic loopback TLS (not live providers)
+        type: boolean
+        default: false
       live_voice_ui:
         description: Include installed local speech callback presentation (synthetic text; blocked capability fails)
         type: boolean
@@ -289,6 +293,65 @@ jobs:
           disable-animations: true
           enable-hw-keyboard: true
           script: env PHONEI_EXPECTED_EMULATOR_API=36 bash scripts/emulator-smoke.sh --installed-tts-only
+  android-provider-picker:
+    if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/phonei/next-batch') || (github.event_name == 'workflow_dispatch' && inputs.provider_picker_ui) }}
+    name: Installed synthetic provider picker QA (API 36, isolated overlay)
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
+      - name: Host actual loopback TLS provider contract and production SSRF refusal
+        run: |
+          set -euo pipefail
+          tmp=$(mktemp -d "$RUNNER_TEMP/provider-host.XXXXXX")
+          trap 'rm -rf -- "$tmp"' EXIT
+          reader_cp=$(python3 scripts/reader-deps.py prepare "$tmp/reader-deps")
+          mkdir -p "$tmp/classes"
+          javac -encoding UTF-8 -cp "$reader_cp" -sourcepath src -d "$tmp/classes" src/com/phonei/app/DevProviderClient.java src/com/phonei/app/DevProviderJson.java src/com/phonei/app/DevProviderSession.java tests/provider-qa/DevProviderTlsFixtureTest.java
+          PYTHONPATH="$PWD/backend" python3 -B - "$PWD/tests/provider-qa/provider-loopback-fixture.py" "$tmp" "$reader_cp" <<'PYTHON'
+          import pathlib,runpy,subprocess,sys
+          fixture,tmp,cp=sys.argv[1:]
+          root=pathlib.Path(tmp)/'fixture'
+          with runpy.run_path(fixture)['fixture'](root) as (port,ca):
+              subprocess.run(['java','-cp',str(pathlib.Path(tmp)/'classes')+':'+cp,'com.phonei.app.DevProviderTlsFixtureTest',str(port),str(ca)],check=True,timeout=60)
+          PYTHON
+      - name: Strict synthetic marker parser and disposable exact checkout overlay
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 -B tests/provider-qa/provider-marker-fixture-test.py tests/provider-qa/run-phonei-provider-picker-emulator-qa.sh
+          python3 -B tests/provider-qa/prepare-provider-qa-overlay.py "$PWD" "$GITHUB_SHA" "$RUNNER_TEMP/phonei-provider-overlay"
+          test ! -e src/com/phonei/app/ProviderQaExchange.java
+          test ! -e tests/emulator/DevProviderPickerSmoke.java
+          git diff --exit-code HEAD -- src tests/emulator/AndroidManifest.xml build.sh scripts/emulator-smoke.sh
+      - name: Allow the runner to access KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-phonei-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          sudo udevadm settle --timeout=15
+          test -r /dev/kvm && test -w /dev/kvm
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          enable-hw-keyboard: true
+          script: cd "$RUNNER_TEMP/phonei-provider-overlay" && env PHONEI_PROVIDER_PICKER_QA=true PHONEI_EXPECTED_EMULATOR_API=36 bash scripts/emulator-smoke.sh --provider-picker-only
+      - name: Discard QA-only overlay and generated debug packages
+        if: always()
+        run: rm -rf -- "$RUNNER_TEMP/phonei-provider-overlay"
   android-locale:
     if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/phonei/next-batch') || (github.event_name == 'workflow_dispatch' && inputs.locale_ux) }}
     name: Installed Hindi and Arabic responsive UX (API 36, synthetic cache)
