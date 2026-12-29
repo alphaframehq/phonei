@@ -1,0 +1,76 @@
+import json
+import threading
+import unittest
+from http.client import HTTPConnection
+from http.server import ThreadingHTTPServer
+from uuid import uuid4
+from server import Budget, CompatibleProvider, InputError, ProviderError, handler_for, validate_request
+
+TOKEN = "test-only-long-mock-access-token"
+
+class Fake:
+    def __init__(self): self.calls = []
+    def complete(self, role, text, language):
+        self.calls.append((role, text, language))
+        if text == "fail provider": raise ProviderError()
+        return "Test answer: " + text
+
+class GatewayTest(unittest.TestCase):
+    def setUp(self):
+        self.fake = Fake()
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), handler_for(TOKEN, self.fake, Budget(3, 1)))
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+    def tearDown(self):
+        self.server.shutdown(); self.server.server_close(); self.thread.join()
+    def request(self, path="/v1/ai/respond", body=None, token=TOKEN, raw=None):
+        con = HTTPConnection("127.0.0.1", self.server.server_port, timeout=4)
+        headers = {"Authorization": "Bearer " + token, "Content-Type": "application/json"}
+        if raw is None: raw = json.dumps(body if body is not None else self.payload())
+        con.request("POST", path, raw, headers)
+        res = con.getresponse()
+        value = res.status, json.loads(res.read())
+        con.close()
+        return value
+    def payload(self, text="Explain the moon"):
+        return {"text": text, "language":"Auto", "request_id":str(uuid4())}
+    def test_chat_and_roles(self):
+        for role in ["route", "analyze", "respond"]:
+            status, body = self.request("/v1/ai/" + role)
+            self.assertEqual(status, 200); self.assertIn("Test answer", body["text"])
+        self.assertEqual([i[0] for i in self.fake.calls], ["route","analyze","respond"])
+    def test_auth(self):
+        self.assertEqual(self.request(token="wrong")[0],401); self.assertEqual(self.fake.calls,[])
+    def test_unknown_endpoint(self):
+        self.assertEqual(self.request("/v1/weather")[0],404);self.assertEqual(self.fake.calls,[])
+    def test_sensitive(self):
+        self.assertEqual(self.request(body=self.payload("My OTP is 123456"))[0],400);self.assertEqual(self.fake.calls,[])
+    def test_fields(self):
+        p=self.payload();p["url"]="https://example.com";self.assertEqual(self.request(body=p)[0],400)
+        self.assertEqual(self.request(raw="broken")[0],400)
+        self.assertEqual(self.request(body=self.payload("x"*2200))[0],400)
+    def test_duplicate_and_limit(self):
+        p=self.payload()
+        self.assertEqual(self.request(body=p)[0],200)
+        self.assertEqual(self.request(body=p)[0],409)
+        self.assertEqual(self.request()[0],200);self.assertEqual(self.request()[0],200)
+        self.assertEqual(self.request()[0],429);self.assertEqual(len(self.fake.calls),3)
+    def test_provider_error_no_retry(self):
+        p=self.payload("fail provider");self.assertEqual(self.request(body=p)[0],502)
+        self.assertEqual(self.request(body=p)[0],409);self.assertEqual(len(self.fake.calls),1)
+    def test_router(self):
+        provider=CompatibleProvider("https://example.com/v1","test","main","fast","analysis")
+        self.assertEqual(provider.pick_model("route","hello"),"fast")
+        self.assertEqual(provider.pick_model("respond","hello"),"fast")
+        self.assertEqual(provider.pick_model("respond","compare two plans"),"analysis")
+        self.assertEqual(provider.pick_model("respond","x"*180),"main")
+        self.assertEqual(provider.pick_model("analyze","hello"),"analysis")
+    def test_invalid_provider_origin(self):
+        for url in ("http://example.com", "https://x:y@example.com", "https://example.com?q=x"):
+            with self.assertRaises(ValueError):CompatibleProvider(url,"test","main")
+    def test_concurrency_limit(self):
+        b=Budget(3,1);self.assertEqual(b.reserve("1"),200)
+        self.assertEqual(b.reserve("2"),429);b.release()
+        self.assertEqual(b.reserve("2"),200);b.release()
+
+if __name__=="__main__":unittest.main()

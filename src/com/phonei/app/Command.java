@@ -4,24 +4,50 @@ import java.util.Locale;
 import java.util.regex.*;
 
 final class Command {
-    enum Kind { ALARM, TIMER, WIFI, CALCULATOR, CANCEL, UNKNOWN }
+    enum Kind { ALARM, TIMER, WIFI, CALCULATOR, BLUETOOTH, SETTINGS, CAMERA, SEARCH, URL, MAP, WEATHER, DIAL, SMS, CANCEL, UNKNOWN }
     final Kind kind;
     final int value;
-    Command(Kind k, int v) { kind = k; value = v; }
-
+    final String arg;
+    final String body;
+    Command(Kind k, int v) { this(k,v,"",""); }
+    Command(Kind k, String a) { this(k,0,a,""); }
+    Command(Kind k, int v, String a, String b){kind=k;value=v;arg=a;body=b;}
+    static String normalize(String raw) {
+        if(raw==null) return "";
+        String s=raw.trim().toLowerCase(Locale.ROOT).replaceAll("\\s+", " ")
+            .replaceFirst("^(?:hey phonei|हे फोनी)[, ]+", "").replaceFirst("[.!।]+$", "");
+        for(int i=0;i<10;i++) s=s.replace((char)('०'+i),(char)('0'+i));
+        return s;
+    }
     private static final Pattern CLOCK = Pattern.compile(
         "(?:(?:set (?:an )?alarm (?:at |for )?|alarm |अलार्म ))?" +
         "(?:(subah|सुबह|shaam|sham|शाम|raat|रात) )?([0-9]{1,2})(?::([0-9]{2}))?" +
         "(?: ?(am|pm))?(?: (?:baje|बजे))?(?: (?:ka |का )?(?:alarm|अलार्म))?(?: (?:lagao|लगाओ|set karo))?");
     private static final Pattern TIMER = Pattern.compile(
         "(?:(?:start |set )(?:a )?timer (?:for )?|timer )?([0-9]{1,3}) ?(?:m|min|mins|minutes?|मिनट)(?: (?:ka |का )?(?:timer|टाइमर))?(?: (?:lagao|लगाओ))?");
+    private static final Pattern DIAL = Pattern.compile("(?:dial|call|फोन|कॉल) (\\+?[0-9][0-9 -]{5,17}[0-9])");
+    private static final Pattern SMS = Pattern.compile("(?is)(?:sms|message) (\\+?[0-9][0-9 -]{5,17}[0-9]):\\s*(.{1,500})");
     static Command parse(String text) {
-        String s = text.toLowerCase(Locale.ROOT).trim().replaceAll("\\s+", " ")
-            .replaceFirst("^(?:hey phonei|हे फोनी)[, ]+", "").replaceFirst("[.!।]+$", "");
-        for(int i=0;i<10;i++) s=s.replace((char)('०'+i),(char)('0'+i));
+        if(text==null || text.length()>2000)return unknown();
+        String s=normalize(text);
         if(s.matches("cancel|stop|रुको|ruko|cancel karo")) return new Command(Kind.CANCEL,0);
-        if(s.matches("(?:open )?(?:wi-fi|wifi|वाईफाई) settings(?: kholo)?")) return new Command(Kind.WIFI,0);
+        if(s.matches("(?:open )?(?:wi-fi|wifi|वाईफाई|वाई-फाई) settings(?: kholo| खोलो)?")) return new Command(Kind.WIFI,0);
         if(s.matches("(?:open )?(?:calculator|कैलकुलेटर)(?: kholo| खोलो)?")) return new Command(Kind.CALCULATOR,0);
+        if(s.matches("(?:open )?(?:bluetooth|bt|ब्लूटूथ) settings(?: kholo| खोलो)?")) return new Command(Kind.BLUETOOTH,0);
+        if(s.matches("(?:open )?(?:settings|सेटिंग्स)(?: kholo| खोलो)?")) return new Command(Kind.SETTINGS,0);
+        if(s.matches("(?:open )?(?:camera|कैमरा)(?: kholo| खोलो)?")) return new Command(Kind.CAMERA,0);
+        if(s.matches("(?:open )?(?:weather|मौसम)(?: app| kholo| खोलो)?")) return new Command(Kind.WEATHER,0);
+        String raw=text.trim().replaceFirst("(?i)^(?:hey phonei|हे फोनी)[, ]+","");
+        Matcher sms=SMS.matcher(raw);
+        if(sms.matches()){String n=phone(sms.group(1));if(!n.isEmpty())return new Command(Kind.SMS,0,n,sms.group(2));}
+        Matcher d=DIAL.matcher(s);
+        if(d.matches()){String n=phone(d.group(1));if(!n.isEmpty())return new Command(Kind.DIAL,n);}
+        Matcher url=Pattern.compile("(?i)^open (https://[^\\s]+)$").matcher(raw);
+        if(url.matches()&&safeWebUrl(url.group(1)))return new Command(Kind.URL,url.group(1));
+        Matcher search=Pattern.compile("(?is)^(?:search(?: for)?|google|सर्च) (.{1,400})$").matcher(raw);
+        if(search.matches())return new Command(Kind.SEARCH,search.group(1).trim());
+        Matcher map=Pattern.compile("(?is)^(?:map(?:s)?|directions to|नक्शा) (.{1,300})$").matcher(raw);
+        if(map.matches())return new Command(Kind.MAP,map.group(1).trim());
         Matcher t=TIMER.matcher(s);
         if((s.contains("timer")||s.contains("टाइमर")) && t.matches()){
             int n=Integer.parseInt(t.group(1));
@@ -41,6 +67,30 @@ final class Command {
             if(h<24 && min<60) return new Command(Kind.ALARM,h*60+min);
         }
         return unknown();
+    }
+    static boolean safeWebUrl(String text){
+        if(text.length()>1000)return false;
+        try{
+            java.net.URI u=new java.net.URI(text);
+            return "https".equalsIgnoreCase(u.getScheme())&&u.getHost()!=null&&u.getUserInfo()==null
+                && (u.getPort()==-1||u.getPort()==443);
+        }catch(java.net.URISyntaxException e){return false;}
+    }
+    static String phone(String raw){
+        String n=raw.replace(" ","").replace("-","");
+        return n.matches("\\+?[0-9]{7,15}")?n:"";
+    }
+    static boolean reusable(Command c){
+        switch(c.kind){
+            case ALARM: case TIMER: case WIFI: case BLUETOOTH: case CALCULATOR: case SETTINGS: case CAMERA: case WEATHER: return true;
+            default:return false;
+        }
+    }
+    static boolean safeCloudCandidate(String raw){
+        // Deliberately conservative filter. User still sees and approves the exact payload.
+        String s=normalize(raw);
+        return !s.matches("(?s).*(?:otp|password|passcode|pin\\b|upi|banking|bank account|credit card|debit card|cvv|aadhaar|आधार|पासवर्ड|ओटीपी|पिन|भुगतान).*")
+            && !s.matches("(?s).*[0-9](?:[0-9 ()-]*[0-9]){5,}.*");
     }
     private static Command unknown(){ return new Command(Kind.UNKNOWN,0); }
 }
