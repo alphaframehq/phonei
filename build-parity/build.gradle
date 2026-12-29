@@ -1,0 +1,59 @@
+plugins { id 'com.android.application' version '8.13.2' }
+
+def version = new Properties()
+file('candidate-version.properties').withInputStream { version.load(it) }
+
+android {
+    namespace 'com.phonei.app'
+    compileSdk 36
+    buildToolsVersion '36.0.0'
+    defaultConfig {
+        applicationId 'com.phonei.app'
+        minSdk 26
+        targetSdk 36
+        versionCode Integer.parseInt(version.getProperty('code'))
+        versionName version.getProperty('name')
+    }
+    buildFeatures { buildConfig false }
+    flavorDimensions += 'distribution'
+    productFlavors {
+        play { dimension 'distribution'; applicationId 'com.phonei.app' }
+        direct { dimension 'distribution'; applicationId 'com.phonei.app.direct' }
+    }
+    buildTypes {
+        debug {
+            applicationIdSuffix '.dev'
+            debuggable true
+            signingConfig null
+            minifyEnabled false
+        }
+        release {
+            debuggable false
+            signingConfig null
+            minifyEnabled false
+            shrinkResources false
+        }
+    }
+    sourceSets {
+        main {
+            manifest.srcFile 'manifest.xml'
+            java.srcDirs = ['../src']
+            res.srcDirs = ['../res']
+            assets.srcDirs = ['../assets']
+            resources.srcDirs = ['reader-runtime/resources']
+        }
+        release { manifest.srcFile 'manifest-release.xml' }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+}
+
+dependencies {
+    // prepare.py verifies original JARs and creates class-only jars using the
+    // existing reader staging script. All exact locked resources are staged
+    // separately under Java resources (including the public suffix resource).
+    implementation fileTree(dir: 'reader-runtime/classes', include: ['*.jar'])
+}
+dependencyLocking { lockAllConfigurations() }
