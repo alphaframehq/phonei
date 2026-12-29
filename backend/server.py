@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler
 from http.client import HTTPException
 from urllib.parse import urlsplit
-from urllib.request import Request, build_opener, HTTPRedirectHandler
+from urllib.request import Request
 from urllib.error import HTTPError, URLError
 from uuid import UUID
 
@@ -24,6 +24,7 @@ from stream_protocol import (StreamControl, StreamFault, gateway_frames, MAX_FRA
                              MAX_TEXT_CHARS as STREAM_MAX_TEXT_CHARS, MAX_TEXT_BYTES)
 from stream_transport import ChatUpstream, DisconnectWatch, validate_stream_target
 from gateway_http import BoundedGatewayServer, BoundedHeaders, MAX_CONNECTIONS
+from provider_transport import request_json, validate_json_endpoint, validate_provider_key
 
 MAX_BODY = 16_384
 MAX_CAPABILITIES_RESPONSE = 4096
@@ -97,11 +98,6 @@ def read_request_body(stream, connection, length, limit, *, timeout=REQUEST_BODY
         connection.settimeout(previous)
 
 
-class NoRedirect(HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
-
-
 def validate_origin(base):
     parsed = urlsplit(base)
     if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment:
@@ -163,10 +159,10 @@ class CompatibleProvider:
                  localize_model=None, localize_profile=None, timeout=20,
                  response_tokens=512, localization_tokens=4096,
                  main_stream_profile=None, fast_stream_profile=None, analysis_stream_profile=None,
-                 stream_connection_factory=None, stream_resolver=None, stream_tls_context=None):
+                 stream_connection_factory=None, stream_resolver=None, stream_tls_context=None,
+                 nonstream_resolver=None, nonstream_tls_context=None):
         self.base = validate_origin(base)
-        if not key:
-            raise ValueError("Set the provider API key")
+        validate_provider_key(key)
         if not 1 <= timeout <= 20:
             raise ValueError("Provider timeout must be 1–20 seconds")
         if not 1 <= response_tokens <= 4096 or not 1 <= localization_tokens <= 8192:
@@ -179,7 +175,13 @@ class CompatibleProvider:
         self.timeout = timeout
         self.response_tokens = response_tokens
         self.localization_tokens = localization_tokens
-        self.opener = build_opener(NoRedirect)
+        for target in (self.main,self.fast,self.analysis,self.localization):
+            validate_json_endpoint(self.base,target.path)
+        # Explicit fixture-only setter retained for existing isolated protocol
+        # tests. Production always uses the bounded direct JSON transport.
+        self.opener = None
+        self._nonstream_resolver = nonstream_resolver
+        self._nonstream_tls_context = nonstream_tls_context
         self._stream_targets = ((self.main, main_stream_profile), (self.fast, fast_stream_profile),
                                 (self.analysis, analysis_stream_profile))
         if stream_connection_factory is not None and (stream_resolver is not None or stream_tls_context is not None):
@@ -240,7 +242,14 @@ class CompatibleProvider:
         return self._request(self.localization, system, json.dumps(chunk, ensure_ascii=False), self.localization_tokens)
 
     def _request(self, target, system, text, max_tokens):
-        payload = json.dumps(target.payload(system, text, max_tokens)).encode("utf-8")
+        payload = target.payload(system,text,max_tokens)
+        if self.opener is None:
+            parsed=request_json(self.base,target.path,self.key,payload,self.timeout,
+                                resolver=self._nonstream_resolver,tls_context=self._nonstream_tls_context)
+            return target.extract_text(parsed)
+        # Isolated test-injected opener only; no ambient urllib proxy or retry
+        # is configured by the runtime.
+        payload = json.dumps(payload).encode("utf-8")
         request = Request(self.base + target.path, data=payload, method="POST",
                           headers={"Authorization": "Bearer " + self.key, "Content-Type": "application/json"})
         deadline = time.monotonic() + self.timeout

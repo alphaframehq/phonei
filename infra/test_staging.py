@@ -53,7 +53,7 @@ class BundleTest(unittest.TestCase):
                              b"synthetic backend/admin/transport.py")
             self.assertNotIn("backend/admin/transport.py",PROFILES["gateway-only"])
             for name in ("backend/stream_protocol.py","backend/stream_transport.py","backend/gateway_http.py",
-                         "backend/stream_connect.py"):
+                         "backend/stream_connect.py","backend/provider_transport.py"):
                 self.assertIn(name,PROFILES["gateway-only"])
                 self.assertEqual(tar.extractfile(name).read(),("synthetic "+name).encode())
         self.assertEqual(verify(first,self.commit,"staging-full",a["sha256"]),a)

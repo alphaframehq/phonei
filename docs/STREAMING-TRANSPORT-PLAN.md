@@ -145,8 +145,11 @@ nonblocking TCP and verified TLS 1.2+ handshake preserve hostname/SNI and
 HTTP/1.1, with raw/TLS socket registration before blocking provider work.
 Unspecified/multicast or mismatched numeric literal/port results fail closed;
 existing operator-authorized private hybrid destinations remain supported.
-No alternate address, provider or paid retry. Actual production resolver/load
-policy, nonstream connect deadlines and external edge propagation remain gates;
+No alternate address, provider or paid retry. The nonstream JSON provider also
+uses the bounded initial connector and a separately configured absolute
+provider I/O timer with remaining socket reads/writes, without ambient proxy
+or automatic retry. Already-admitted nonstream requests still are not recalled
+by a later auth change. Actual production resolver/load policy and external edge propagation remain gates;
 no claim of instant provider cancellation or refund. Some providers bill after abort.
 
 ### Global resource scheduling (future integration, not per-user isolated compute)
@@ -282,7 +285,10 @@ resolver saturation/recovery, no alternate address or numeric substitution,
 actual raw TCP/TLS handshake stall/cancel, certificate hostname verification,
 negotiated ALPN rejection, and revocation while the DNS lookup is abandoned.
 Actual gateway streaming and ingress fixtures use the bounded connection with
-only disposable trusted synthetic CA context injection.
+only disposable trusted synthetic CA context injection. `test_provider_transport`
+verifies real synthetic direct JSON TLS Chat legacy/modern and Responses profiles,
+no ambient proxy/redirect/retry, absolute header/body trickle timeouts, framing
+and envelope bounds, DNS saturation and certificate hostname verification.
 
 The actual private route is additionally covered by `python3 -m unittest -v
 test_stream_transport`: disposable upstream TLS and gateway HTTP sockets and
@@ -302,8 +308,7 @@ admitted nonstream requests and already-delivered stream bytes are not recalled.
 Still required before production: actual global resource scheduler/fairness and
 replica coordination, client decoder and cancellation tied to actual mobile
 HTTPS transport, real Android UI/TTS/speech interruption/accessibility/device
-checks, production resolver policy and nonstream DNS/connect/header deadlines,
-external edge proxy no buffering/no
+checks, production resolver/transport load and external edge proxy no buffering/no
 retry/connection-limit/disconnect propagation, reviewed additional provider
 profiles (Responses/Gemini), approved live credential/models/cost validation
 with budget, security review and deployment approval. Default route remains

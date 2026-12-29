@@ -3,6 +3,7 @@ from contextlib import closing
 from datetime import datetime, timedelta, timezone
 from http.client import HTTPConnection
 from pathlib import Path
+from types import SimpleNamespace
 import json
 import sqlite3
 import tempfile
@@ -38,7 +39,7 @@ class CapabilityTest(unittest.TestCase):
             raise AssertionError("Capability metadata must never invoke provider work")
         provider.complete=forbidden
         provider.prepare_stream=forbidden
-        provider.opener.open=forbidden
+        provider.opener=SimpleNamespace(open=forbidden)
         return provider
 
     def gateway(self,slots=(),enabled=False,shared=False):
