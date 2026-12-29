@@ -1,0 +1,19 @@
+# Exact resolved local CPU research dependencies. Torch==2.8.0+cpu, SciPy==1.17.0 and prior training requirements installed separately.
+# HF offline and telemetry opt-out required before importing libraries; model is local safetensors only.
+certifi==2026.11.20
+charset-normalizer==3.5.3
+filelock==4.7.0
+fsspec==2026.9.0
+huggingface-hub==0.30.2
+idna==3.22
+numpy==2.3.5
+packaging==26.4
+PyYAML==6.0.5
+regex==2026.12.31
+requests==2.34.2
+safetensors==0.5.3
+tokenizers==0.21.1
+tqdm==4.70.2
+transformers==4.51.3
+typing_extensions==4.16.0
+urllib3==2.8.1

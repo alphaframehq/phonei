@@ -1,0 +1,322 @@
+{
+  "schema": "phonei-verifier-development-freeze-v1",
+  "chosen": {
+    "branch": "full",
+    "nomination": "vad",
+    "content_threshold": 0.17952965787448608,
+    "speaker_threshold": 0.08804641808232953,
+    "development_clip": {
+      "positive": 60,
+      "negative": 138,
+      "hits": 37,
+      "false_accepts": 0,
+      "false_rejects": 23,
+      "frr": 0.38333333333333336,
+      "far": 0.0,
+      "by_category": {
+        "positive": {
+          "count": 60,
+          "detected": 37
+        },
+        "hard_negative": {
+          "count": 72,
+          "detected": 0
+        },
+        "other_preset_exact_phrase": {
+          "count": 48,
+          "detected": 0
+        },
+        "procedural_noise": {
+          "count": 18,
+          "detected": 0
+        }
+      }
+    },
+    "development_stream": {
+      "seconds": 300.0,
+      "raw_false_events": 0,
+      "raw_false_events_per_simulated_hour": 0.0,
+      "cooldown_30s_false_events": 0,
+      "cooldown_false_events_per_simulated_hour": 0.0,
+      "by_person": {
+        "211": {
+          "seconds": 100.0,
+          "vad_candidates": 51,
+          "raw_false_events": 0,
+          "cooldown_events": 0
+        },
+        "531": {
+          "seconds": 100.0,
+          "vad_candidates": 54,
+          "raw_false_events": 0,
+          "cooldown_events": 0
+        },
+        "546": {
+          "seconds": 100.0,
+          "vad_candidates": 54,
+          "raw_false_events": 0,
+          "cooldown_events": 0
+        }
+      }
+    },
+    "development_enrollment_valid": 3
+  },
+  "development_choices": [
+    {
+      "branch": "conv",
+      "nomination": "vad",
+      "content_threshold": 0.2253691939061762,
+      "speaker_threshold": 0.05684714163503339,
+      "development_clip": {
+        "positive": 60,
+        "negative": 138,
+        "hits": 22,
+        "false_accepts": 0,
+        "false_rejects": 38,
+        "frr": 0.6333333333333333,
+        "far": 0.0,
+        "by_category": {
+          "positive": {
+            "count": 60,
+            "detected": 22
+          },
+          "hard_negative": {
+            "count": 72,
+            "detected": 0
+          },
+          "other_preset_exact_phrase": {
+            "count": 48,
+            "detected": 0
+          },
+          "procedural_noise": {
+            "count": 18,
+            "detected": 0
+          }
+        }
+      },
+      "development_stream": {
+        "seconds": 300.0,
+        "raw_false_events": 0,
+        "raw_false_events_per_simulated_hour": 0.0,
+        "cooldown_30s_false_events": 0,
+        "cooldown_false_events_per_simulated_hour": 0.0,
+        "by_person": {
+          "211": {
+            "seconds": 100.0,
+            "vad_candidates": 51,
+            "raw_false_events": 0,
+            "cooldown_events": 0
+          },
+          "531": {
+            "seconds": 100.0,
+            "vad_candidates": 54,
+            "raw_false_events": 0,
+            "cooldown_events": 0
+          },
+          "546": {
+            "seconds": 100.0,
+            "vad_candidates": 54,
+            "raw_false_events": 0,
+            "cooldown_events": 0
+          }
+        }
+      },
+      "development_enrollment_valid": 3
+    },
+    {
+      "branch": "conv",
+      "nomination": "legacy",
+      "content_threshold": 0.0,
+      "speaker_threshold": 0.0,
+      "development_clip": {
+        "positive": 60,
+        "negative": 138,
+        "hits": 0,
+        "false_accepts": 0,
+        "false_rejects": 60,
+        "frr": 1.0,
+        "far": 0.0,
+        "by_category": {
+          "positive": {
+            "count": 60,
+            "detected": 0
+          },
+          "hard_negative": {
+            "count": 72,
+            "detected": 0
+          },
+          "other_preset_exact_phrase": {
+            "count": 48,
+            "detected": 0
+          },
+          "procedural_noise": {
+            "count": 18,
+            "detected": 0
+          }
+        }
+      },
+      "development_stream": {
+        "seconds": 300.0,
+        "raw_false_events": 0,
+        "raw_false_events_per_simulated_hour": 0.0,
+        "cooldown_30s_false_events": 0,
+        "cooldown_false_events_per_simulated_hour": 0.0,
+        "by_person": {
+          "211": {
+            "seconds": 100.0,
+            "vad_candidates": 51,
+            "raw_false_events": 0,
+            "cooldown_events": 0
+          },
+          "531": {
+            "seconds": 100.0,
+            "vad_candidates": 54,
+            "raw_false_events": 0,
+            "cooldown_events": 0
+          },
+          "546": {
+            "seconds": 100.0,
+            "vad_candidates": 54,
+            "raw_false_events": 0,
+            "cooldown_events": 0
+          }
+        }
+      },
+      "development_enrollment_valid": 0
+    },
+    {
+      "branch": "full",
+      "nomination": "vad",
+      "content_threshold": 0.17952965787448608,
+      "speaker_threshold": 0.08804641808232953,
+      "development_clip": {
+        "positive": 60,
+        "negative": 138,
+        "hits": 37,
+        "false_accepts": 0,
+        "false_rejects": 23,
+        "frr": 0.38333333333333336,
+        "far": 0.0,
+        "by_category": {
+          "positive": {
+            "count": 60,
+            "detected": 37
+          },
+          "hard_negative": {
+            "count": 72,
+            "detected": 0
+          },
+          "other_preset_exact_phrase": {
+            "count": 48,
+            "detected": 0
+          },
+          "procedural_noise": {
+            "count": 18,
+            "detected": 0
+          }
+        }
+      },
+      "development_stream": {
+        "seconds": 300.0,
+        "raw_false_events": 0,
+        "raw_false_events_per_simulated_hour": 0.0,
+        "cooldown_30s_false_events": 0,
+        "cooldown_false_events_per_simulated_hour": 0.0,
+        "by_person": {
+          "211": {
+            "seconds": 100.0,
+            "vad_candidates": 51,
+            "raw_false_events": 0,
+            "cooldown_events": 0
+          },
+          "531": {
+            "seconds": 100.0,
+            "vad_candidates": 54,
+            "raw_false_events": 0,
+            "cooldown_events": 0
+          },
+          "546": {
+            "seconds": 100.0,
+            "vad_candidates": 54,
+            "raw_false_events": 0,
+            "cooldown_events": 0
+          }
+        }
+      },
+      "development_enrollment_valid": 3
+    },
+    {
+      "branch": "full",
+      "nomination": "legacy",
+      "content_threshold": 0.0,
+      "speaker_threshold": 0.0,
+      "development_clip": {
+        "positive": 60,
+        "negative": 138,
+        "hits": 0,
+        "false_accepts": 0,
+        "false_rejects": 60,
+        "frr": 1.0,
+        "far": 0.0,
+        "by_category": {
+          "positive": {
+            "count": 60,
+            "detected": 0
+          },
+          "hard_negative": {
+            "count": 72,
+            "detected": 0
+          },
+          "other_preset_exact_phrase": {
+            "count": 48,
+            "detected": 0
+          },
+          "procedural_noise": {
+            "count": 18,
+            "detected": 0
+          }
+        }
+      },
+      "development_stream": {
+        "seconds": 300.0,
+        "raw_false_events": 0,
+        "raw_false_events_per_simulated_hour": 0.0,
+        "cooldown_30s_false_events": 0,
+        "cooldown_false_events_per_simulated_hour": 0.0,
+        "by_person": {
+          "211": {
+            "seconds": 100.0,
+            "vad_candidates": 51,
+            "raw_false_events": 0,
+            "cooldown_events": 0
+          },
+          "531": {
+            "seconds": 100.0,
+            "vad_candidates": 54,
+            "raw_false_events": 0,
+            "cooldown_events": 0
+          },
+          "546": {
+            "seconds": 100.0,
+            "vad_candidates": 54,
+            "raw_false_events": 0,
+            "cooldown_events": 0
+          }
+        }
+      },
+      "development_enrollment_valid": 0
+    }
+  ],
+  "development_ids": [
+    211,
+    531,
+    546
+  ],
+  "unopened_test_ids": [
+    194,
+    320,
+    337,
+    538
+  ],
+  "encoder_sha256": "77ad8f985c97750d8d27d6950c917800d80732a141370bf316058bded71a6cbe"
+}

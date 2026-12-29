@@ -1,0 +1,8 @@
+model/
+deps/
+voice-cache/
+result*/
+*.wav
+*.pcm
+*.safetensors
+__pycache__/

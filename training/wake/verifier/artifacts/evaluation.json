@@ -1,0 +1,496 @@
+{
+  "schema": "phonei-frozen-personal-verifier-research-v1",
+  "encoder_sha256": "77ad8f985c97750d8d27d6950c917800d80732a141370bf316058bded71a6cbe",
+  "voice_manifest_sha256": "83468f94c3efc9d14ce12e52b1878d968c2dd36cd0ae0c7581b0f591f300a942",
+  "development_freeze_sha256": "58478bbf132fc035e6689906b503381d67687853eb49db6c2239d3d3f487bc93",
+  "distinct_synthetic_source_waves": 133,
+  "dev_ids": [
+    211,
+    531,
+    546
+  ],
+  "fresh_test_ids": [
+    194,
+    320,
+    337,
+    538
+  ],
+  "selected": {
+    "branch": "full",
+    "nomination": "vad",
+    "content_threshold": 0.17952965787448608,
+    "speaker_threshold": 0.08804641808232953,
+    "development_clip": {
+      "positive": 60,
+      "negative": 138,
+      "hits": 37,
+      "false_accepts": 0,
+      "false_rejects": 23,
+      "frr": 0.38333333333333336,
+      "far": 0.0,
+      "by_category": {
+        "positive": {
+          "count": 60,
+          "detected": 37
+        },
+        "hard_negative": {
+          "count": 72,
+          "detected": 0
+        },
+        "other_preset_exact_phrase": {
+          "count": 48,
+          "detected": 0
+        },
+        "procedural_noise": {
+          "count": 18,
+          "detected": 0
+        }
+      }
+    },
+    "development_stream": {
+      "seconds": 300.0,
+      "raw_false_events": 0,
+      "raw_false_events_per_simulated_hour": 0.0,
+      "cooldown_30s_false_events": 0,
+      "cooldown_false_events_per_simulated_hour": 0.0,
+      "by_person": {
+        "211": {
+          "seconds": 100.0,
+          "vad_candidates": 51,
+          "raw_false_events": 0,
+          "cooldown_events": 0
+        },
+        "531": {
+          "seconds": 100.0,
+          "vad_candidates": 54,
+          "raw_false_events": 0,
+          "cooldown_events": 0
+        },
+        "546": {
+          "seconds": 100.0,
+          "vad_candidates": 54,
+          "raw_false_events": 0,
+          "cooldown_events": 0
+        }
+      }
+    },
+    "development_enrollment_valid": 3
+  },
+  "fresh_test_clips": {
+    "positive": 80,
+    "negative": 216,
+    "hits": 20,
+    "false_accepts": 0,
+    "false_rejects": 60,
+    "frr": 0.75,
+    "far": 0.0,
+    "by_category": {
+      "positive": {
+        "count": 80,
+        "detected": 20
+      },
+      "hard_negative": {
+        "count": 96,
+        "detected": 0
+      },
+      "other_preset_exact_phrase": {
+        "count": 96,
+        "detected": 0
+      },
+      "procedural_noise": {
+        "count": 24,
+        "detected": 0
+      }
+    }
+  },
+  "fresh_test_stream": {
+    "seconds": 600.0,
+    "raw_false_events": 4,
+    "raw_false_events_per_simulated_hour": 24.0,
+    "cooldown_30s_false_events": 4,
+    "cooldown_false_events_per_simulated_hour": 24.0,
+    "by_person": {
+      "538": {
+        "seconds": 150.0,
+        "vad_candidates": 75,
+        "raw_false_events": 0,
+        "cooldown_events": 0
+      },
+      "194": {
+        "seconds": 150.0,
+        "vad_candidates": 74,
+        "raw_false_events": 2,
+        "cooldown_events": 2
+      },
+      "337": {
+        "seconds": 150.0,
+        "vad_candidates": 69,
+        "raw_false_events": 0,
+        "cooldown_events": 0
+      },
+      "320": {
+        "seconds": 150.0,
+        "vad_candidates": 74,
+        "raw_false_events": 2,
+        "cooldown_events": 2
+      }
+    }
+  },
+  "fresh_positive_events": {
+    "positive": 120,
+    "negative": 0,
+    "hits": 36,
+    "false_accepts": 0,
+    "false_rejects": 84,
+    "frr": 0.7,
+    "far": 0.0,
+    "by_category": {
+      "positive_event": {
+        "count": 120,
+        "detected": 36
+      }
+    }
+  },
+  "fresh_per_synthetic_identity": {
+    "538": {
+      "enrollment_valid": true,
+      "legacy_enrollment_consistent": false,
+      "clips": {
+        "positive": 20,
+        "negative": 54,
+        "hits": 2,
+        "false_accepts": 0,
+        "false_rejects": 18,
+        "frr": 0.9,
+        "far": 0.0,
+        "by_category": {
+          "positive": {
+            "count": 20,
+            "detected": 2
+          },
+          "hard_negative": {
+            "count": 24,
+            "detected": 0
+          },
+          "other_preset_exact_phrase": {
+            "count": 24,
+            "detected": 0
+          },
+          "procedural_noise": {
+            "count": 6,
+            "detected": 0
+          }
+        }
+      },
+      "events": {
+        "positive": 30,
+        "negative": 0,
+        "hits": 5,
+        "false_accepts": 0,
+        "false_rejects": 25,
+        "frr": 0.8333333333333334,
+        "far": 0.0,
+        "by_category": {
+          "positive_event": {
+            "count": 30,
+            "detected": 5
+          }
+        }
+      }
+    },
+    "194": {
+      "enrollment_valid": true,
+      "legacy_enrollment_consistent": true,
+      "clips": {
+        "positive": 20,
+        "negative": 54,
+        "hits": 9,
+        "false_accepts": 0,
+        "false_rejects": 11,
+        "frr": 0.55,
+        "far": 0.0,
+        "by_category": {
+          "positive": {
+            "count": 20,
+            "detected": 9
+          },
+          "hard_negative": {
+            "count": 24,
+            "detected": 0
+          },
+          "other_preset_exact_phrase": {
+            "count": 24,
+            "detected": 0
+          },
+          "procedural_noise": {
+            "count": 6,
+            "detected": 0
+          }
+        }
+      },
+      "events": {
+        "positive": 30,
+        "negative": 0,
+        "hits": 13,
+        "false_accepts": 0,
+        "false_rejects": 17,
+        "frr": 0.5666666666666667,
+        "far": 0.0,
+        "by_category": {
+          "positive_event": {
+            "count": 30,
+            "detected": 13
+          }
+        }
+      }
+    },
+    "337": {
+      "enrollment_valid": true,
+      "legacy_enrollment_consistent": false,
+      "clips": {
+        "positive": 20,
+        "negative": 54,
+        "hits": 6,
+        "false_accepts": 0,
+        "false_rejects": 14,
+        "frr": 0.7,
+        "far": 0.0,
+        "by_category": {
+          "positive": {
+            "count": 20,
+            "detected": 6
+          },
+          "hard_negative": {
+            "count": 24,
+            "detected": 0
+          },
+          "other_preset_exact_phrase": {
+            "count": 24,
+            "detected": 0
+          },
+          "procedural_noise": {
+            "count": 6,
+            "detected": 0
+          }
+        }
+      },
+      "events": {
+        "positive": 30,
+        "negative": 0,
+        "hits": 11,
+        "false_accepts": 0,
+        "false_rejects": 19,
+        "frr": 0.6333333333333333,
+        "far": 0.0,
+        "by_category": {
+          "positive_event": {
+            "count": 30,
+            "detected": 11
+          }
+        }
+      }
+    },
+    "320": {
+      "enrollment_valid": true,
+      "legacy_enrollment_consistent": false,
+      "clips": {
+        "positive": 20,
+        "negative": 54,
+        "hits": 3,
+        "false_accepts": 0,
+        "false_rejects": 17,
+        "frr": 0.85,
+        "far": 0.0,
+        "by_category": {
+          "positive": {
+            "count": 20,
+            "detected": 3
+          },
+          "hard_negative": {
+            "count": 24,
+            "detected": 0
+          },
+          "other_preset_exact_phrase": {
+            "count": 24,
+            "detected": 0
+          },
+          "procedural_noise": {
+            "count": 6,
+            "detected": 0
+          }
+        }
+      },
+      "events": {
+        "positive": 30,
+        "negative": 0,
+        "hits": 7,
+        "false_accepts": 0,
+        "false_rejects": 23,
+        "frr": 0.7666666666666667,
+        "far": 0.0,
+        "by_category": {
+          "positive_event": {
+            "count": 30,
+            "detected": 7
+          }
+        }
+      }
+    }
+  },
+  "synthetic_ambiguity_and_replay_diagnostics": {
+    "alternative_pronunciation": {
+      "count": 32,
+      "detected": 0
+    },
+    "acoustic_ambiguity": {
+      "count": 16,
+      "detected": 4
+    },
+    "context_ambiguity": {
+      "count": 16,
+      "detected": 0
+    },
+    "replay_enrollment": {
+      "count": 48,
+      "detected": 48
+    }
+  },
+  "fixed_legacy_comparator": {
+    "clips": {
+      "positive": 80,
+      "negative": 216,
+      "hits": 0,
+      "false_accepts": 0,
+      "false_rejects": 80,
+      "frr": 1.0,
+      "far": 0.0,
+      "by_category": {
+        "positive": {
+          "count": 80,
+          "detected": 0
+        },
+        "hard_negative": {
+          "count": 96,
+          "detected": 0
+        },
+        "other_preset_exact_phrase": {
+          "count": 96,
+          "detected": 0
+        },
+        "procedural_noise": {
+          "count": 24,
+          "detected": 0
+        }
+      }
+    },
+    "stream": {
+      "seconds": 600.0,
+      "raw_false_events": 0,
+      "raw_false_events_per_simulated_hour": 0.0,
+      "cooldown_30s_false_events": 0,
+      "cooldown_false_events_per_simulated_hour": 0.0,
+      "by_person": {
+        "538": {
+          "seconds": 150.0,
+          "vad_candidates": 75,
+          "raw_false_events": 0,
+          "cooldown_events": 0
+        },
+        "194": {
+          "seconds": 150.0,
+          "vad_candidates": 74,
+          "raw_false_events": 0,
+          "cooldown_events": 0
+        },
+        "337": {
+          "seconds": 150.0,
+          "vad_candidates": 69,
+          "raw_false_events": 0,
+          "cooldown_events": 0
+        },
+        "320": {
+          "seconds": 150.0,
+          "vad_candidates": 74,
+          "raw_false_events": 0,
+          "cooldown_events": 0
+        }
+      }
+    },
+    "positive_events": {
+      "positive": 120,
+      "negative": 0,
+      "hits": 0,
+      "false_accepts": 0,
+      "false_rejects": 120,
+      "frr": 1.0,
+      "far": 0.0,
+      "by_category": {
+        "positive_event": {
+          "count": 120,
+          "detected": 0
+        }
+      }
+    },
+    "diagnostics": {
+      "alternative_pronunciation": {
+        "count": 32,
+        "detected": 0
+      },
+      "acoustic_ambiguity": {
+        "count": 16,
+        "detected": 0
+      },
+      "context_ambiguity": {
+        "count": 16,
+        "detected": 0
+      },
+      "replay_enrollment": {
+        "count": 48,
+        "detected": 0
+      }
+    }
+  },
+  "local_cpu_performance": {
+    "conv": {
+      "median_seconds": 0.0665520149996155,
+      "p95_seconds": 0.18624287060010827
+    },
+    "full": {
+      "median_seconds": 0.1349012880000373,
+      "p95_seconds": 0.14985530600024505
+    },
+    "full_parameters": 23491968,
+    "full_fp32_parameter_bytes": 93967872,
+    "conv_parameters": 4200448,
+    "conv_fp32_parameter_bytes": 16801792,
+    "load_seconds": 0.03702387399971485,
+    "input_seconds": 0.62,
+    "linear_int8_local_probe": {
+      "in_memory_state_dict_bytes": 50350594,
+      "median_seconds": 0.17015819199878024,
+      "mean_frame_cosine_vs_fp32": 0.9959650039672852,
+      "not_used_for_gate": true
+    },
+    "process_peak_rss_kib_linux": 770136,
+    "actual_encoder_calls": {
+      "conv": 0,
+      "full": 1152
+    },
+    "per_candidate_median_seconds": {
+      "full": 0.11254198050028208
+    },
+    "template_fp32_bytes_per_person": 307200
+  },
+  "synthetic_gate_passed": false,
+  "activation_authorized": false,
+  "gate_criteria": "all 4 enrollment valid, independent fresh clip FRR<=10%, FAR<=0.1%, zero raw false events/600s, event recall>=90%; never automatic activation",
+  "research_99_percent_target_met": false,
+  "duration_seconds": 190.45,
+  "limitations": [
+    "Synthetic preset identities and stochastic utterances, not consented natural user/device speech",
+    "Personalization requires three separately authorized real enrollment recordings and representative negative tests before any use; no biometric/liveness or social intention claim",
+    "Voice/speaker heuristic uses untrained global convolution statistics and is not a verified speaker authentication model; exact replay/homophones may pass",
+    "300/600 seconds of synthetic audio cannot validate rare real-world false activation or battery",
+    "Full DistilHuBERT checkpoint is large relative to mobile wake model; even convolution-only requires runtime/quantization/device parity and profiling, not bundled"
+  ]
+}

@@ -1,0 +1,56 @@
+{
+  "model_source": "https://huggingface.co/ntu-spml/distilhubert/tree/fa87d96265d6b7af66e112faff6ff44df419cec9",
+  "revision": "fa87d96265d6b7af66e112faff6ff44df419cec9",
+  "model_bytes": 93973272,
+  "model_sha256": "77ad8f985c97750d8d27d6950c917800d80732a141370bf316058bded71a6cbe",
+  "config_sha256": "0427043d1c4c8d58298d2050420a0c2ce85c8b92ec3865eaecc62c3fc5a97006",
+  "preprocessor_sha256": "7a8f0fc8ee1272ed28a8b468e183c56a19329a92babd3ca8d4d21ae02ba511cd",
+  "java_wakefeatures_source_sha256": "7f2a8876d12b5b78cc72423757df64ec5b6f6c084bf03059be6e31ed084fbb08",
+  "java_parity": [
+    {
+      "source": "previous synthetic Piper smoke preset 14, comparator test only",
+      "pcm_sha256": "3561206c0e63868c57cd124d59ed5532aa911ab33ccddf73b57e1e95fd1940df",
+      "max_abs": 0
+    },
+    {
+      "source": "previous synthetic Piper smoke preset 137, comparator test only",
+      "pcm_sha256": "ad1642cc4e63225a0ff46f2ced5d2d7989bfb4e5ddafe33630e21a40ba4b3f9f",
+      "max_abs": 0
+    }
+  ],
+  "enrollment_and_positive_raw_pcm_hash_count_by_preset": {
+    "194": [
+      7,
+      7
+    ],
+    "211": [
+      7,
+      7
+    ],
+    "320": [
+      7,
+      7
+    ],
+    "337": [
+      7,
+      7
+    ],
+    "531": [
+      7,
+      7
+    ],
+    "538": [
+      7,
+      7
+    ],
+    "546": [
+      7,
+      7
+    ]
+  },
+  "hash_pair_meaning": [
+    "source PCM probe count",
+    "distinct PCM SHA256 count"
+  ],
+  "notes": "No model weight, raw waveform or identity-specific template is committed. The frozen pretrained DistilHuBERT and Piper LibriTTS source corpora derive from LibriSpeech, so the underlying real speaker identities may overlap in upstream training. Our synthetic test identities and probes are independent of this verifier's development calibration and all prior Piper classifier speaker IDs, not evidence of unseen real human identities or independent pretrained encoder corpora."
+}
