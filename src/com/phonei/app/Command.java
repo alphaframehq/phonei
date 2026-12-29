@@ -59,9 +59,26 @@ final class Command {
         "(?is)(?:search" + SEP + "(?:for(?:" + SEP + "|$))?+|(?:google|सर्च)" + SEP + ")(.{1,400})");
     private static final Pattern MAP = Pattern.compile(
         "(?is)(?:maps?|directions" + SEP + "to|नक्शा)" + SEP + "(.{1,300})");
+    private static final Pattern CLAUSE_BOUNDARY = Pattern.compile("[;；؛、。\\r\\n\\u2028\\u2029]+");
     static Command parse(String text) {
         if(text==null || text.length()>2000)return unknown();
         String raw=commandText(text);
+        Command command=parseSingle(raw);
+        if((command.kind==Kind.SEARCH||command.kind==Kind.MAP)&&ambiguousClauses(raw))
+            return unknown();
+        return command;
+    }
+    private static boolean ambiguousClauses(String raw) {
+        // Only explicit clause separators and multiple complete recognized intents are evidence.
+        // A literal command-like word inside a query is not a second action.
+        if(!CLAUSE_BOUNDARY.matcher(raw).find())return false;
+        int recognized=0;
+        for(String clause:CLAUSE_BOUNDARY.split(raw)){
+            if(parseSingle(commandText(clause)).kind!=Kind.UNKNOWN&&++recognized>=2)return true;
+        }
+        return false;
+    }
+    private static Command parseSingle(String raw) {
         String s=normalizeText(raw);
         Command localized=LocalLexicon.match(s);if(localized!=null)return localized;
         if(s.matches("cancel|stop|रुको|ruko|cancel karo")) return new Command(Kind.CANCEL,0);

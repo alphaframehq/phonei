@@ -94,6 +94,26 @@ public class CommandTest {
             "n’ouvre pas la calculatrice","öffne die kamera nicht","não abra a câmera",
             "لا تفتح الكاميرا","カメラを開かないで。","abre la cámara y abre los ajustes"})
             check(unsafe,"UNKNOWN:0");
+        for(String compound:new String[]{
+            "search for cafés; open camera","map Delhi; abre la cámara","search for cafés\nOpen calculator",
+            "search for Delhi；settings","search for القاهرة؛افتح الإعدادات","カメラを開いて、東京を検索",
+            "東京を検索。設定を開く","search cats\u2028open calculator","Search cats; not a command; open camera"})
+            check(compound,"UNKNOWN:0");
+        for(String literal:new String[]{
+            "Search for cats and open camera reviews","Search for cats; dogs","東京、京都を検索",
+            "Search for \"cats; open camera\"","Search for café; opening hours","Search Open camera"})
+            check(literal,"SEARCH:0");
+        check("SMS 9876543210: Arrive at 5; open camera","SMS:0");
+        check("Open https://example.org/a;camera?q=open%20calculator","URL:0");
+        if(!Command.parse("Search for cats; dogs").arg.equals("cats; dogs")
+            || !Command.parse("東京、京都を検索").arg.equals("東京、京都")
+            || !Command.parse("SMS 9876543210: Arrive at 5; open camera").body.equals("Arrive at 5; open camera")
+            || !Command.parse("Open https://example.org/a;camera?q=open%20calculator").arg.equals("https://example.org/a;camera?q=open%20calculator"))
+            throw new AssertionError("compound guards must preserve valid literal payloads");
+        RequestRouter.Decision compoundPlan=RequestRouter.plan("search cats; abre la cámara",false,
+            java.util.Collections.emptyMap(),java.util.Collections.emptyMap(),true,false);
+        if(compoundPlan.route!=RequestRouter.Route.OFFLINE_ONLY)
+            throw new AssertionError("compound request must not become a partial local action");
         if(!Command.parse("suche\u00a0nach\u202fCafe\u0301 de Paris?").arg.equals("Cafe\u0301 de Paris?")
             || !Command.parse("東京を検索。").arg.equals("東京")
             || !Command.parse("Search for for").arg.equals("for")
