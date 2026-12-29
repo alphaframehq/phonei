@@ -1,0 +1,33 @@
+name: Runtime bundle acceptance
+
+on:
+  push:
+    branches:
+      - main
+      - 'phonei/next-batch'
+      - 'work/phonei-production-readiness'
+    paths:
+      - 'backend/**'
+      - 'infra/**'
+      - 'scripts/staging-bundle-acceptance.py'
+      - '.github/workflows/runtime-bundle-acceptance.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  staging-full:
+    name: Verify and start the staging bundle
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - name: Run isolated bundle acceptance
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python scripts/staging-bundle-acceptance.py --commit "$GITHUB_SHA" --profile staging-full
