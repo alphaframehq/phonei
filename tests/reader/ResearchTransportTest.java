@@ -47,7 +47,8 @@ public final class ResearchTransportTest {
                 "http://reader.example.org/", "https://127.0.0.1/",
                 "https://[::1]/", "https://2130706433/", "https://reader.123/",
                 "https://localhost/", "https://reader.example.org:8443/",
-                "https://user@reader.example.org/", "https://reader.example.org./")) {
+                "https://user@reader.example.org/", "https://reader.example.org./",
+                "https://reader.example.org/a\u202eb", "https://reader.example.org/a\u2067b")) {
             Fixture blocked = new Fixture(Collections.singletonList(good));
             try {
                 ResearchTransport.create(address, blocked, blocked.dialer);

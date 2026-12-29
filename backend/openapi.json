@@ -55,7 +55,7 @@
       "post": {
         "operationId": "respond",
         "summary": "Generate a completed text response",
-        "description": "Sends the approved text for response generation. Requires the matching bearer for the configured mode. Send JSON with Content-Length; maximum request body 16,384 bytes. The current Android client sends UTF-8. Client review/consent precedes a cloud call; the gateway privacy guard is conservative and not comprehensive DLP. No phone action is executed.",
+        "description": "Sends the approved text for response generation. Requires the matching bearer for the configured mode. Send JSON with Content-Length; maximum request body 16,384 bytes. The current Android client sends UTF-8. Client review/consent precedes a cloud call; the gateway privacy guard is conservative and not comprehensive DLP. No phone action is executed. A complete admitted body must be read within 10 seconds from the start of body reading after header validation; this is not a header or end-to-end provider deadline.",
         "tags": [
           "AI"
         ],
@@ -96,7 +96,7 @@
             }
           },
           "400": {
-            "description": "Invalid JSON, request fields/content, language, request ID, incomplete body, or conservative sensitive-text rejection; no inference or quota reservation.",
+            "description": "Invalid JSON, request fields/content, language, request ID, incomplete or timed-out body, or conservative sensitive-text rejection; no inference or quota reservation.",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/NoStore"
@@ -230,14 +230,15 @@
               }
             }
           }
-        }
+        },
+        "x-phonei-max-body-read-seconds": 10
       }
     },
     "/v1/ai/route": {
       "post": {
         "operationId": "route",
         "summary": "Generate a plain-text intent-routing suggestion",
-        "description": "Describes a supported next step in text. Does not execute anything. Requires the matching bearer for the configured mode. Send JSON with Content-Length; maximum request body 16,384 bytes. The current Android client sends UTF-8. Client review/consent precedes a cloud call; the gateway privacy guard is conservative and not comprehensive DLP. No phone action is executed.",
+        "description": "Describes a supported next step in text. Does not execute anything. Requires the matching bearer for the configured mode. Send JSON with Content-Length; maximum request body 16,384 bytes. The current Android client sends UTF-8. Client review/consent precedes a cloud call; the gateway privacy guard is conservative and not comprehensive DLP. No phone action is executed. A complete admitted body must be read within 10 seconds from the start of body reading after header validation; this is not a header or end-to-end provider deadline.",
         "tags": [
           "AI"
         ],
@@ -278,7 +279,7 @@
             }
           },
           "400": {
-            "description": "Invalid JSON, request fields/content, language, request ID, incomplete body, or conservative sensitive-text rejection; no inference or quota reservation.",
+            "description": "Invalid JSON, request fields/content, language, request ID, incomplete or timed-out body, or conservative sensitive-text rejection; no inference or quota reservation.",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/NoStore"
@@ -412,14 +413,15 @@
               }
             }
           }
-        }
+        },
+        "x-phonei-max-body-read-seconds": 10
       }
     },
     "/v1/ai/analyze": {
       "post": {
         "operationId": "analyze",
         "summary": "Analyze approved text",
-        "description": "Analyzes only approved context. Supplied excerpts are untrusted. Requires the matching bearer for the configured mode. Send JSON with Content-Length; maximum request body 16,384 bytes. The current Android client sends UTF-8. Client review/consent precedes a cloud call; the gateway privacy guard is conservative and not comprehensive DLP. No phone action is executed.",
+        "description": "Analyzes only approved context. Supplied excerpts are untrusted. Requires the matching bearer for the configured mode. Send JSON with Content-Length; maximum request body 16,384 bytes. The current Android client sends UTF-8. Client review/consent precedes a cloud call; the gateway privacy guard is conservative and not comprehensive DLP. No phone action is executed. A complete admitted body must be read within 10 seconds from the start of body reading after header validation; this is not a header or end-to-end provider deadline.",
         "tags": [
           "AI"
         ],
@@ -460,7 +462,7 @@
             }
           },
           "400": {
-            "description": "Invalid JSON, request fields/content, language, request ID, incomplete body, or conservative sensitive-text rejection; no inference or quota reservation.",
+            "description": "Invalid JSON, request fields/content, language, request ID, incomplete or timed-out body, or conservative sensitive-text rejection; no inference or quota reservation.",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/NoStore"
@@ -594,14 +596,15 @@
               }
             }
           }
-        }
+        },
+        "x-phonei-max-body-read-seconds": 10
       }
     },
     "/v1/ai/localize": {
       "post": {
         "operationId": "localize",
         "summary": "Translate a fixed public catalog chunk",
-        "description": "Only the exact deployed catalog version and known chunk may be submitted, for a downloadable language. The response text is itself a JSON object encoded as a string; keys exactly match that fixed chunk. No arbitrary prompt or personal data is allowed through this route. Requires the matching bearer for the configured mode. Send JSON with Content-Length; maximum request body 16,384 bytes. The current Android client sends UTF-8. Client review/consent precedes a cloud call; the gateway privacy guard is conservative and not comprehensive DLP. No phone action is executed.",
+        "description": "Only the exact deployed catalog version and known chunk may be submitted, for a downloadable language. The response text is itself a JSON object encoded as a string; keys exactly match that fixed chunk. No arbitrary prompt or personal data is allowed through this route. Requires the matching bearer for the configured mode. Send JSON with Content-Length; maximum request body 16,384 bytes. The current Android client sends UTF-8. Client review/consent precedes a cloud call; the gateway privacy guard is conservative and not comprehensive DLP. No phone action is executed. A complete admitted body must be read within 10 seconds from the start of body reading after header validation; this is not a header or end-to-end provider deadline.",
         "tags": [
           "AI"
         ],
@@ -642,7 +645,7 @@
             }
           },
           "400": {
-            "description": "Invalid JSON, request fields/content, language, request ID, incomplete body, or conservative sensitive-text rejection; no inference or quota reservation.",
+            "description": "Invalid JSON, request fields/content, language, request ID, incomplete or timed-out body, or conservative sensitive-text rejection; no inference or quota reservation.",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/NoStore"
@@ -776,7 +779,8 @@
               }
             }
           }
-        }
+        },
+        "x-phonei-max-body-read-seconds": 10
       }
     },
     "/v1/session/status": {
@@ -845,7 +849,7 @@
       "post": {
         "operationId": "activateInvitation",
         "summary": "Redeem a one-time private-staging invitation (opt-in only)",
-        "description": "Route is disabled by default and not public signup. Explicit operator opt-in in revocable installation mode and restricted gateway access are required. Do not send Authorization. Send only a UTF-8 JSON invitation, with Content-Length and no transfer encoding, maximum body 1,024 bytes. Every completed activation attempt counts toward the durable rolling global limit. Successful response shows a freshly issued installation bearer once; if response is lost, seek a new operator-approved invitation, never automatically retry. No provider or inference quota is involved.",
+        "description": "Route is disabled by default and not public signup. Explicit operator opt-in in revocable installation mode and restricted gateway access are required. Do not send Authorization. Send only a UTF-8 JSON invitation, with Content-Length and no transfer encoding, maximum body 1,024 bytes. Every completed activation attempt counts toward the durable rolling global limit. Successful response shows a freshly issued installation bearer once; if response is lost, seek a new operator-approved invitation, never automatically retry. No provider or inference quota is involved. A complete admitted body must be read within 10 seconds from the start of body reading after header validation; this is not a header or end-to-end provider deadline.",
         "tags": [
           "Session"
         ],
@@ -879,7 +883,7 @@
             }
           },
           "401": {
-            "description": "Generic activation denied: malformed body, supplied Authorization, invalid, expired, revoked or already redeemed invitation.",
+            "description": "Generic activation denied: malformed, incomplete or timed-out body, supplied Authorization, invalid, expired, revoked or already redeemed invitation.",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/NoStore"
@@ -938,7 +942,8 @@
               }
             }
           }
-        }
+        },
+        "x-phonei-max-body-read-seconds": 10
       }
     }
   },

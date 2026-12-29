@@ -55,3 +55,26 @@ Standard CI verifies Activity recreation after an approved native Settings hando
 The test teaches a synthetic phrase for Settings and calculator, explicitly approves Settings, backgrounds Phonei, uses Android's ordinary background process kill and verifies the prior PID has disappeared. Launching Phonei must produce a new PID with a restored **check result or stop** card and no automatic app launch or repeated review. Choose **Step failed · stop**; kill and reopen again; the checkpoint must not reappear. The calculator is never approved or opened. If Android refuses to kill the background process or the UI does not match, the test fails rather than force-stopping or bypassing review.
 
 For manual reproduction, use a fresh dedicated development installation; teach a two-step Settings/calculator phrase, send it for review, then explicitly allow only Settings. Press Home while Settings is open. Record the Phonei PID with adb shell pidof com.phonei.app.dev, run adb shell am kill com.phonei.app.dev, verify the PID is gone, and launch Phonei manually. Check that the result/stop card appears, no screen opens automatically, and stopping survives another background kill/new process. A failed kill is not a passing process-death test. Do not test by creating real alarms or timers. Process-kill, lock and storage-failure acceptance on representative physical devices remain separate.
+
+## Future multi-reminder planning (not enabled)
+
+The installed app still supports one active reminder. A standalone pure planning experiment can propose an explicitly confirmed future collection: one record per route/revision, up to eight active and 32 stored, nominal ten-minute overlap rejected, and exact generation/revision cancellation. It never automatically moves or discards another reminder. The proposal is invalid if its current collection or route revision changes before confirmation, or if notification permission is no longer enabled or the due time has passed. Android delays can still overlap notifications; the nominal-window check does not promise delivery spacing.
+
+Run the standalone Java fixture without Android or notification actions:
+
+    out=$(mktemp -d)
+    javac -d "$out" src/com/phonei/app/RoutineReminder.java src/com/phonei/app/RoutineReminderBook.java tests/routines/RoutineReminderBookTest.java
+    java -cp "$out" com.phonei.app.RoutineReminderBookTest
+    rm -rf "$out"
+
+This is not wired to the app, receiver or baseline CI. A future adapter must validate all current route revisions, atomically persist the confirmed proposal before cancelling and replacing exact old platform tokens, and never execute a routine in the background.
+
+The future collection experiment also has a versioned canonical ledger and explicit compare-and-swap proposals. Decode requires the authoritative current route IDs/revisions; duplicate records, malformed encodings, stale routes, and noncanonical order fail closed. Planned scheduling/cancellation, delivery claim/completion, and route edit/delete each produce a new ledger revision and exact expected prior wire and route-map state. A future adapter must commit both atomically before platform effects. The codec never contains phrases, commands, approval flags, or a live notification-post permit; a restored claim cannot be completed as though it were live.
+
+    out=$(mktemp -d)
+    javac -d "$out" src/com/phonei/app/RoutineReminder.java src/com/phonei/app/RoutineReminderBook.java src/com/phonei/app/RoutineReminderLedger.java tests/routines/RoutineReminderBookTest.java tests/routines/RoutineReminderLedgerTest.java
+    java -cp "$out" com.phonei.app.RoutineReminderBookTest
+    java -cp "$out" com.phonei.app.RoutineReminderLedgerTest
+    rm -rf "$out"
+
+An optional dedicated emulator job may use the host process-death command documented above after installing the development package with its normal test build. Keep the reset guard and do not include it in ordinary CI until a real dedicated-emulator execution is verified.

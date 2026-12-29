@@ -34,7 +34,7 @@ final class ResearchTransport {
 
     /** Shared production path with injectable resolver and dialer for no-network tests. */
     static Call create(String address, Dns resolver, SocketFactory dialer) throws IOException {
-        if (address == null || !Command.safeWebUrl(address)) throw unavailable();
+        if (!ResearchPage.safeSourceUrl(address)) throw unavailable();
         URI uri = URI.create(address);
         String host = uri.getHost().toLowerCase(Locale.ROOT);
         // Numeric and bracketed literals must never bypass OkHttp's custom DNS hook.

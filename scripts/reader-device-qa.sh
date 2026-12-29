@@ -3,8 +3,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 mode="${1:-}"
-if [ "$#" -ne 1 ] || { [ "$mode" != "--build-only" ] && [ "$mode" != "--run" ] && [ "$mode" != "--run-positive" ]; }; then
-    echo "Usage: scripts/reader-device-qa.sh --build-only | --run | --run-positive" >&2
+if [ "$#" -ne 1 ] || { [ "$mode" != "--build-only" ] && [ "$mode" != "--run" ] && [ "$mode" != "--run-positive" ] && [ "$mode" != "--run-positive-unsupported" ]; }; then
+    echo "Usage: scripts/reader-device-qa.sh --build-only | --run | --run-positive | --run-positive-unsupported" >&2
     exit 1
 fi
 tools="${ANDROID_HOME:?Set ANDROID_HOME}/build-tools/36.0.0"
@@ -12,15 +12,19 @@ jar="$ANDROID_HOME/platforms/android-36/android.jar"
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
 
-if [ "$mode" = "--run" ] || [ "$mode" = "--run-positive" ]; then
+if [ "$mode" = "--run" ] || [ "$mode" = "--run-positive" ] || [ "$mode" = "--run-positive-unsupported" ]; then
     # Require explicit, nonsecret, operator-controlled URLs; no default web target.
     python3 - "$mode" <<'PY'
 import os, re, sys
 from urllib.parse import urlsplit
-if sys.argv[1] == "--run-positive":
-    value = os.environ.get("PHONEI_QA_VALID_URL", "")
-    if not re.fullmatch(r"https://raw\.githubusercontent\.com/alphaframehq/phonei/[0-9a-f]{40}/tests/reader-device/fixtures/valid\.html", value):
+if sys.argv[1] in ("--run-positive", "--run-positive-unsupported"):
+    def immutable_fixture(key, filename):
+        value = os.environ.get(key, "")
+        return re.fullmatch(r"https://raw\.githubusercontent\.com/alphaframehq/phonei/[0-9a-f]{40}/tests/reader-device/fixtures/" + re.escape(filename), value)
+    if not immutable_fixture("PHONEI_QA_VALID_URL", "valid.html"):
         raise SystemExit("Positive mode requires the explicit immutable raw repository fixture URL")
+    if sys.argv[1] == "--run-positive-unsupported" and not immutable_fixture("PHONEI_QA_UNSUPPORTED_URL", "unsupported.png"):
+        raise SystemExit("Unsupported mode requires the explicit immutable raw repository PNG fixture URL")
     sys.exit(0)
 keys = ("PHONEI_QA_VALID_URL", "PHONEI_QA_REDIRECT_URL", "PHONEI_QA_UNSUPPORTED_URL")
 values = [os.environ.get(k, "") for k in keys]
@@ -93,6 +97,11 @@ if [ "$mode" = "--run-positive" ]; then
     run_instrumentation -e mode positive -e valid_url "$PHONEI_QA_VALID_URL" \
         com.phonei.reader.qa/com.phonei.reader.qa.ReaderDeviceQa
     grep -Fxq 'PHONEI_READER_QA_PASS cases=2' "$out/result.log"
+elif [ "$mode" = "--run-positive-unsupported" ]; then
+    run_instrumentation -e mode positive_unsupported \
+        -e valid_url "$PHONEI_QA_VALID_URL" -e unsupported_url "$PHONEI_QA_UNSUPPORTED_URL" \
+        com.phonei.reader.qa/com.phonei.reader.qa.ReaderDeviceQa
+    grep -Fxq 'PHONEI_READER_QA_PASS cases=3' "$out/result.log"
 else
     run_instrumentation -e mode all \
         -e valid_url "$PHONEI_QA_VALID_URL" \

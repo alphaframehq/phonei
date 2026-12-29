@@ -34,6 +34,8 @@ The earlier implementation-prompt document remains historical research. Privileg
 
 - Fifth wave stages fixed Japanese/Arabic number-word timer phrases, pure typed Admin approval decisions, the OpenAPI and loopback contract checks, ambiguous HTTP header rejection, SHA-pinned CI action releases, and opt-in actual process-death recovery QA. Admin execution, production authority, authentication/persistence, deployment and real PID recovery still have separate gates; a pure model is not an implemented Admin Agent.
 
+- Sixth wave stages additional native-digit timer phrases, bounded gateway body-read deadlines, pure Android onboarding and multi-reminder book/ledger, explicit origin-bound session status UI, operator plan updates (Hindi/English only, progressive minimal UI and access controls), expanded/capability QA opt-in, a conservative reader preview/sanitization boundary and a controlled positive+unsupported reader fixture. These models are not runtime onboarding, live Admin execution or multi-reminder scheduling. Prior [startup repair](https://github.com/alphaframehq/phonei/commit/324233caf518af4dabfbd27931e4616c463edd85) passed [all eight jobs](https://github.com/alphaframehq/phonei/actions/runs/52533965019); see [actual evidence](INSTALLED-UX-QA.md#verified-startup-repair-and-visual-comparison) for remaining dark first-frame gesture contrast.
+
 ## Upcoming delivery sequence
 
 | Batch | Work and acceptance criteria |

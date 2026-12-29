@@ -11,7 +11,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from server import (Budget, CATALOG, LANGUAGES, LANGUAGE_NAMES, MAX_ACTIVATION_BODY,
-                    MAX_BODY, MAX_RESPONSE, MAX_TEXT, ROLES, ProviderError, handler_for)
+                    MAX_BODY, MAX_RESPONSE, MAX_TEXT, REQUEST_BODY_TIMEOUT_SECONDS, ROLES, ProviderError, handler_for)
 from session_store import SessionStore
 
 
@@ -125,6 +125,7 @@ class OpenAPIContractTest(unittest.TestCase):
             self.assertEqual(operation["security"], [{"StagingBearer":[]},{"InstallationBearer":[]}])
             self.assertEqual(operation["x-phonei-max-request-body-bytes"], MAX_BODY)
             self.assertEqual(operation["x-phonei-max-response-body-bytes"], MAX_RESPONSE)
+            self.assertEqual(operation["x-phonei-max-body-read-seconds"], REQUEST_BODY_TIMEOUT_SECONDS)
             self.assertEqual(set(operation["responses"]), {"200","400","401","409","413","415","429","502","503","504"})
         self.assertEqual(SPEC["paths"]["/healthz"]["get"]["security"], [])
         self.assertEqual(SPEC["paths"]["/v1/session/status"]["get"]["security"], [{"InstallationBearer":[]}])
@@ -132,6 +133,7 @@ class OpenAPIContractTest(unittest.TestCase):
         self.assertEqual(activation["security"], [])
         self.assertIs(activation["x-phonei-enabled-by-default"], False)
         self.assertEqual(activation["x-phonei-max-request-body-bytes"], MAX_ACTIVATION_BODY)
+        self.assertEqual(activation["x-phonei-max-body-read-seconds"], REQUEST_BODY_TIMEOUT_SECONDS)
         self.assertEqual(set(activation["responses"]), {"200","401","404","429","503"})
         self.assertEqual(set(schemas["SessionStatus"]["properties"]),
                          {"status","expires_at","remaining_calls","quota_resets_at"})
