@@ -33,6 +33,7 @@ for label,log,status,expected in cases:
         path=Path(d);(path/'qa.log').write_bytes(log.encode());(path/'parser.sh').write_text(tail)
         p=subprocess.run(['bash','-c','set -euo pipefail; tmp="$1"; status="$2"; source "$3"','test',d,str(status),str(path/'parser.sh')],capture_output=True,text=True)
         assert (p.returncode==0)==expected,(label,p.returncode,p.stdout,p.stderr)
+        if expected: assert p.stdout.splitlines().count(success) == 1
         assert 'unknown secret value' not in p.stdout
         if label=='blocked result': assert blocked in p.stdout
         if label=='ordinary failure': assert fail in p.stdout

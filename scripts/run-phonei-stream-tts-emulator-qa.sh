@@ -81,23 +81,3 @@ test "$fail_count" -eq 0
 test "$blocked_count" -eq 0
 test "$result_count" -eq 1
 grep -Eq '^INSTRUMENTATION_CODE: -1[[:space:]]*$' "$tmp/normalized.log"
-
-blocked_pattern='^PHONEI_STREAM_TTS_BLOCKED reason=(NO_OFFLINE_VOICE|ENGINE_INIT_UNAVAILABLE)$'
-tr -d '\r' <"$tmp/qa.log" | sed 's/^INSTRUMENTATION_RESULT: stream=//' >"$tmp/normalized.log"
-pass_count=$(grep -Fxc "$pass_marker" "$tmp/normalized.log" || true)
-fail_count=$(grep -Ec "$failure_pattern" "$tmp/normalized.log" || true)
-blocked_count=$(grep -Ec "$blocked_pattern" "$tmp/normalized.log" || true)
-result_count=$(grep -Ec '^INSTRUMENTATION_CODE: -?[0-9]+[[:space:]]*$' "$tmp/normalized.log" || true)
-if [[ "$pass_count" = 1 ]]; then printf '%s\n' "$pass_marker"; fi
-grep -E "$failure_pattern|$blocked_pattern" "$tmp/normalized.log" || true
-grep -E '^INSTRUMENTATION_CODE: -?[0-9]+[[:space:]]*$' "$tmp/normalized.log" || true
-if [[ "$pass_count" = 0 && "$fail_count" = 0 && "$blocked_count" = 0 ]]; then
-    echo 'PHONEI_STREAM_TTS_NO_RECOGNIZED_MARKER'
-    if grep -Fq 'shortMsg=Process crashed' "$tmp/normalized.log"; then echo 'PHONEI_STREAM_TTS_PROCESS_CRASH'; fi
-fi
-test "$status" -eq 0
-test "$pass_count" -eq 1
-test "$fail_count" -eq 0
-test "$blocked_count" -eq 0
-test "$result_count" -eq 1
-grep -Eq '^INSTRUMENTATION_CODE: -1[[:space:]]*$' "$tmp/normalized.log"
