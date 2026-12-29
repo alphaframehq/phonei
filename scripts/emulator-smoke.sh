@@ -48,7 +48,7 @@ case "$expected_api" in
         fi
         ;;
 esac
-if [[ "${1:-}" = "--live-voice-only" || "${1:-}" = "--installed-stream-only" ]]; then
+if [[ "${1:-}" = "--live-voice-only" || "${1:-}" = "--installed-stream-only" || "${1:-}" = "--routine-storage-only" ]]; then
     if [[ "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" != 1 &&
           "$(adb shell getprop ro.boot.qemu | tr -d '\r')" != 1 ]]; then
         echo "Refusing installed synthetic QA on a non-emulator." >&2; exit 1
@@ -57,6 +57,12 @@ fi
 adb install -r build/play.apk
 adb shell pm clear com.phonei.app.dev
 adb install -r -t "$out/test.apk"
+if [ "${1:-}" = "--routine-storage-only" ]; then
+    # This runner requires a dedicated QEMU debug package and clears every
+    # synthetic profile; no alarm/device action/notification execute path.
+    bash scripts/routine-storage-qa.sh --disposable-emulator
+    exit 0
+fi
 if [ "${1:-}" = "--installed-stream-only" ]; then
     PHONEI_INSTALLED_STREAM_QA=true bash scripts/run-phonei-stream-emulator-qa.sh "$PWD" "$PWD/tests/streaming/qa_stream_gateway_fixture.py"
     exit 0

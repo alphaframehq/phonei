@@ -132,3 +132,17 @@ The streaming fixture accepts only exactly one fixed synthetic PASS marker
 with instrumentation result -1 and successful adb, rejects duplicate/failure
 markers, and never emits raw logs or credentials. The real stream gate remains
 pending until a new installed job passes.
+
+## Offline suggestion and installed restart/voice acceptance
+Offline navigation suggestions require a narrow supported command cue and
+matching known local domain; broad informational or mixed/negated queries
+abstain rather than guessing an action. Suggestions are review-only heuristic
+routing, not a learned offline AI model or permission to execute. Focused
+calibration and existing parser/router suites pass.
+Separate disposable next-batch API36 jobs exercise synthetic text injection into
+the actual native speech callback presentation and actual installed corrupt
+SharedPreferences/routine recovery across force-stop phases. These tests require
+exact debug package and QEMU; no real phone actions, external provider,
+notification delivery or alarm scheduling. Capability blocked, missing marker,
+crash or failed phase is not a pass. Physical microphone accuracy, battery,
+real lock-screen wake and reminder delivery remain separate.

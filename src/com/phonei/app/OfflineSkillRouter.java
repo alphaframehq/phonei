@@ -6,7 +6,7 @@ import java.util.regex.*;
 
 /** Built-in, versioned, data-only offline micro-skills and quantized intent suggestions. */
 final class OfflineSkillRouter {
-    static final String VERSION="offline-skills-v1";
+    static final String VERSION="offline-skills-v1.1";
     enum Kind { NONE, ANSWER, HELP, SUGGESTION, DIVIDE_BY_ZERO }
     static final class Decision {
         final Kind kind;final String answer;final Command suggestion;final int score;
@@ -17,8 +17,23 @@ final class OfflineSkillRouter {
     private static final Decision NONE=new Decision(Kind.NONE,null,null,0);
     private static final Decision HELP=new Decision(Kind.HELP,null,null,0);
     private static final Decision ZERO=new Decision(Kind.DIVIDE_BY_ZERO,null,null,0);
-    private static final String[] CUES={"open","show","find","change","adjust","settings","where","how","help",
-        "खोलो","खोलें","दिखाओ","कहाँ","कहां","कैसे","बदलें","kholo","dikhao","kaise","kahan","kaha"};
+    // Only navigation/change/screen-destination evidence can enable a weighted
+    // suggestion. Broad informational words ("how", "help") are not evidence.
+    private static final String[] CUES={"open","show","find","change","adjust","settings","setting",
+        "खोलो","खोलें","दिखाओ","दिखाएँ","दिखाएं","बदलें","बदलो","सेटिंग्स","सेटिंग",
+        "kholo","dikhao","badlo","badle"};
+    // Conservative grammar for supported English/Hindi/Hinglish suggestions.
+    // Unrecognized words can change meaning (e.g. a negation, a second task or
+    // an informational question), so a feature match alone is insufficient.
+    private static final Set<String> GLUE=Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
+        "how","where","help","what","can","could","would","do","i","me","my","please","kindly",
+        "a","an","the","to","in","on","of","for","with","phone","device","is","are","now",
+        "kya","kaise","kahan","kaha","ka","ki","ke","kare","karen","karu","karna","karo",
+        "hai","hain","mera","meri","mere","mujhe","mein","par",
+        "क्या","कैसे","कहाँ","कहां","का","की","के","करें","करूं","करूँ","करना","करो",
+        "है","हैं","मेरा","मेरी","मेरे","मुझे","में","पर","कृपया","फ़ोन","फोन")));
+    private static final Pattern HARD_CLAUSE=Pattern.compile("[;；؛、\\r\\n\\u0085\\u2028\\u2029]");
+    private static final Pattern INNER_SENTENCE=Pattern.compile("[.!?।。！？۔]");
     private static final String[] STOP={"no","not","never","don t","do not","without","except","avoid","cancel","stop","and","or","then","also","both",
         "मत","नहीं","नही","बिना","और","या","फिर","दोनों","nahi","nahin","mat","aur","disable","turn off","send","message","call","sms","dial","pay","buy","delete","erase","install",
         "download","share","upload","record","camera","alarm","timer","search","map","weather","http","https","www","link"};
@@ -46,8 +61,8 @@ final class OfflineSkillRouter {
 
     static Decision route(String raw,boolean shared){
         if(shared||raw==null||raw.length()>160||!Command.safeCloudCandidate(raw)
-                ||Command.parse(raw).kind!=Command.Kind.UNKNOWN||raw.contains("://")||raw.indexOf(';')>=0
-                ||raw.indexOf('\n')>=0||raw.indexOf('\r')>=0)return NONE;
+                ||Command.parse(raw).kind!=Command.Kind.UNKNOWN||raw.contains("://")
+                ||HARD_CLAUSE.matcher(raw).find())return NONE;
         String normalized=Command.normalize(raw).replace('×','*').replace('÷','/').replace('−','-');
         Decision conversion=convert(normalized);if(conversion!=NONE)return conversion;
         Decision calculation=calculate(normalized);if(calculation!=NONE)return calculation;
@@ -57,6 +72,10 @@ final class OfflineSkillRouter {
                 ||words.equals("local capabilities")||words.equals("offline me kya kar sakte ho")
                 ||words.equals("ऑफ़लाइन क्या कर सकते हो"))return HELP;
         if(words.matches(".*\\p{N}.*"))return NONE; // Parameter-free suggestions only.
+        // Terminal punctuation is ordinary spelling; an interior sentence boundary
+        // can introduce another intent. Do not fold it into a single suggestion.
+        String sentence=Command.trimSpace(Command.commandText(raw)).replaceFirst("[.!?।。！？۔]+$","");
+        if(INNER_SENTENCE.matcher(sentence).find())return NONE;
         for(String stop:STOP)if(has(words,stop))return NONE;
         int cue=0;for(String word:CUES)if(has(words,word)){cue=2;break;}
         if(cue==0)return NONE;
@@ -69,11 +88,19 @@ final class OfflineSkillRouter {
             int score=evidence+cue;
             if(score>highest){second=highest;highest=score;best=module;}else second=Math.max(second,score);
         }
-        if(best==null||domains!=1||highest<8||highest-second<3)return NONE;
+        if(best==null||domains!=1||highest<8||highest-second<3||!knownWords(words,best))return NONE;
         // A suggestion is never a direct request or approval. Caller must show fresh review.
         return new Decision(Kind.SUGGESTION,null,new Command(best.target,0),highest);
     }
 
+    private static boolean knownWords(String words,Module module){
+        Set<String> allowed=new HashSet<>(GLUE);
+        Collections.addAll(allowed,CUES);
+        for(Feature feature:module.features)if(has(words,feature.phrase))
+            Collections.addAll(allowed,feature.phrase.split(" "));
+        for(String word:words.split(" "))if(!allowed.contains(word))return false;
+        return true;
+    }
     private static boolean has(String words,String feature){return (" "+words+" ").contains(" "+feature+" ");}
     private static Decision answer(String text){return new Decision(Kind.ANSWER,text,null,0);}
 
