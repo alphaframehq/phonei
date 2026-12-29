@@ -36,11 +36,17 @@ public final class ReaderDeviceQa extends Instrumentation {
         try {
             String mode = arguments == null ? "all" : arguments.getString("mode", "all");
             boolean positiveOnly = "positive".equals(mode);
-            if (!positiveOnly && !"all".equals(mode)) throw new AssertionError("Unrecognized QA mode");
+            boolean repoPair = "positive_unsupported".equals(mode);
+            if (!positiveOnly && !repoPair && !"all".equals(mode)) throw new AssertionError("Unrecognized QA mode");
             String valid = fixture("valid_url"), redirect = null, unsupported = null;
-            if (positiveOnly) {
-                if (!immutableRawFixture(valid))
+            if (positiveOnly || repoPair) {
+                if (!immutableRawFixture(valid, "valid.html"))
                     throw new AssertionError("Positive mode requires the immutable repository fixture URL");
+                if (repoPair) {
+                    unsupported = fixture("unsupported_url");
+                    if (!immutableRawFixture(unsupported, "unsupported.png"))
+                        throw new AssertionError("Unsupported mode requires the immutable repository PNG fixture URL");
+                }
             } else {
                 redirect = fixture("redirect_url");
                 unsupported = fixture("unsupported_url");
@@ -85,7 +91,7 @@ public final class ReaderDeviceQa extends Instrumentation {
             absent("Analyze ↑");
             pass("Valid public preview and local-only analysis draft");
 
-            if (!positiveOnly) {
+            if (!positiveOnly && !repoPair) {
                 phase = "redirect refusal";
                 review(redirect);
                 tap("Read once");
@@ -96,7 +102,9 @@ public final class ReaderDeviceQa extends Instrumentation {
                 tap("Close");
                 expect("Send ↑", false);
                 pass("Redirect reported without opening source or creating a preview");
+            }
 
+            if (!positiveOnly) {
                 phase = "unsupported content refusal";
                 review(unsupported);
                 tap("Read once");
@@ -130,8 +138,8 @@ public final class ReaderDeviceQa extends Instrumentation {
         return value;
     }
 
-    private static boolean immutableRawFixture(String value) {
-        return value.matches("https://raw\\.githubusercontent\\.com/alphaframehq/phonei/[0-9a-f]{40}/tests/reader-device/fixtures/valid\\.html");
+    private static boolean immutableRawFixture(String value, String file) {
+        return value.matches("https://raw\\.githubusercontent\\.com/alphaframehq/phonei/[0-9a-f]{40}/tests/reader-device/fixtures/" + Pattern.quote(file));
     }
 
     private void review(String address) {

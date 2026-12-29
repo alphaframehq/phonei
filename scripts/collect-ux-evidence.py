@@ -9,13 +9,19 @@ import zlib
 
 UX = {"compact-light", "compact-dark-large-font", "expanded-light", "expanded-dark-large-font"}
 VOICE = {"voice-deny", "voice-once"}
+CAPABILITY = {"voice-capability"}
+EXPANDED_SHOTS = {"expanded-composer-draft", "expanded-settings-voice"}
+CAPABILITY_SHOTS = {"capability-settings", "capability-result", "capability-dismissed"}
+CAPABILITY_OUTCOMES = {"CAPABILITY_NO_SERVICE", "CAPABILITY_LEGACY_UNKNOWN", "CAPABILITY_INSTALLED",
+                       "CAPABILITY_DOWNLOAD_PENDING", "CAPABILITY_DOWNLOADABLE", "CAPABILITY_ONLINE_ONLY",
+                       "CAPABILITY_NOT_REPORTED", "CAPABILITY_UNKNOWN"}
 UX_SHOTS = {"home", "home-device-target", "device", "device-tools", "research", "research-dialog", "automation",
             "settings", "settings-privacy", "approval"}
 VOICE_SHOTS = {"voice-unavailable", "trained-entry", "permission-dialog", "denied", "grant-no-auto-arm",
                "active", "stopped", "resumed-no-rearm", "capture-unavailable"}
 OUTCOMES = {"NOT_REQUESTED", "NO_ON_DEVICE_SERVICE", "DENIAL_VERIFIED",
             "ONE_TIME_VERIFIED_CAPTURE_NOT_OBSERVED", "ONE_TIME_AND_STOP_VERIFIED",
-            "ONE_TIME_STOP_BACKGROUND_VERIFIED"}
+            "ONE_TIME_STOP_BACKGROUND_VERIFIED"} | CAPABILITY_OUTCOMES
 
 
 def validate_png(path):
@@ -48,12 +54,12 @@ def validate_png(path):
 
 
 def main(profile, sdk, log, destination):
-    if profile not in UX | VOICE or sdk not in {"30", "36"}:
+    if profile not in UX | VOICE | CAPABILITY or sdk not in {"30", "36"}:
         raise ValueError("unexpected profile / API")
     destination = pathlib.Path(destination) / profile
     destination.mkdir(parents=True, exist_ok=False)
-    allowed = UX_SHOTS if profile in UX else VOICE_SHOTS
-    shots, config, targets, passed = set(), None, [], None
+    allowed = (UX_SHOTS | EXPANDED_SHOTS if profile.startswith("expanded-") else UX_SHOTS) if profile in UX else (CAPABILITY_SHOTS if profile in CAPABILITY else VOICE_SHOTS)
+    shots, config, targets, passed, capability = set(), None, [], None, None
     for line in pathlib.Path(log).read_text(encoding="utf-8", errors="replace").splitlines():
         if line.startswith("PHONEI_QA_SCREEN "):
             name = line.removeprefix("PHONEI_QA_SCREEN ").strip()
@@ -76,6 +82,15 @@ def main(profile, sdk, log, destination):
             if not all(isinstance(obj.get(k), int) and obj[k] > 0 for k in ("widthDp", "heightDp")):
                 raise ValueError("invalid target")
             targets.append({k: obj[k] for k in ("profile", "label", "widthDp", "heightDp")})
+        if line.startswith("PHONEI_QA_CAPABILITY "):
+            obj = json.loads(line.removeprefix("PHONEI_QA_CAPABILITY "))
+            if profile not in CAPABILITY or obj.get("profile") != profile or obj.get("sdk") != int(sdk):
+                raise ValueError("incorrect capability provenance")
+            if obj.get("status") not in CAPABILITY_OUTCOMES or not isinstance(obj.get("pendingObserved"), bool):
+                raise ValueError("invalid capability status")
+            if obj.get("microphoneOp") not in {"INACTIVE_OBSERVED", "UNAVAILABLE"} or obj.get("uidTraffic") not in {"UNCHANGED", "UNAVAILABLE"}:
+                raise ValueError("invalid capability evidence")
+            capability = {k: obj[k] for k in ("profile", "sdk", "status", "pendingObserved", "microphoneOp", "uidTraffic")}
         if line.startswith("PHONEI_QA_PASS "):
             match = re.fullmatch(r"PHONEI_QA_PASS profile=([a-z-]+) screenshots=(\d+) voice=([A-Z_]+)", line)
             if not match or match[1] != profile or match[3] not in OUTCOMES:
@@ -90,14 +105,17 @@ def main(profile, sdk, log, destination):
         finally:
             temporary.unlink(missing_ok=True)
     metadata = {"profile": profile, "sdk": int(sdk), "configuration": config,
-                "targets": targets, "screenshots": sorted(shots), "outcome": passed}
+                "targets": targets, "screenshots": sorted(shots), "outcome": passed,
+                "capability": capability}
     (destination / "metadata.json").write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
     if passed:
         if len(shots) != passed["screenshots"]:
             raise ValueError("incorrect claimed screenshot count")
-        if profile in UX and (config is None or not targets or len(shots) != len(UX_SHOTS)):
+        if profile in UX and (config is None or not targets or len(shots) != len(allowed)):
             raise ValueError("incomplete responsive profile")
-        if profile in VOICE and (not shots or passed["voice"] == "NOT_REQUESTED"):
+        if profile in CAPABILITY and (len(shots) != len(CAPABILITY_SHOTS) or capability is None or passed["voice"] != capability["status"]):
+            raise ValueError("incomplete capability profile")
+        if profile in VOICE and (not shots or passed["voice"] == "NOT_REQUESTED" or passed["voice"] in CAPABILITY_OUTCOMES):
             raise ValueError("missing voice outcome")
         if profile == "voice-deny" and passed["voice"] not in {"NO_ON_DEVICE_SERVICE", "DENIAL_VERIFIED"}:
             raise ValueError("unexpected deny outcome")

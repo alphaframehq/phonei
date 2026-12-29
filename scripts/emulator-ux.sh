@@ -54,3 +54,6 @@ else
         run_profile expanded-dark-large-font 1600x1200 240 2.0 yes
     fi
 fi
+if [[ "${PHONEI_CAPABILITY_QA:-false}" = true ]]; then
+    run_profile voice-capability 720x1440 320 1.0 no
+fi

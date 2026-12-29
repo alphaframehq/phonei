@@ -1,11 +1,70 @@
 package com.phonei.app;
 import java.util.*;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 /** Explicit conservative offline intents, never generated or executed by a model. */
 final class LocalLexicon {
     private static final class Entry {
         final Command.Kind kind;
         final String language;
         Entry(Command.Kind kind,String language){this.kind=kind;this.language=language;}
+    }
+    private static final class NativeTimer {
+        final String language;
+        final int minutes;
+        NativeTimer(String language,int minutes){this.language=language;this.minutes=minutes;}
+    }
+    private static final Pattern BENGALI_TIMER=Pattern.compile(
+        "([0-9]{1,3}) মিনিটের জন্য (?:একটি )?টাইমার (?:সেট (?:করো|করুন)|চালু করুন)");
+    private static final Pattern MARATHI_TIMER=Pattern.compile(
+        "([0-9]{1,3}) (मिनिटाचा|मिनिटांचा|मिनिटांसाठी) टायमर सेट करा");
+    private static final Pattern TAMIL_TIMER=Pattern.compile(
+        "([0-9]{1,3}) (நிமிடத்திற்கு|நிமிடங்களுக்கு) டைமரை செட் பண்ணு");
+    // The Telugu object suffix can have the contextual nonjoiner used in localized text.
+    private static final Pattern TELUGU_TIMER=Pattern.compile(
+        "టైమర్\\u200c?ను ([0-9]{1,3}) (నిమిషానికి|నిమిషాలకు) సెట్ చేయండి");
+    private static final Pattern KANNADA_TIMER=Pattern.compile(
+        "([0-9]{1,3}) (ನಿಮಿಷಕ್ಕೆ|ನಿಮಿಷಗಳಿಗೆ) ಟೈಮರ್ ಸೆಟ್ ಮಾಡಿ");
+    private static final Pattern MALAYALAM_TIMER=Pattern.compile(
+        "([0-9]{1,3}) മിനിറ്റ് ടൈമർ സെറ്റ് ചെയ്യുക");
+    private static NativeTimer numericTimer(String normalized){
+        Matcher bn=BENGALI_TIMER.matcher(normalized);
+        if(bn.matches()){
+            int minutes=Integer.parseInt(bn.group(1));
+            return minutes>=1&&minutes<=180?new NativeTimer("bn",minutes):null;
+        }
+        Matcher mr=MARATHI_TIMER.matcher(normalized);
+        if(mr.matches()){
+            int minutes=Integer.parseInt(mr.group(1));
+            // Restrict to the evidenced singular genitive or plural duration forms.
+            boolean singular=mr.group(2).equals("मिनिटाचा");
+            if(minutes>=1&&minutes<=180&&(minutes==1)==singular)
+                return new NativeTimer("mr",minutes);
+        }
+        Matcher ta=TAMIL_TIMER.matcher(normalized);
+        if(ta.matches()){
+            int minutes=Integer.parseInt(ta.group(1));
+            boolean singular=ta.group(2).equals("நிமிடத்திற்கு");
+            return minutes>=1&&minutes<=180&&(minutes==1)==singular?new NativeTimer("ta",minutes):null;
+        }
+        Matcher te=TELUGU_TIMER.matcher(normalized);
+        if(te.matches()){
+            int minutes=Integer.parseInt(te.group(1));
+            boolean singular=te.group(2).equals("నిమిషానికి");
+            return minutes>=1&&minutes<=180&&(minutes==1)==singular?new NativeTimer("te",minutes):null;
+        }
+        Matcher kn=KANNADA_TIMER.matcher(normalized);
+        if(kn.matches()){
+            int minutes=Integer.parseInt(kn.group(1));
+            boolean singular=kn.group(2).equals("ನಿಮಿಷಕ್ಕೆ");
+            return minutes>=1&&minutes<=180&&(minutes==1)==singular?new NativeTimer("kn",minutes):null;
+        }
+        Matcher ml=MALAYALAM_TIMER.matcher(normalized);
+        if(ml.matches()){
+            int minutes=Integer.parseInt(ml.group(1));
+            return minutes>=1&&minutes<=180?new NativeTimer("ml",minutes):null;
+        }
+        return null;
     }
     private static final Map<String,Entry> EXACT=new HashMap<>();
     private static final String[] INDIAN={"Hindi","mr","bn","gu","ta","te","kn","ml","pa","ur","or","as"};
@@ -39,11 +98,15 @@ final class LocalLexicon {
     }
     static Command match(String normalized){
         Entry entry=EXACT.get(normalized);
-        return entry==null?null:new Command(entry.kind,0);
+        if(entry!=null)return new Command(entry.kind,0);
+        NativeTimer timer=numericTimer(normalized);
+        return timer==null?null:new Command(Command.Kind.TIMER,timer.minutes);
     }
     static String languageFor(String normalized,String preferred){
         Entry entry=EXACT.get(normalized);
-        if(entry==null)return null;
-        return "Auto".equals(preferred)?entry.language:preferred;
+        if(entry!=null)return "Auto".equals(preferred)?entry.language:preferred;
+        NativeTimer timer=numericTimer(normalized);
+        if(timer==null)return null;
+        return "Auto".equals(preferred)?timer.language:preferred;
     }
 }

@@ -9,6 +9,10 @@ on:
         description: Include expanded-screen UX profiles
         type: boolean
         default: false
+      speech_capability:
+        description: Include installed offline speech capability QA
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -105,6 +109,7 @@ jobs:
       - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         env:
           PHONEI_FULL_UX: ${{ inputs.full_ux || false }}
+          PHONEI_CAPABILITY_QA: ${{ inputs.speech_capability || false }}
         with:
           api-level: ${{ matrix.api }}
           target: google_apis
@@ -148,6 +153,7 @@ jobs:
         env:
           PHONEI_READER_QA_RESET_DEV: '1'
           PHONEI_QA_VALID_URL: 'https://raw.githubusercontent.com/alphaframehq/phonei/a8e413e463c7b88e4894dc8b743b1e2fe7259002/tests/reader-device/fixtures/valid.html'
+          PHONEI_QA_UNSUPPORTED_URL: 'https://raw.githubusercontent.com/alphaframehq/phonei/6b4055fe68a46b1a45f39d7f1f97aad029486b51/tests/reader-device/fixtures/unsupported.png'
         with:
           api-level: 36
           target: google_apis
@@ -155,4 +161,4 @@ jobs:
           profile: pixel_6
           disable-animations: true
           enable-hw-keyboard: true
-          script: bash scripts/reader-device-qa.sh --run-positive
+          script: bash scripts/reader-device-qa.sh --run-positive-unsupported
