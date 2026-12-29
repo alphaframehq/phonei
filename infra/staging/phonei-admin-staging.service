@@ -1,0 +1,52 @@
+# TEMPLATE ONLY. Current admin binds loopback and REJECTS forwarded requests.
+[Unit]
+Description=Phonei private loopback Admin staging
+After=phonei-gateway-staging.service
+StartLimitIntervalSec=60
+StartLimitBurst=3
+ConditionPathExists=/opt/phonei/current/backend/admin/server.py
+
+[Service]
+Type=simple
+# Same private SQLite owner as gateway in single-host staging (not production IAM).
+User=phonei-staging
+Group=phonei-staging
+WorkingDirectory=/opt/phonei/current/backend
+EnvironmentFile=/etc/phonei/staging-limits.env
+# No provider environment or agent grants by default.
+ExecStartPre=/usr/bin/python3 -c "import sys; sys.exit(0 if sys.version_info[:2] == (3, 12) else 1)"
+ExecStart=/usr/bin/python3 -B -m admin.server --operators-file /etc/phonei-admin/operators.json --session-db /var/lib/phonei/sessions.sqlite3 --audit-db /var/lib/phonei/admin-audit.sqlite3 --port 8765
+StateDirectory=phonei
+StateDirectoryMode=0700
+UMask=0077
+Restart=on-failure
+RestartSec=3s
+TimeoutStopSec=10s
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ProtectProc=invisible
+RestrictSUIDSGID=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictAddressFamilies=AF_UNIX AF_INET
+# Private admin has no external network/provider egress.
+IPAddressDeny=any
+IPAddressAllow=localhost
+ReadOnlyPaths=/opt/phonei /etc/phonei-admin
+InaccessiblePaths=-/etc/phonei/gateway.env
+ReadWritePaths=/var/lib/phonei
+TasksMax=32
+MemoryMax=192M
+CPUQuota=100%
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

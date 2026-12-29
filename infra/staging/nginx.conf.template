@@ -1,0 +1,69 @@
+# INERT TEMPLATE: include in http{} only after review; no public bind or admin proxy.
+# Real host, certificates, host firewall and private ingress are separate approval gates.
+limit_req_zone $binary_remote_addr zone=phonei_api_ip:1m rate=4r/s;
+limit_conn_zone $binary_remote_addr zone=phonei_conn_ip:1m;
+limit_conn_zone $server_name zone=phonei_conn_total:1m;
+
+server {
+    listen 127.0.0.1:8443 ssl;
+    server_name phonei-api.invalid;
+    ssl_certificate /etc/phonei/tls/certificate.pem;
+    ssl_certificate_key /etc/phonei/tls/private-key.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_session_tickets off;
+    server_tokens off;
+    # Staging avoids raw request-line/header/body/access logging.
+    access_log off;
+    error_log /dev/null crit;
+    client_max_body_size 16k;
+    client_body_buffer_size 16k;
+    client_header_timeout 5s;
+    client_body_timeout 10s;
+    keepalive_timeout 10s;
+    send_timeout 15s;
+    large_client_header_buffers 2 4k;
+    limit_req zone=phonei_api_ip burst=8 nodelay;
+    limit_req_status 429;
+    limit_conn phonei_conn_ip 4;
+    limit_conn phonei_conn_total 16;
+    limit_conn_status 429;
+    add_header Cache-Control "no-store" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header Referrer-Policy "no-referrer" always;
+    # Placeholder host is deliberately invalid until approved TLS provisioning.
+    if ($host != phonei-api.invalid) { return 444; }
+    if ($args != "") { return 404; }
+    # Reject nonempty Transfer-Encoding before buffering; exact empty/duplicate
+    # ingress framing behavior still requires end-to-end edge tests.
+    if ($http_transfer_encoding != "") { return 415; }
+
+    proxy_http_version 1.1;
+    proxy_set_header Host 127.0.0.1:8080;
+    proxy_set_header Connection close;
+    proxy_set_header Forwarded "";
+    proxy_set_header X-Forwarded-For "";
+    proxy_set_header X-Forwarded-Host "";
+    proxy_set_header X-Forwarded-Proto "";
+    proxy_request_buffering on;
+    proxy_buffering off;
+    proxy_cache off;
+    proxy_connect_timeout 2s;
+    proxy_send_timeout 10s;
+    proxy_read_timeout 25s;
+    # No retry, hedge or automatic fallback after a possibly billed call.
+    proxy_next_upstream off;
+
+    location = /v1/session/status {
+        limit_except GET { deny all; }
+        proxy_pass http://127.0.0.1:8080;
+    }
+    location ~ ^/v1/ai/(respond|route|analyze|localize)$ {
+        limit_except POST { deny all; }
+        proxy_pass http://127.0.0.1:8080;
+    }
+    # Current admin is local HTTP only with exact Host/Origin and no proxy mode.
+    location ^~ /admin { return 404; }
+    location = /v1/session/activate { return 404; }
+    location = /healthz { return 404; }
+    location / { return 404; }
+}

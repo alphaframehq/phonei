@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en" data-theme="system" data-density="comfortable">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title data-i18n="app_title">Phonei Admin</title>
+  <link rel="stylesheet" href="/admin/static/style.css">
+  <script defer src="/admin/static/i18n.js"></script>
+  <script defer src="/admin/static/agent.js"></script>
+  <script defer src="/admin/static/app.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main" data-i18n="skip_content">Skip to content</a>
+  <header class="site-header">
+    <div class="brand"><strong data-i18n="app_title">Phonei Admin</strong><span class="badge" data-i18n="staging_badge">Private staging</span></div>
+    <details class="preferences">
+      <summary data-i18n="preferences">Preferences</summary>
+      <div class="preference-grid">
+        <label><span data-i18n="language">Language</span><select id="admin-language"><option value="en" lang="en" data-i18n="english">English</option><option value="hi" lang="hi" data-i18n="hindi">हिन्दी</option></select></label>
+        <label><span data-i18n="theme">Theme</span><select id="admin-theme"><option value="system" data-i18n="system">System</option><option value="light" data-i18n="light">Light</option><option value="dark" data-i18n="dark">Dark</option></select></label>
+        <label><span data-i18n="density">Density</span><select id="admin-density"><option value="comfortable" data-i18n="comfortable">Comfortable</option><option value="compact" data-i18n="compact">Compact</option></select></label>
+        <button type="button" id="admin-preferences-reset" class="secondary" data-i18n="reset_preferences">Reset preferences</button>
+      </div>
+    </details>
+  </header>
+  <main id="main" tabindex="-1">
+    <p id="notice" class="message" role="status" aria-live="polite" hidden></p>
+    <section id="login-panel" class="card login" aria-labelledby="login-heading">
+      <h1 id="login-heading" data-i18n="sign_in">Sign in</h1>
+      <p class="muted" data-i18n="sign_in_help">Use your separately provisioned local operator identity.</p>
+      <form id="login-form">
+        <label for="operator" data-i18n="operator">Operator</label>
+        <input type="text" id="operator" name="operator" maxlength="32" required autocomplete="username" spellcheck="false" autocapitalize="none">
+        <label for="password" data-i18n="password">Operator secret</label>
+        <input type="password" id="password" name="password" maxlength="64" required autocomplete="current-password">
+        <button type="submit" id="login-button" data-i18n="sign_in">Sign in</button>
+      </form>
+      <p class="muted" data-i18n="staging_notice">Loopback staging only. No public sign-up or provider calls.</p>
+    </section>
+    <section id="dashboard" hidden aria-labelledby="dashboard-heading">
+      <div class="dashboard-bar">
+        <div><h1 id="dashboard-heading" data-i18n="overview" tabindex="-1">Overview</h1><p id="actor" class="muted"></p></div>
+        <button type="button" id="logout-button" class="secondary" data-i18n="sign_out">Sign out</button>
+      </div>
+      <p class="muted" data-i18n="scope_single">Single private staging deployment. No tenant controls.</p>
+      <nav class="nav" data-i18n-aria-label="navigation" aria-label="Administration">
+        <button type="button" id="nav-overview" data-view="overview" data-i18n="overview" aria-current="page">Overview</button>
+        <button type="button" id="nav-installations" data-view="installations" data-i18n="installations" hidden>Installations</button>
+        <button type="button" id="nav-audit" data-view="audit" data-i18n="audit" hidden>Audit</button>
+        <button type="button" id="nav-agent" data-view="agent" hidden>Admin Agent</button>
+        <button type="button" id="refresh-button" class="secondary" data-i18n="refresh">Refresh</button>
+      </nav>
+      <section id="view-overview" class="view" aria-label="Overview" data-i18n-aria-label="overview">
+        <div id="overview-content" class="card-grid"></div>
+        <p class="muted" data-i18n="session_help">Operator sessions expire and are cleared on server restart.</p>
+        <p class="muted" data-i18n="no_invite">Invitation issuance, role editing and provider changes are not available in this console.</p>
+      </section>
+      <section id="view-installations" class="view" aria-label="Installations" data-i18n-aria-label="installations" hidden>
+        <p id="install-guidance" class="muted"></p>
+        <ul id="installation-list" class="record-list"></ul>
+        <div class="pager"><button id="prev-button" type="button" class="secondary" data-i18n="previous" disabled>Previous</button><button id="next-button" type="button" class="secondary" data-i18n="next" disabled>Next</button></div>
+      </section>
+      <section id="view-agent" class="view" aria-label="Admin Agent" hidden></section>
+      <section id="view-audit" class="view" aria-label="Audit" data-i18n-aria-label="audit" hidden>
+        <p class="muted" data-i18n="audit_note">Only actions recorded by this console are shown.</p>
+        <ul id="audit-list" class="record-list"></ul>
+      </section>
+    </section>
+  </main>
+  <dialog id="revoke-dialog" aria-labelledby="revoke-heading" aria-describedby="revoke-impact revoke-warning">
+    <h2 id="revoke-heading" data-i18n="confirm_revoke">Confirm revocation</h2>
+    <p id="revoke-impact" class="identifier"></p>
+    <p id="revoke-warning" data-i18n="revoke_warning">Already reserved calls may still finish. Refresh status after the action.</p>
+    <div id="reauth-fields" hidden>
+      <label for="revoke-password" data-i18n="reauth_password">Re-enter operator secret</label>
+      <input type="password" id="revoke-password" maxlength="64" autocomplete="current-password">
+      <p class="muted" data-i18n="reauth_help">Confirm your identity before revoking.</p><p id="revoke-auth-error" role="alert"></p>
+    </div>
+    <div class="dialog-actions"><button id="revoke-cancel" type="button" class="secondary" data-i18n="cancel">Cancel</button><button id="revoke-confirm" type="button" class="destructive" data-i18n="confirm">Confirm</button></div>
+  </dialog>
+</body>
+</html>

@@ -31,6 +31,7 @@ ACTION_POLICY = MappingProxyType({
     "session.rotate": ActionPolicy("installation", "sessions.rotate"),
     "invitation.issue": ActionPolicy("tenant", "invitations.issue"),
     "quota.change": ActionPolicy("tenant", "quotas.change"),
+    "config.preview": ActionPolicy("pool-config", "config.preview"),
     "config.patch.publish": ActionPolicy("pool-config", "config.publish"),
     "release.request": ActionPolicy("release", "releases.request"),
     "release.rollback": ActionPolicy("release", "releases.rollback"),
