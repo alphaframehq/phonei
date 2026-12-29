@@ -537,20 +537,22 @@ def handler_for(access_token, provider, budget, *, sessions=None,
             if not allowed:
                 self.reply(401, {"error": "Access denied"})
                 return
-            params = self.headers.get_params(header="Content-Type") or [] if streaming else []
-            stream_headers_invalid = streaming and (
+            # Every AI route consumes the same unencoded UTF-8 JSON contract.
+            # Reject ambiguous framing before body parsing, quota or provider selection.
+            params = self.headers.get_params(header="Content-Type") or []
+            ai_headers_invalid = (
                 self.headers.get_all("Expect",[]) or self.headers.get_all("Content-Encoding",[])
                 or len(params)>2 or len(params)==2 and (
                     params[1][0].lower()!="charset" or not isinstance(params[1][1],str)
                     or params[1][1].lower()!="utf-8"))
             if (self.headers.get_all("Transfer-Encoding", []) or
                     len(self.headers.get_all("Content-Type", [])) != 1 or
-                    self.headers.get_content_type() != "application/json" or stream_headers_invalid):
+                    self.headers.get_content_type() != "application/json" or ai_headers_invalid):
                 self.reply(415, {"error": "Expected JSON with Content-Length"})
                 return
             try:
                 lengths = self.headers.get_all("Content-Length", [])
-                if len(lengths) != 1 or not lengths[0].isdigit() or streaming and not lengths[0].isascii():
+                if len(lengths) != 1 or not lengths[0].isascii() or not lengths[0].isdigit():
                     raise InputError("Content-Length required")
                 length = int(lengths[0])
                 if not 0 < length <= MAX_BODY:
@@ -558,19 +560,16 @@ def handler_for(access_token, provider, budget, *, sessions=None,
                     return
                 raw = read_request_body(self.rfile, self.connection, length, MAX_BODY,
                                         timeout=self.body_timeout)
-                if streaming:
-                    def distinct(pairs):
-                        value={}
-                        for key,item in pairs:
-                            if key in value:
-                                raise ValueError("Duplicate JSON key")
-                            value[key]=item
-                        return value
-                    def reject_constant(_):
-                        raise ValueError("Invalid JSON constant")
-                    body=json.loads(raw.decode("utf-8"),object_pairs_hook=distinct,parse_constant=reject_constant)
-                else:
-                    body=json.loads(raw)
+                def distinct(pairs):
+                    value={}
+                    for key,item in pairs:
+                        if key in value:
+                            raise ValueError("Duplicate JSON key")
+                        value[key]=item
+                    return value
+                def reject_constant(_):
+                    raise ValueError("Invalid JSON constant")
+                body=json.loads(raw.decode("utf-8"),object_pairs_hook=distinct,parse_constant=reject_constant)
                 text, language, request_id = validate_request(body,role=="localize")
             except (InputError, ValueError, UnicodeDecodeError, TimeoutError, RecursionError) as exc:
                 self.reply(400, {"error": str(exc) if isinstance(exc, InputError) else "Invalid JSON"})

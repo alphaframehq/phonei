@@ -12,6 +12,7 @@ on:
       - 'backend/test_admin_*.py'
       - 'backend/session_store.py'
       - 'backend/test_session_admission.py'
+      - 'backend/test_ai_request_strict.py'
       - 'backend/session_admin.py'
       - 'backend/test_session_admin.py'
       - 'backend/server.py'
