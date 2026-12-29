@@ -1,4 +1,4 @@
-name: Verify milestone
+name: Verify source (no APK)
 on:
   push:
     branches: [main]
@@ -26,5 +26,5 @@ jobs:
           java-version: '17'
       - run: |
           yes | sdkmanager --licenses > /dev/null || true
-          sdkmanager "platforms;android-36" "build-tools;36.0.0"
-          bash build.sh
+          sdkmanager "platforms;android-36"
+          bash check.sh

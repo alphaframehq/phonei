@@ -25,3 +25,6 @@ Record device model, Android release, language, memory tier, speech pack, build 
 Universal Android is a target; record feature-level capability by device rather than promising identical OS behavior.
 
 Synthetic wake fixtures validate the feature algorithm, not keyword accuracy. New UI pack and reader network/device integrations are not yet physical tests.
+
+## Source-only UX revision
+54 extra deterministic checks cover analysis-only routing, private-text boundaries, navigation restoration/back, screen-width breakpoints, device tile reflow, large fonts, and palette contrast. Java source type-check against API 36 passed without packaging. Preview HTML syntax checked; browser runtime not checked due local executable unavailable. Test restored home, task workspaces, focused voice, menu, six engine settings and real stored-routine detail on hardware before next APK.

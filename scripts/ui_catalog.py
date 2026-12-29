@@ -6,10 +6,16 @@ import re
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-source = (ROOT / "src/com/phonei/app/MainActivity.java").read_text(encoding="utf-8")
-strings = sorted({json.loads(m.group(1)) for m in re.finditer(r'\b(?:tr|safety)\(\s*("(?:[^"\\]|\\.)*")\s*,\s*("(?:[^"\\]|\\.)*")\s*\)', source)})
+source = "\n".join(p.read_text(encoding="utf-8") for p in sorted((ROOT/"src/com/phonei/app").glob("*.java")))
+strings = sorted({json.loads(m.group(1)) for m in re.finditer(r'\b(?:tr|safety|translate\.label)\(\s*("(?:[^"\\]|\\.)*")\s*,\s*("(?:[^"\\]|\\.)*")\s*\)', source)})
 # Roman Hindi UI phrases use commonly understood technical vocabulary; other labels keep English.
 hinglish = {
+    "Hey, how can I help?": "Hey, kaise madad karun?", "Your personal AI agent": "Aapka personal AI agent",
+    "Ready": "Tayyar", "Control my phone": "Mera phone control karo", "Research anything": "Kuch bhi research karo",
+    "Automate my tasks": "Mere kaam automate karo", "Your data": "Aapka data", "Phonei engines": "Phonei engines",
+    "Adaptive language": "Adaptive bhasha", "Intelligence router": "AI router", "Device engine": "Device engine",
+    "Action engine": "Action engine", "Browser engine": "Browser engine", "Quick controls": "Quick controls",
+    "Your offline routines": "Aapki offline routines", "Prepare search": "Search tayyar karo", "Smart Auto": "Smart Auto",
     "Settings": "Settings", "Language & appearance": "Bhasha aur look",
     "App language": "App ki bhasha", "AI reply language": "AI jawab ki bhasha",
     "Voice language": "Voice ki bhasha", "Voice & wake word": "Voice aur wake word",

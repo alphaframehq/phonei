@@ -34,6 +34,12 @@ public class MainActivity extends Activity {
     ScrollView scroll;
     EditText input;
     TextView state;
+    ProgressBar activityIndicator;
+    VoiceMeter voiceMeter;
+    TextView heroTitle,heroSubtitle,heroStatus;
+    View homeQuickActions,normalComposerControls;
+    GlowOrb heroOrb;
+    Button voiceStop;
     Button send,mic;
     SpeechRecognizer speech;
     TextToSpeech tts;
@@ -41,13 +47,17 @@ public class MainActivity extends Activity {
     int ttsGeneration;
     int speechId;
     int bg,panel,line,fg,muted,accent,onAccent;
+    UiDesign design;
     String page="home",devToken="";
+    final PageTrail navigation=new PageTrail();
     JSONArray messages=new JSONArray();
     AlertDialog activeDialog;
+    Dialog menuDrawer;
     String draft="";
     WorkflowSession workflow;
     int sessionCommands=0,sessionUnknown=0;
 
+    int availableWidth(){return getResources().getConfiguration().screenWidthDp;}
     int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
     String uiLanguage(){
         String pref=LanguageEngine.canonical(store.str("language","Auto"));
@@ -71,9 +81,9 @@ public class MainActivity extends Activity {
         String theme=store.str("theme","System");
         boolean dark=theme.equals("Dark")||(theme.equals("System")&&
             (getResources().getConfiguration().uiMode&Configuration.UI_MODE_NIGHT_MASK)==Configuration.UI_MODE_NIGHT_YES);
-        bg=dark?0xff111217:0xfff7f8fc;panel=dark?0xff1d202b:0xffe9ebf5;
-        line=dark?0xff303543:0xffd7dbea;fg=dark?0xfff4f4fc:0xff192033;
-        muted=dark?0xffb0b5ca:0xff5c657a;accent=dark?0xffbfc3ff:0xff414da8;onAccent=dark?0xff191b37:Color.WHITE;
+        design=new UiDesign(dark);
+        bg=design.background;panel=design.elevated;line=design.border;fg=design.text;
+        muted=design.secondary;accent=design.primary;onAccent=design.onPrimary;
         getWindow().setStatusBarColor(bg);getWindow().setNavigationBarColor(bg);
         int flags=dark?0:View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
         getWindow().getDecorView().setSystemUiVisibility(flags);
@@ -100,7 +110,7 @@ public class MainActivity extends Activity {
     }
     void header(String title,boolean home){
         LinearLayout row=horizontal();
-        Button left=button(home?"☰":"‹",false,v->{if(home)menu();else go("home");});
+        Button left=button(home?"☰":"‹",false,v->{if(home)menu();else backPage();});
         left.setContentDescription(home?tr("Menu","मेनू"):tr("Back","वापस"));
         row.addView(left,new LinearLayout.LayoutParams(dp(48),dp(48)));
         TextView heading=txt(title,21,fg);heading.setTypeface(Typeface.DEFAULT_BOLD);heading.setPadding(dp(14),0,0,0);
@@ -113,17 +123,20 @@ public class MainActivity extends Activity {
     }
     void base(String title,boolean home){
         colors();
+        LinearLayout shell=vertical();shell.setGravity(Gravity.CENTER_HORIZONTAL);shell.setBackgroundColor(bg);
         root=vertical();root.setBackgroundColor(bg);root.setLayoutDirection(uiLanguage().equals("ur")&&uiPack.installed("ur")?View.LAYOUT_DIRECTION_RTL:View.LAYOUT_DIRECTION_LTR);
-        root.setPadding(dp(17),dp(10),dp(17),dp(10));
-        root.setOnApplyWindowInsetsListener((v,i)->{
+        int gutter=dp(UiDesign.horizontalGutter(availableWidth()));
+        root.setPadding(gutter,dp(10),gutter,dp(10));
+        shell.setOnApplyWindowInsetsListener((v,i)->{
             if(Build.VERSION.SDK_INT>=30){
                 android.graphics.Insets bars=i.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
                 android.graphics.Insets keyboard=i.getInsets(WindowInsets.Type.ime());
-                v.setPadding(dp(17)+bars.left,dp(10)+bars.top,dp(17)+bars.right,dp(10)+Math.max(bars.bottom,keyboard.bottom));
-            }else v.setPadding(dp(17)+i.getSystemWindowInsetLeft(),dp(10)+i.getSystemWindowInsetTop(),dp(17)+i.getSystemWindowInsetRight(),dp(10)+i.getSystemWindowInsetBottom());
+                v.setPadding(bars.left,bars.top,bars.right,Math.max(bars.bottom,keyboard.bottom));
+            }else v.setPadding(i.getSystemWindowInsetLeft(),i.getSystemWindowInsetTop(),i.getSystemWindowInsetRight(),i.getSystemWindowInsetBottom());
             return i;
         });
-        setContentView(root);root.requestApplyInsets();header(title,home);
+        shell.addView(root,new LinearLayout.LayoutParams(availableWidth()>1100?dp(1000):-1,-1));
+        setContentView(shell);shell.requestApplyInsets();header(title,home);
         scroll=new ScrollView(this);scroll.setFillViewport(home);scroll.setClipToPadding(false);
         content=vertical();scroll.addView(content,new ScrollView.LayoutParams(-1,-2));
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
@@ -135,7 +148,7 @@ public class MainActivity extends Activity {
             try{ messages=new JSONArray(store.str("currentChat","[]")); }catch(JSONException ignored){}
         }
         if(stateBundle!=null){draft=stateBundle.getString("draft","");sharedDraft=stateBundle.getBoolean("analysis",false);}
-        go("home");
+        if(stateBundle==null)go("home");else displayPage(navigation.restore(stateBundle.getString("page","home"),stateBundle.getStringArrayList("pageTrail")));
         if(stateBundle==null)readShare(getIntent());
         else if(stateBundle.getBoolean("routineStopped",false))append("assistant",tr("Routine stopped when the app was recreated. Start it again when ready.","ऐप दोबारा खुलने पर रूटीन रोक दी गई। तैयार होने पर फिर शुरू करें।"));
     }
@@ -156,31 +169,46 @@ public class MainActivity extends Activity {
     @Override protected void onSaveInstanceState(Bundle stateBundle){
         super.onSaveInstanceState(stateBundle);
         stateBundle.putString("draft",page.equals("home")&&input!=null?input.getText().toString():draft);
-        stateBundle.putBoolean("analysis",sharedDraft);
+        stateBundle.putBoolean("analysis",sharedDraft);stateBundle.putString("page",page);stateBundle.putStringArrayList("pageTrail",navigation.snapshot());
         stateBundle.putBoolean("routineStopped",workflow!=null&&!workflow.done());
     }
-    @Override protected void onResume(){super.onResume();foreground=true;if(pendingSpeech){pendingSpeech=false;listen(wake);}}
+    @Override protected void onResume(){super.onResume();foreground=true;if(pendingSpeech){pendingSpeech=false;listen(wake);}
+        else if(page.equals("home"))updateState(sharedDraft?tr("Shared text · analysis only","साझा टेक्स्ट · केवल विश्लेषण"):modeStatus());
+    }
     @Override protected void onPause(){
         foreground=false;stopSpeech();stopReading();stopWake();cancelPack();cancelReader();
         if(activeDialog!=null){activeDialog.dismiss();activeDialog=null;}
+        if(menuDrawer!=null){menuDrawer.dismiss();menuDrawer=null;}
         // A cloud response may finish after leaving the screen. Cancel and ignore it.
         cancelCloud();persist();super.onPause();
     }
     @Override protected void onDestroy(){cloud.close();reader.close();personalWake.close();stopSpeech();if(tts!=null)tts.shutdown();super.onDestroy();}
     @Override public void onBackPressed(){
-        if(!page.equals("home"))go("home");
+        if(!page.equals("home"))backPage();
         else if(capturingWake){stopWake();updateState(tr("Stopped","रोक दिया"));}
         else if(activeReader){cancelReader();updateState(tr("Stopped","रोक दिया"));}
         else if(activeCloud){cancelCloud();updateState(tr("Stopped","रोक दिया"));}
         else if(speech!=null){stopSpeech();updateState(tr("Stopped","रोक दिया"));}
         else super.onBackPressed();
     }
-    void go(String target){
-        if(!target.equals("home")&&page.equals("home")&&sharedDraft&&input!=null)draft=input.getText().toString();
+    void backPage(){displayPage(navigation.back());}
+    void prepareDraft(String value){
+        String current=page.equals("home")&&input!=null?input.getText().toString():draft;
+        Runnable replace=()->{draft=value;sharedDraft=false;go("home");input.setSelection(input.length());};
+        if(sharedDraft||(!current.trim().isEmpty()&&!current.equals(value))){
+            activeDialog=dialogBuilder().setTitle(tr("Replace current draft?","वर्तमान ड्राफ़्ट बदलें?"))
+                .setMessage(tr("The suggested command will not run until you send and review it.","सुझाया कमांड भेजने और जाँचने के बाद ही चलेगा।"))
+                .setNegativeButton(tr("Cancel","रद्द"),null).setPositiveButton(safety("Replace","बदलें"),(d,w)->replace.run()).create();activeDialog.show();
+        }else replace.run();
+    }
+    void go(String target){displayPage(navigation.go(target));}
+    void displayPage(String target){
+        if(!target.equals("home")&&page.equals("home")&&input!=null)draft=input.getText().toString();
         stopSpeech();stopReading();stopWake();cancelCloud();cancelPack();cancelReader();page=target;
         if(target.equals("home"))home();
         else if(target.equals("settings"))settings();
         else if(target.equals("history"))history();
+        else if(WorkspaceScreen.isWorkspace(target))WorkspaceScreen.render(this,target);
         else section(target);
     }
     void persist(){
@@ -190,69 +218,56 @@ public class MainActivity extends Activity {
         if(messages.length()>0)store.saveChat(messages);
         messages=new JSONArray();persist();draft="";sharedDraft=false;if(workflow!=null)workflow.cancel();workflow=null;go("home");
     }
-    AlertDialog.Builder dialogBuilder(){return new AlertDialog.Builder(this,bg==0xff111217?AlertDialog.THEME_DEVICE_DEFAULT_DARK:AlertDialog.THEME_DEVICE_DEFAULT_LIGHT);}
+    AlertDialog.Builder dialogBuilder(){return new AlertDialog.Builder(this,design.dark?AlertDialog.THEME_DEVICE_DEFAULT_DARK:AlertDialog.THEME_DEVICE_DEFAULT_LIGHT);}
     void menu(){
-        dialogBuilder().setTitle("Phonei")
-            .setItems(new String[]{tr("New chat","नई चैट"),tr("Past chats","पुरानी चैट"),tr("Settings","सेटिंग्स")},
-                (d,w)->{if(w==0)newChat();else go(w==1?"history":"settings");}).show();
+        if(menuDrawer!=null&&menuDrawer.isShowing())return;
+        Dialog drawer=new Dialog(this,design.dark?android.R.style.Theme_Material_NoActionBar:android.R.style.Theme_Material_Light_NoActionBar);
+        menuDrawer=drawer;
+        LinearLayout rail=vertical();rail.setBackgroundColor(design.surface);rail.setPadding(dp(18),dp(22),dp(18),dp(22));
+        rail.setLayoutDirection(root.getLayoutDirection());
+        LinearLayout brand=horizontal();GlowOrb logo=new GlowOrb(this);brand.addView(logo,new LinearLayout.LayoutParams(dp(56),dp(56)));
+        TextView title=ScreenWidgets.heading(this,"Phonei");brand.addView(title,new LinearLayout.LayoutParams(0,-2,1));rail.addView(brand);gap(rail,24);
+        fullButton(rail,tr("New chat","नई चैट"),true,v->{drawer.dismiss();newChat();});
+        fullButton(rail,tr("Past chats","पुरानी चैट"),false,v->{drawer.dismiss();go("history");});
+        fullButton(rail,tr("Settings","सेटिंग्स"),false,v->{drawer.dismiss();go("settings");});
+        rail.addView(new View(this),new LinearLayout.LayoutParams(1,0,1));
+        fullButton(rail,tr("Close","बंद करें"),false,v->drawer.dismiss());
+        drawer.setContentView(rail);Window window=drawer.getWindow();if(window!=null){window.setBackgroundDrawableResource(android.R.color.transparent);}
+        drawer.show();
+        if(window!=null){window.setLayout(dp(Math.min(320,Math.max(220,availableWidth()-38))),WindowManager.LayoutParams.MATCH_PARENT);
+            window.setGravity(Gravity.TOP|Gravity.START);window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);window.setDimAmount(.45f);}
     }
-    void home(){
-        base("Phonei",true);
-        transcript=content;
-        if(messages.length()==0){
-            LinearLayout hero=vertical();hero.setGravity(Gravity.CENTER);
-            hero.setPadding(dp(12),dp(24),dp(12),dp(18));
-            TextView monogram=txt("✳",44,accent);monogram.setGravity(Gravity.CENTER);monogram.setBackground(round(panel,35));
-            hero.addView(monogram,new LinearLayout.LayoutParams(dp(76),dp(76)));gap(hero,18);
-            TextView greeting=txt(tr("What can I help you do?","मैं आपकी क्या मदद करूँ?"),25,fg);
-            greeting.setTypeface(Typeface.DEFAULT_BOLD);greeting.setGravity(Gravity.CENTER);hero.addView(greeting,-1,-2);
-            gap(hero,8);
-            TextView detail=txt(tr("Use your voice or type a command.","बोलें या अपना कमांड लिखें।"),14,muted);
-            detail.setGravity(Gravity.CENTER);hero.addView(detail,-1,-2);
-            content.addView(hero);
-            String favorite=store.preferredShortcut();
-            if(favorite!=null)fullButton(content,tr("Your frequent action: ","आपकी अक्सर की कार्रवाई: ")+favorite,false,v->{input.setText(favorite);input.setSelection(input.length());});
-            for(String[] example:new String[][]{
-                {"Set an alarm for 7 AM","सुबह 7 बजे का अलार्म लगाओ"},
-                {"Search for Android tips","सर्च Android tips"},
-                {"Open calculator","कैलकुलेटर खोलो"}}){
-                if(example[0].equals(favorite))continue;
-                final String phrase=uiLanguage().equals("Hindi")?example[1]:example[0];
-                fullButton(content,phrase,false,v->{input.setText(phrase);input.setSelection(input.length());});
-            }
-        }else renderMessages();
-        state=txt(sharedDraft?tr("Shared text · analysis only","साझा टेक्स्ट · केवल विश्लेषण"):modeStatus(),12,muted);state.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        root.addView(state);gap(root,7);
-        LinearLayout composer=vertical();composer.setBackground(round(panel,24));composer.setPadding(dp(12),dp(6),dp(12),dp(10));
-        input=new EditText(this);input.setTextColor(fg);input.setHintTextColor(muted);input.setTextSize(17);
-        input.setBackgroundColor(Color.TRANSPARENT);input.setHint(tr("Ask Phonei anything…","Phonei से कुछ भी पूछें…"));
-        input.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE);input.setMaxLines(4);
-        input.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(2000)});
-        input.setText(draft);draft="";
-        composer.addView(input,new LinearLayout.LayoutParams(-1,-2));
-        LinearLayout controls=horizontal();
-        if(hasOnDeviceSpeech()&&!sharedDraft){
-            mic=button(tr("Speak","बोलें"),false,v->{if(capturingWake){stopWake();updateState(tr("Stopped","रोक दिया"));}else if(speech!=null){stopSpeech();updateState(tr("Stopped","रोक दिया"));}else requestSpeech(false);});
-            controls.addView(mic,new LinearLayout.LayoutParams(-2,dp(48)));
-            Button hey=button("Hey Phonei",false,v->{if(capturingWake){stopWake();updateState(tr("Stopped","रोक दिया"));}else if(PersonalWake.load(store).length==3)startPersonalWake();else requestSpeech(true);});hey.setContentDescription(tr("Test foreground wake word","वेक वर्ड का परीक्षण"));
-            controls.addView(hey,new LinearLayout.LayoutParams(-2,dp(48)));
-        }
-        if(sharedDraft)controls.addView(button(tr("Discard","हटाएँ"),false,v->{sharedDraft=false;draft="";go("home");}),new LinearLayout.LayoutParams(-2,dp(48)));
-        controls.addView(new View(this),new LinearLayout.LayoutParams(0,1,1));
-        send=button(sharedDraft?tr("Analyze ↑","विश्लेषण ↑"):tr("Send ↑","भेजें ↑"),true,v->{if(activeReader){cancelReader();updateState(tr("Stopped","रोक दिया"));}else if(activeCloud){cancelCloud();updateState(tr("Stopped","रोक दिया"));}else submit();});
-        controls.addView(send,new LinearLayout.LayoutParams(-2,dp(48)));
-        composer.addView(controls);root.addView(composer);
-        root.setFocusableInTouchMode(true);root.requestFocus();
-        if(messages.length()>0)scroll.post(()->scroll.fullScroll(View.FOCUS_DOWN));
-    }
+    void home(){HomeScreen.render(this);}
     String modeStatus(){
         if(store.str("mode","Cloud").equals("Offline"))return tr("Offline commands","ऑफ़लाइन कमांड");
         if(CloudClient.validEndpoint(store.str("server","")))return tr("Cloud configured · confirm before sending","क्लाउड सेटअप · भेजने से पहले पुष्टि");
         return tr("Local commands ready · cloud needs setup","लोकल कमांड तैयार · क्लाउड सेटअप बाकी");
     }
-    void updateState(String s){if(page.equals("home")&&state!=null)state.setText(s);}
+    void updateState(String s){
+        if(page.equals("home")&&state!=null){
+            state.setText(s);
+            boolean busy=activeCloud||activeReader||speech!=null||capturingWake;
+            state.setTextColor(busy?design.primary:muted);
+            if(activityIndicator!=null)activityIndicator.setVisibility(busy?View.VISIBLE:View.GONE);
+            boolean voiceActive=speech!=null||capturingWake;
+            if(heroTitle!=null){heroTitle.setText(voiceActive?tr("Listening…","सुन रहा है…"):tr("Hey, how can I help?","नमस्ते, कैसे मदद करूँ?"));
+                heroSubtitle.setText(voiceActive?tr("Foreground voice session","फ़ोरग्राउंड आवाज़ सत्र"):tr("Your personal AI agent","आपका निजी AI एजेंट"));
+                heroStatus.setText(voiceActive?tr("Microphone active","माइक्रोफ़ोन सक्रिय"):"●  "+tr("Ready","तैयार"));
+                if(homeQuickActions!=null)homeQuickActions.setVisibility(voiceActive?View.GONE:View.VISIBLE);
+                if(heroOrb!=null){
+                    int size=dp(voiceActive&&getResources().getConfiguration().screenHeightDp>=650&&getResources().getConfiguration().fontScale<=1.2f?220:140);
+                    if(heroOrb.getLayoutParams().width!=size){heroOrb.getLayoutParams().width=size;heroOrb.getLayoutParams().height=size;heroOrb.requestLayout();}
+                }
+                content.setGravity(voiceActive?Gravity.CENTER:Gravity.TOP);
+            }
+            if(normalComposerControls!=null)normalComposerControls.setVisibility(voiceActive?View.GONE:View.VISIBLE);
+            if(voiceStop!=null)voiceStop.setVisibility(voiceActive?View.VISIBLE:View.GONE);
+            if(input!=null)input.setHint(voiceActive?tr("Transcript will appear here","ट्रांसक्रिप्ट यहाँ आएगा"):tr("Ask Phonei anything…","Phonei से कुछ भी पूछें…"));
+            if(!voiceActive&&voiceMeter!=null)voiceMeter.hide();
+        }
+    }
     void renderMessages(){
-        transcript.removeAllViews();
+        transcript.removeAllViews();heroTitle=null;heroSubtitle=null;heroStatus=null;heroOrb=null;homeQuickActions=null;content.setGravity(Gravity.TOP);
         for(int i=0;i<messages.length();i++){
             JSONObject m=messages.optJSONObject(i);if(m==null)continue;
             boolean user=m.optString("role").equals("user");
@@ -260,7 +275,7 @@ public class MainActivity extends Activity {
             if(user)bubble.setBackground(round(panel,19));
             TextView who=txt(user?tr("You","आप"):"Phonei",12,muted);bubble.addView(who);gap(bubble,4);
             TextView body=txt(m.optString("text"),16,fg);body.setTextIsSelectable(true);bubble.addView(body);
-            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(user?dp(36):0,dp(6),user?0:dp(16),dp(6));transcript.addView(bubble,lp);
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMarginStart(user?dp(36):0);lp.setMarginEnd(user?0:dp(16));lp.topMargin=dp(6);lp.bottomMargin=dp(6);transcript.addView(bubble,lp);
         }
         if(workflow!=null&&!workflow.done()){
             gap(transcript,12);
@@ -322,24 +337,22 @@ public class MainActivity extends Activity {
             // Never parse or execute even a valid command contained in shared content.
             sharedDraft=false;go("home");
         }
-        Command command=analysis?new Command(Command.Kind.UNKNOWN,0):RouteBook.resolve(raw,store.routes());
-        if(command.kind==Command.Kind.DIAL||command.kind==Command.Kind.SMS)append("user",tr("Private phone command","निजी फ़ोन कमांड"));
+        RequestRouter.Decision plan=RequestRouter.plan(raw,analysis,store.routes(),store.suggestionRoutes(),
+            store.str("mode","Cloud").equals("Offline"),CloudClient.validEndpoint(store.str("server","")));
+        Command command=plan.command;
+        if(command!=null&&(command.kind==Command.Kind.DIAL||command.kind==Command.Kind.SMS))append("user",tr("Private phone command","निजी फ़ोन कमांड"));
         else if(Command.safeCloudCandidate(raw))append("user",raw);
         else append("user",tr("Private request","निजी अनुरोध"));
-        if(!analysis&&command.kind==Command.Kind.UNKNOWN){
-            List<Command> learned=RouteBook.learned(raw,store.routes());
-            if(learned.size()>1){
-                sessionCommands++;workflow=new WorkflowSession(raw,learned);
+        switch(plan.route){
+            case ROUTINE_REVIEW:
+                sessionCommands++;workflow=new WorkflowSession(plan.alias,plan.steps);
                 append("assistant",tr("Your learned offline routine is ready. Review each step and confirm its result.","आपकी सीखी ऑफ़लाइन रूटीन तैयार है। हर चरण देखें और परिणाम की पुष्टि करें।"));return;
-            }
-        }
-        if(command.kind==Command.Kind.CANCEL){cancelCloud();append("assistant",tr("Cancelled.","रोक दिया।"));return;}
-        if(command.kind!=Command.Kind.UNKNOWN){sessionCommands++;review(command);return;}
-        sessionUnknown++;
-        if(!analysis){
-            String match=RouteBook.suggest(raw,store.suggestionRoutes());
-            if(match!=null){
-                String target=store.routes().get(match);
+            case CANCEL:
+                cancelCloud();append("assistant",tr("Cancelled.","रोक दिया।"));return;
+            case ACTION_REVIEW:
+                sessionCommands++;review(command);return;
+            case SUGGESTION_REVIEW:
+                sessionUnknown++;String match=plan.alias;String target=store.routes().get(match);
                 activeDialog=dialogBuilder().setTitle(tr("Similar learned route","मिलता-जुलता सीखा रूट"))
                     .setMessage(tr("Use this saved route? Review before running.","सहेजा रूट इस्तेमाल करें? चलाने से पहले देखें।")+"\n\n"+match+"\n"+target)
                     .setNegativeButton(tr("Cancel","रद्द"),null)
@@ -348,16 +361,15 @@ public class MainActivity extends Activity {
                         if(saved.size()==1)review(saved.get(0));
                         else if(saved.size()>1){workflow=new WorkflowSession(match,saved);append("assistant",tr("Your learned offline routine is ready. Review each step and confirm its result.","आपकी सीखी ऑफ़लाइन रूटीन तैयार है। हर चरण देखें और परिणाम की पुष्टि करें।"));}
                     }).create();activeDialog.show();return;
-            }
+            case PRIVATE_BLOCK:
+                sessionUnknown++;append("assistant",tr("This request contains potentially sensitive information. It was not sent to AI.","इस अनुरोध में संवेदनशील जानकारी हो सकती है। इसे AI को नहीं भेजा गया।"));return;
+            case OFFLINE_ONLY:
+                sessionUnknown++;append("assistant",tr("I can run local commands and your taught routes. Offline chat models are not installed in this build.","मैं लोकल कमांड और आपके सिखाए रास्ते चला सकता हूँ। इस बिल्ड में ऑफ़लाइन चैट मॉडल नहीं है।"));return;
+            case CLOUD_SETUP:
+                sessionUnknown++;append("assistant",tr("Cloud AI is not configured yet. Local commands work now. Configure the development server in Settings → Intelligence router.","क्लाउड AI का सेटअप बाकी है। लोकल कमांड चल रहे हैं। सेटिंग्स में सर्वर कॉन्फ़िगर करें।"));return;
+            default:
+                sessionUnknown++;cloudPrompt(raw,plan.route==RequestRouter.Route.CLOUD_ANALYSIS?"analyze":"respond");
         }
-        if(!Command.safeCloudCandidate(raw)){append("assistant",tr("This request contains potentially sensitive information. It was not sent to AI.","इस अनुरोध में संवेदनशील जानकारी हो सकती है। इसे AI को नहीं भेजा गया।"));return;}
-        if(store.str("mode","Cloud").equals("Offline")){
-            append("assistant",tr("I can run local commands and your taught routes. Offline chat models are not installed in this build.","मैं लोकल कमांड और आपके सिखाए रास्ते चला सकता हूँ। इस बिल्ड में ऑफ़लाइन चैट मॉडल नहीं है।"));return;
-        }
-        if(!CloudClient.validEndpoint(store.str("server",""))){
-            append("assistant",tr("Cloud AI is not configured yet. Local commands work now. Configure the development server in Settings → AI & intelligence.","क्लाउड AI का सेटअप बाकी है। लोकल कमांड चल रहे हैं। सेटिंग्स में सर्वर कॉन्फ़िगर करें।"));return;
-        }
-        cloudPrompt(raw,analysis?"analyze":"respond");
     }
     void cloudPrompt(String prompt,String role){
         String server=store.str("server","");
@@ -383,44 +395,9 @@ public class MainActivity extends Activity {
         if(c==null)return;
         if(c.kind==Command.Kind.READ_URL){readPage(c.arg);return;}
         final WorkflowSession run=workflow;
-        Intent intent;String title;
-        switch(c.kind){
-            case ALARM:
-                intent=new Intent(AlarmClock.ACTION_SET_ALARM).putExtra(AlarmClock.EXTRA_HOUR,c.value/60).putExtra(AlarmClock.EXTRA_MINUTES,c.value%60);
-                title=tr("Set alarm for ","अलार्म लगाएँ ")+String.format(Locale.ROOT,"%02d:%02d",c.value/60,c.value%60);break;
-            case TIMER:
-                intent=new Intent(AlarmClock.ACTION_SET_TIMER).putExtra(AlarmClock.EXTRA_LENGTH,c.value*60);
-                title=tr("Timer: ","टाइमर: ")+c.value+tr(" minutes"," मिनट");break;
-            case WIFI:intent=new Intent(Settings.ACTION_WIFI_SETTINGS);title=tr("Open Wi-Fi settings","Wi-Fi सेटिंग्स खोलें");break;
-            case BLUETOOTH:intent=new Intent(Settings.ACTION_BLUETOOTH_SETTINGS);title=tr("Open Bluetooth settings","ब्लूटूथ सेटिंग्स खोलें");break;
-            case SETTINGS:intent=new Intent(Settings.ACTION_SETTINGS);title=tr("Open system settings","सिस्टम सेटिंग्स खोलें");break;
-            case DISPLAY:intent=new Intent(Settings.ACTION_DISPLAY_SETTINGS);title=tr("Open display settings","डिस्प्ले सेटिंग्स खोलें");break;
-            case SOUND:intent=new Intent(Settings.ACTION_SOUND_SETTINGS);title=tr("Open sound settings","आवाज़ सेटिंग्स खोलें");break;
-            case BATTERY:intent=new Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS);title=tr("Open battery settings","बैटरी सेटिंग्स खोलें");break;
-            case NOTIFICATIONS:intent=new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,getPackageName());title=tr("Open Phonei notification settings","Phonei नोटिफिकेशन सेटिंग्स खोलें");break;
-            case STORAGE:intent=new Intent(Settings.ACTION_INTERNAL_STORAGE_SETTINGS);title=tr("Open storage settings","स्टोरेज सेटिंग्स खोलें");break;
-            case DATE_TIME:intent=new Intent(Settings.ACTION_DATE_SETTINGS);title=tr("Open date and time settings","समय सेटिंग्स खोलें");break;
-            case DATA_USAGE:intent=new Intent(Settings.ACTION_DATA_USAGE_SETTINGS);title=tr("Open data usage settings","डेटा सेटिंग्स खोलें");break;
-            case CAMERA:intent=new Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA);title=tr("Open camera","कैमरा खोलें");break;
-            case CALCULATOR:intent=Intent.makeMainSelectorActivity(Intent.ACTION_MAIN,Intent.CATEGORY_APP_CALCULATOR);title=tr("Open calculator","कैलकुलेटर खोलें");break;
-            case WEATHER:
-                intent=new Intent(Intent.ACTION_WEB_SEARCH).putExtra(SearchManager.QUERY,"weather");
-                title=tr("Open weather search on this phone","फ़ोन में मौसम खोजें");break;
-            case SEARCH:
-                intent=new Intent(Intent.ACTION_WEB_SEARCH).putExtra(SearchManager.QUERY,c.arg);
-                title=tr("Search on this phone: ","फ़ोन पर खोजें: ")+c.arg;break;
-            case URL:
-                intent=new Intent(Intent.ACTION_VIEW,Uri.parse(c.arg));title=tr("Open website: ","वेबसाइट खोलें: ")+c.arg;break;
-            case MAP:
-                intent=new Intent(Intent.ACTION_VIEW,Uri.parse("geo:0,0?q="+Uri.encode(c.arg)));
-                title=tr("Open map for ","नक्शा खोलें: ")+c.arg;break;
-            case DIAL:
-                intent=new Intent(Intent.ACTION_DIAL,Uri.fromParts("tel",c.arg,null));title=tr("Open dialer for ","डायलर खोलें: ")+c.arg;break;
-            case SMS:
-                intent=new Intent(Intent.ACTION_SENDTO,Uri.fromParts("smsto",c.arg,null)).putExtra("sms_body",c.body);
-                title=tr("Preview SMS to ","SMS का पूर्वावलोकन: ")+c.arg;break;
-            default:return;
-        }
+        DeviceActionFactory.Action action=DeviceActionFactory.create(c,getPackageName(),this::tr);
+        if(action==null)return;
+        final Intent intent=action.intent;String title=action.title;
         String details=c.kind==Command.Kind.SMS?c.body:tr("Android will open the appropriate app. Check the result there.","Android संबंधित ऐप खोलेगा। परिणाम वहाँ देखें।");
         activeDialog=dialogBuilder().setTitle(title).setMessage("Android handoff: "+c.kind.name()+"\n\n"+details)
             .setNegativeButton(tr("Cancel","रद्द"),(d,w)->append("assistant",tr("Cancelled.","रोक दिया।")))
@@ -460,16 +437,7 @@ public class MainActivity extends Activity {
                 });
             }).create();activeDialog.show();
     }
-    void settings(){
-        base(tr("Settings","सेटिंग्स"),false);
-        String[][] categories={{"appearance",tr("Language & appearance","भाषा और रूप"),tr("Theme and response language","थीम और उत्तर की भाषा")},
-            {"voice",tr("Voice & wake word","आवाज़ और वेक वर्ड"),tr("Microphone, voice and wake test","माइक्रोफ़ोन, आवाज़ और परीक्षण")},
-            {"ai",tr("AI & intelligence","AI और बुद्धिमत्ता"),modeStatus()},
-            {"memory",tr("Memory & learning","मेमोरी और सीखना"),tr("Local chats and taught commands","लोकल चैट और सिखाए कमांड")},
-            {"privacy",tr("Permissions & privacy","अनुमतियाँ और गोपनीयता"),tr("Control access and stored data","पहुँच और संग्रहित डेटा")},
-            {"advanced",tr("Advanced & device","एडवांस्ड और डिवाइस"),tr("Device capability and diagnostics","डिवाइस क्षमता और जाँच")}};
-        for(String[] c:categories)row(c[1],c[2],()->go(c[0]));
-    }
+    void settings(){SettingsHub.render(this);}
     void row(String head,String detail,Runnable run){
         LinearLayout item=horizontal();item.setPadding(dp(6),dp(14),dp(6),dp(14));
         item.setMinimumHeight(dp(68));LinearLayout copy=vertical();label(copy,head,17,fg);gap(copy,4);label(copy,detail,13,muted);
@@ -486,8 +454,8 @@ public class MainActivity extends Activity {
             case "System":return tr("System","सिस्टम");
             case "Light":return tr("Light","हल्का");
             case "Dark":return tr("Dark","गहरा");
-            case "Cloud":return tr("Cloud","क्लाउड");
-            case "Offline":return tr("Offline","ऑफ़लाइन");
+            case "Cloud":return tr("Smart Auto","स्मार्ट ऑटो");
+            case "Offline":return tr("Offline commands","ऑफ़लाइन कमांड");
             default:return value;
         }
     }
@@ -529,7 +497,7 @@ public class MainActivity extends Activity {
     }
     void cancelPack(){if(packDownloading){packDownloading=false;cloud.cancel();setTitle("Phonei");}}
     void toggle(String title,String description,String key,boolean fallback){
-        LinearLayout item=vertical();Switch sw=new Switch(this);sw.setText(title);sw.setTextColor(fg);sw.setTextSize(16);sw.setChecked(store.bool(key,fallback));item.addView(sw,-1,-2);
+        LinearLayout item=vertical();Switch sw=new Switch(this);sw.setMinHeight(dp(48));sw.setText(title);sw.setTextColor(fg);sw.setTextSize(16);sw.setChecked(store.bool(key,fallback));item.addView(sw,-1,-2);
         label(item,description,13,muted);item.setPadding(dp(6),dp(12),dp(6),dp(12));content.addView(item);rule(content);
         sw.setOnCheckedChangeListener((v,on)->{store.set(key,on);if(key.equals("personalize")&&!on){store.clearProfile();section(page);}else if(key.equals("historyEnabled")&&!on){store.clearHistory();store.set("currentChat","[]");}else if(key.equals("historyEnabled"))persist();});
     }
@@ -557,7 +525,7 @@ public class MainActivity extends Activity {
                 toggle(tr("Read replies aloud","उत्तर बोलें"),tr("Uses installed non-network TTS voices when available.","उपलब्ध ऑफ़लाइन TTS आवाज़ का उपयोग।"),"tts",false);
                 break;
             case "ai":
-                base(tr("AI & intelligence","AI और बुद्धिमत्ता"),false);
+                base(tr("Intelligence router","इंटेलिजेंस राउटर"),false);
                 choose(tr("Intelligence mode","बुद्धिमत्ता मोड"),"mode",new String[]{"Cloud","Offline"},"Cloud");
                 row(tr("Development AI server","डेवलपमेंट AI सर्वर"),store.str("server","Not configured"),()->serverDialog());
                 label(content,tr("Local commands require no model. Optional local chat models and background wake service are not included. The trained wake detector is a foreground prototype.","लोकल कमांड को मॉडल की ज़रूरत नहीं। लोकल चैट मॉडल और बैकग्राउंड वेक सेवा नहीं हैं। सीखा वेक डिटेक्टर फ़ोरग्राउंड प्रयोग है।"),14,muted);
@@ -568,10 +536,20 @@ public class MainActivity extends Activity {
                 toggle(tr("Adaptive preferences","अपने आप पसंद सीखें"),tr("Learn language and frequent safe actions locally. No raw text or usage upload. Turning off clears learned preferences.","भाषा और अक्सर उपयोग की सुरक्षित कार्रवाई फ़ोन पर सीखें। टेक्स्ट या उपयोग अपलोड नहीं। बंद करने पर सीखी पसंद मिटेगी।"),"personalize",true);
                 String learned=store.preferredLanguage();String shortcut=store.preferredShortcut();
                 row(tr("Reset learned preferences","सीखी पसंद रीसेट करें"),(learned.isEmpty()?tr("Learning locally","फ़ोन पर सीख रहा है"):LanguageEngine.name(learned))+(shortcut==null?"":" · "+shortcut),()->{store.clearProfile();section("memory");});
+                row(tr("Manage learned routes","सीखी रूटीन प्रबंधित करें"),tr("Teach and edit offline routines","ऑफ़लाइन रूटीन सिखाएँ और बदलें"),()->go("actions"));
+                break;
+            case "actions":
+                base(tr("Action engine","एक्शन इंजन"),false);
+                label(content,tr("Every command is reviewed before Android runs it. Saved routines require a result check after each step.","Android चलाने से पहले हर कमांड की समीक्षा होती है। सहेजी रूटीन के हर चरण का नतीजा जाँचें।"),14,muted);gap(content,12);
                 row(tr("Teach a command","कमांड सिखाएँ"),tr("Create an offline alias for a supported action","समर्थित कार्रवाई का ऑफ़लाइन नाम बनाएँ"),()->teachDialog());
                 for(Map.Entry<String,String> e:store.routes().entrySet()){
-                    String key=e.getKey();row(key,e.getValue(),()->dialogBuilder().setTitle(key).setMessage(tr("Delete this learned route?","यह सीखा कमांड हटाएँ?")).setNegativeButton(tr("Cancel","रद्द"),null).setPositiveButton(tr("Delete","हटाएँ"),(d,w)->{store.removeRoute(key);section("memory");}).show());
+                    String key=e.getKey();row(key,e.getValue(),()->dialogBuilder().setTitle(key).setMessage(tr("Delete this learned route?","यह सीखा कमांड हटाएँ?")).setNegativeButton(tr("Cancel","रद्द"),null).setPositiveButton(tr("Delete","हटाएँ"),(d,w)->{store.removeRoute(key);section("actions");}).show());
                 }
+                break;
+            case "browser":
+                base(tr("Browser engine","ब्राउज़र इंजन"),false);
+                label(content,tr("Phone-side search, map and weather handoffs. Static public HTTPS pages can be previewed on your device. No hidden login or automatic cloud upload.","फ़ोन पर खोज, मैप और मौसम ऐप खुलते हैं। सार्वजनिक HTTPS पेज फ़ोन पर देख सकते हैं। छिपा लॉगिन या अपने आप क्लाउड अपलोड नहीं होता।"),14,muted);gap(content,12);
+                row(tr("Research anything","कुछ भी खोजें"),tr("Open research workspace","खोज कार्यक्षेत्र खोलें"),()->go("research"));
                 break;
             case "privacy":
                 base(tr("Permissions & privacy","अनुमतियाँ और गोपनीयता"),false);
@@ -580,7 +558,8 @@ public class MainActivity extends Activity {
                 label(content,tr("No accessibility access, contact database access, automatic telemetry or notification reading in this build. AI text is sent only after confirmation.","इस बिल्ड में एक्सेसिबिलिटी, संपर्क डेटाबेस, टेलीमेट्री या नोटिफिकेशन पढ़ना नहीं है। AI टेक्स्ट पुष्टि के बाद ही भेजा जाता है।"),14,muted);
                 break;
             default:
-                base(tr("Advanced & device","एडवांस्ड और डिवाइस"),false);
+                base(tr("Device engine","डिवाइस इंजन"),false);
+                row(tr("Control my phone","मेरा फ़ोन नियंत्रित करें"),tr("Open device workspace","डिवाइस कार्यक्षेत्र खोलें"),()->go("device"));
                 ActivityManager manager=(ActivityManager)getSystemService(ACTIVITY_SERVICE);ActivityManager.MemoryInfo info=new ActivityManager.MemoryInfo();manager.getMemoryInfo(info);
                 label(content,Build.MANUFACTURER+" "+Build.MODEL,20,fg);gap(content,12);
                 label(content,"Android "+Build.VERSION.RELEASE+" · API "+Build.VERSION.SDK_INT,15,muted);gap(content,8);
@@ -614,7 +593,7 @@ public class MainActivity extends Activity {
         dialog.setOnShowListener(d->dialog.getButton(-1).setOnClickListener(v->{
             String name=alias.getText().toString(),command=target.getText().toString();
             if(!store.teach(name,command)){target.setError(tr("Use a unique phrase and an existing safe command.","नया वाक्य और सुरक्षित कमांड चुनें।"));return;}
-            dialog.dismiss();section("memory");
+            dialog.dismiss();if(WorkspaceScreen.isWorkspace(page))go(page);else section(page);
         }));dialog.show();
     }
     void history(){
@@ -720,10 +699,10 @@ public class MainActivity extends Activity {
                             int stoppedId=speechId;
                             new Handler(Looper.getMainLooper()).postDelayed(()->{if(foreground&&page.equals("home")&&speechId==stoppedId)listen(false);},300);
                         }else updateState(tr("Wake phrase missed. Tap to retry.","वेक वर्ड नहीं मिला। फिर प्रयास करें।"));
-                    }else if(page.equals("home")){input.setText(phrase);input.setSelection(input.length());updateState(tr("Check the transcript, then send.","टेक्स्ट देखकर भेजें।"));}
+                    }else if(page.equals("home")){String previous=input.getText().toString().trim();input.setText(previous.isEmpty()?phrase:previous+" "+phrase);input.setSelection(input.length());updateState(tr("Check the transcript, then send.","टेक्स्ट देखकर भेजें।"));}
                 }
                 public void onError(int error){if(current()){stopSpeech();updateState(tr("Voice unavailable or unclear. Try typing.","आवाज़ उपलब्ध नहीं। लिखें।"));}}
-                public void onReadyForSpeech(Bundle b){}public void onBeginningOfSpeech(){}public void onRmsChanged(float v){}public void onBufferReceived(byte[] b){}public void onEndOfSpeech(){}public void onPartialResults(Bundle b){}public void onEvent(int e,Bundle b){}
+                public void onReadyForSpeech(Bundle b){}public void onBeginningOfSpeech(){}public void onRmsChanged(float v){if(current()&&foreground&&page.equals("home")&&voiceMeter!=null)voiceMeter.level(v);}public void onBufferReceived(byte[] b){}public void onEndOfSpeech(){}public void onPartialResults(Bundle b){}public void onEvent(int e,Bundle b){}
             });
             Intent req=new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
             String lang=LanguageEngine.canonical(store.str("voiceLang","Auto"));
@@ -735,7 +714,7 @@ public class MainActivity extends Activity {
             if(mic!=null)mic.setText(tr("Stop","रोकें"));updateState(wakeMode?tr("Say Hey Phonei, then pause…","Hey Phonei बोलकर रुकें…"):tr("Listening for one command…","एक कमांड सुन रहा है…"));
         }catch(RuntimeException e){stopSpeech();updateState(tr("Voice service unavailable.","स्पीच सर्विस उपलब्ध नहीं।"));}
     }
-    void stopSpeech(){speechId++;if(speech!=null){SpeechRecognizer old=speech;speech=null;old.destroy();}if(mic!=null)mic.setText(tr("Speak","बोलें"));}
+    void stopSpeech(){if(voiceMeter!=null)voiceMeter.hide();speechId++;if(speech!=null){SpeechRecognizer old=speech;speech=null;old.destroy();}if(mic!=null)mic.setText(tr("Speak","बोलें"));}
     void readAnswer(String answer){
         if(!store.bool("tts",false)||!foreground)return;
         if(tts==null){

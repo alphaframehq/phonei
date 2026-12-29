@@ -1,0 +1,62 @@
+package com.phonei.app;
+import java.util.*;
+public final class SourceCheckTest {
+    static int count=0;
+    static void check(boolean value,String message){if(!value)throw new AssertionError(message);count++;}
+    static RequestRouter.Decision plan(String q,boolean content,Map<String,String> routes,boolean offline,boolean configured){
+        return RequestRouter.plan(q,content,routes,routes,offline,configured);
+    }
+    public static void main(String[] args){
+        Map<String,String> routes=new LinkedHashMap<>();
+        routes.put("focus mode","Open Wi-Fi settings; Open calculator");
+        routes.put("photo time","Open camera");
+        check(plan("Open camera",false,routes,true,false).route==RequestRouter.Route.ACTION_REVIEW,"local actions work offline");
+        check(plan("Open camera",true,routes,false,true).route==RequestRouter.Route.CLOUD_ANALYSIS,"shared command must be analysis only");
+        check(plan("focus mode",false,routes,true,false).route==RequestRouter.Route.ROUTINE_REVIEW,"local learned routine");
+        check(plan("focus mode",true,routes,false,true).route==RequestRouter.Route.CLOUD_ANALYSIS,"shared alias cannot execute");
+        check(plan("photo time",false,routes,true,false).route==RequestRouter.Route.ACTION_REVIEW,"single learned safe command");
+        check(plan("cancel",true,routes,false,true).route==RequestRouter.Route.CLOUD_ANALYSIS,"shared text cannot cancel");
+        check(plan("cancel",false,routes,true,false).route==RequestRouter.Route.CANCEL,"explicit cancellation");
+        check(plan("my password is abc",true,routes,false,true).route==RequestRouter.Route.PRIVATE_BLOCK,"private text blocked");
+        check(plan("tell me a story",false,routes,true,true).route==RequestRouter.Route.OFFLINE_ONLY,"no cloud in offline mode");
+        check(plan("tell me a story",false,routes,false,false).route==RequestRouter.Route.CLOUD_SETUP,"missing cloud config");
+        check(plan("tell me a story",false,routes,false,true).route==RequestRouter.Route.CLOUD_REPLY,"normal cloud text");
+        check(plan("focus modes",false,routes,true,false).route==RequestRouter.Route.SUGGESTION_REVIEW,"fuzzy route review only");
+        check(plan("focus modes",true,routes,false,true).route==RequestRouter.Route.CLOUD_ANALYSIS,"shared fuzzy alias safe");
+        check(plan("focus mode",false,routes,true,false).steps.size()==2,"ordered typed routine");
+        PageTrail nav=new PageTrail();
+        nav.go("settings");nav.go("browser");nav.go("research");
+        check(nav.back().equals("browser"),"workspace back returns to origin");
+        check(nav.back().equals("settings"),"section back returns to hub");
+        nav.go("actions");PageTrail restored=new PageTrail();
+        check(restored.restore(nav.current,nav.snapshot()).equals("actions"),"restore current page");
+        check(restored.back().equals("settings"),"restore navigation history");
+        check(restored.go("unknown").equals("home")&&restored.back().equals("home"),"unknown destination safely resets");
+        check(UiDesign.width(599)==UiDesign.Width.COMPACT,"compact threshold");
+        check(UiDesign.width(600)==UiDesign.Width.MEDIUM,"medium threshold");
+        check(UiDesign.width(839)==UiDesign.Width.MEDIUM,"medium threshold upper");
+        check(UiDesign.width(840)==UiDesign.Width.EXPANDED,"expanded threshold");
+        check(UiDesign.columns(360,1)==1,"phone single column");
+        check(UiDesign.columns(900,1)==2,"wide double column");
+        check(UiDesign.columns(900,1.5f)==1,"font scaling reflows");
+        check(UiDesign.tileColumns(360,1)==2,"device tile grid");
+        check(UiDesign.tileColumns(320,1)==1,"narrow device tiles");
+        check(UiDesign.tileColumns(390,1.4f)==1,"large text device tiles");
+        check(UiDesign.stackComposer(360,1),"small controls stack");
+        check(UiDesign.stackComposer(440,1.3f),"font-scaled controls stack");
+        check(!UiDesign.stackComposer(440,1),"ample space");
+        for(boolean dark:new boolean[]{true,false}){
+            UiDesign d=new UiDesign(dark);
+            check(contrast(d.text,d.surface)>=4.5,"primary readable");
+            check(contrast(d.secondary,d.background)>=4.5,"secondary readable");
+            check(contrast(d.secondary,d.surface)>=4.5,"secondary surface readable");
+            check(contrast(d.onPrimary,d.primary)>=4.5,"primary button readable");
+            check(contrast(d.success,d.elevated)>=4.5,"ready readable");
+            for(UiDesign.Tone tone:UiDesign.Tone.values())check(contrast(d.tint(tone),d.wash(tone))>=4.5,"tone contrast "+tone);
+        }
+        System.out.println(count+" routing, adaptive-layout and palette contrast assertions passed");
+    }
+    static double contrast(int a,int b){double x=lum(a),y=lum(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05);}
+    static double lum(int value){return .2126*linear((value>>16)&255)+.7152*linear((value>>8)&255)+.0722*linear(value&255);}
+    static double linear(int v){double c=v/255.0;return c<=.04045?c/12.92:Math.pow((c+.055)/1.055,2.4);}
+}

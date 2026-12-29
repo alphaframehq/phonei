@@ -29,3 +29,6 @@ The earlier implementation-prompt document remains historical research. Privileg
 5. Build optional signed data packs and expert adapter lifecycle. Train only with consented, filtered data; never auto-promote a model without passing evaluation.
 
 CI and release: batch related changes; do not flood pull requests. Protect release signing keys. Publish only validated release claims and preserve independent backups.
+
+## UX and source-architecture gate
+Before further packaged builds, review the restored visual direction and real-device layout/interaction tests. See [UX research and architecture](UX-ARCHITECTURE.md). The existing APK is not replaced. New feature groups should plug into typed local/cloud decisions and reviewed handoffs rather than adding all UI/execution logic back into the Activity.
