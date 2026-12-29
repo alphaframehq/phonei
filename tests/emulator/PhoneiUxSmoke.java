@@ -1,6 +1,7 @@
 package com.phonei.emulator;
 
 import android.app.Activity;
+import android.app.AppOpsManager;
 import android.app.Instrumentation;
 import android.app.UiAutomation;
 import android.accessibilityservice.AccessibilityService;
@@ -11,6 +12,7 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.graphics.Rect;
+import android.net.TrafficStats;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.ParcelFileDescriptor;
@@ -55,7 +57,8 @@ public final class PhoneiUxSmoke extends Instrumentation {
                 throw new AssertionError("QA requires the isolated Phonei development emulator");
             profile=args==null?"":args.getString("profile","");
             boolean voice=profile.equals("voice-deny")||profile.equals("voice-once");
-            if(!voice&&!profile.equals("compact-light")&&!profile.equals("compact-dark-large-font")&&
+            boolean capability=profile.equals("voice-capability");
+            if(!voice&&!capability&&!profile.equals("compact-light")&&!profile.equals("compact-dark-large-font")&&
                 !profile.equals("expanded-light")&&!profile.equals("expanded-dark-large-font"))
                 throw new AssertionError("Unknown QA profile");
             Context context=getTargetContext();
@@ -64,11 +67,12 @@ public final class PhoneiUxSmoke extends Instrumentation {
             if(!prefs.getAll().isEmpty())throw new AssertionError("Fresh emulator app data required");
             SharedPreferences.Editor fixture=prefs.edit().putString("language","English").putString("theme","System");
             if(voice)fixture.putString("wakeTemplates",syntheticTemplates());
+            if(capability)fixture.putString("voiceLang","English");
             if(!fixture.commit())throw new AssertionError("Could not seed test-only fixture");
             shell("mkdir -p "+DIR);
             launch();
             await("Send ↑");
-            if(voice)verifyVoice();else verifyUx();
+            if(capability)verifyCapabilityCheck();else if(voice)verifyVoice();else verifyUx();
             report(result,"PHONEI_QA_PASS profile="+profile+" screenshots="+screenshots+" voice="+voiceOutcome);
             finish(Activity.RESULT_OK,result);
         }catch(Throwable error){
@@ -179,6 +183,123 @@ public final class PhoneiUxSmoke extends Instrumentation {
         Rect once=completeExpandedAction("Allow once",viewport),cancel=completeExpandedAction("Cancel",viewport),
             always=completeExpandedAction("Always allow",viewport);
         noOverlap(new Rect[]{explanation,once,cancel,always});
+    }
+
+    private static final String CAPABILITY_TITLE="Check offline speech language";
+    private static final String CAPABILITY_LOCALE="English · en-IN";
+    private static final String CAPABILITY_CHECKING="Checking the local speech model…";
+    private boolean capabilityOpObserved,capabilityOpUnavailable;
+
+    private void verifyCapabilityCheck() throws Exception{
+        int uid=getTargetContext().getApplicationInfo().uid;
+        long txBefore=capabilityTraffic(uid,true),rxBefore=capabilityTraffic(uid,false);
+        capabilityQuiet();
+        final boolean[] local={false};
+        runOnMainSync(()->{
+            try{local[0]=Build.VERSION.SDK_INT>=31&&SpeechRecognizer.isOnDeviceRecognitionAvailable(getTargetContext());}
+            catch(RuntimeException ignored){}
+        });
+
+        tap("Menu");tap("Settings");tapReachable("Voice & wake word");
+        requireReadableTarget(CAPABILITY_TITLE);
+        checkpoint("capability-settings",CAPABILITY_TITLE,false);
+        tapReachable(CAPABILITY_TITLE);waitCapabilityDialog();
+        String result=awaitCapabilityOutcome(local[0]);
+        checkpoint("capability-result","Close",false);
+        capabilityQuiet();
+        tap("Close");await("Voice & wake word");
+
+        // Repeat and dismiss immediately. A fast response may win the race; record that case
+        // honestly rather than claiming we exercised an unobserved pending callback.
+        tapReachable(CAPABILITY_TITLE);waitCapabilityDialog();
+        boolean pendingObserved=contains(root(),CAPABILITY_CHECKING)&&find(root(),"Close")==null;
+        if(!ui.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK))throw new AssertionError("Capability dismiss rejected");
+        await("Voice & wake word");tap("Back");await("Phonei engines");
+        long until=SystemClock.uptimeMillis()+11000;
+        while(SystemClock.uptimeMillis()<until){
+            capabilityQuiet();
+            if(contains(root(),CAPABILITY_LOCALE)&&contains(root(),CAPABILITY_TITLE))
+                throw new AssertionError("Stale capability dialog after dismiss/navigation");
+            SystemClock.sleep(200);
+        }
+        checkpoint("capability-dismissed","Phonei engines",false);
+
+        long txAfter=capabilityTraffic(uid,true),rxAfter=capabilityTraffic(uid,false);
+        boolean counters=uid==android.os.Process.myUid()&&txBefore>=0&&rxBefore>=0&&txAfter>=0&&rxAfter>=0;
+        if(counters&&(txBefore!=txAfter||rxBefore!=rxAfter))
+            throw new AssertionError("App UID traffic changed during the capability check; investigate origin");
+        String opEvidence=capabilityOpObserved&&!capabilityOpUnavailable?"INACTIVE_OBSERVED":"UNAVAILABLE";
+        evidence("PHONEI_QA_CAPABILITY "+new JSONObject().put("profile",profile).put("sdk",Build.VERSION.SDK_INT)
+            .put("status",result).put("pendingObserved",pendingObserved).put("microphoneOp",opEvidence)
+            .put("uidTraffic",counters?"UNCHANGED":"UNAVAILABLE"));
+        voiceOutcome=result;
+    }
+
+    private long capabilityTraffic(int uid,boolean tx){
+        if(uid!=android.os.Process.myUid())return TrafficStats.UNSUPPORTED;
+        try{return tx?TrafficStats.getUidTxBytes(uid):TrafficStats.getUidRxBytes(uid);}
+        catch(RuntimeException unsupported){return TrafficStats.UNSUPPORTED;}
+    }
+
+    private void capabilityQuiet(){
+        String pkg=packageName();
+        if(pkg.contains("permissioncontroller"))throw new AssertionError("Capability check opened permission controller");
+        if(!pkg.isEmpty()&&!APP.equals(pkg))throw new AssertionError("Unexpected foreground package during capability check");
+        if(micGranted())throw new AssertionError("Capability check must leave microphone permission ungranted");
+        AccessibilityNodeInfo current=root();
+        if(find(current,"Stop listening")!=null||find(current,"Microphone active")!=null||find(current,"Listening…")!=null
+            ||find(current,"Send to cloud AI?")!=null||find(current,"Download")!=null)
+            throw new AssertionError("Capability check exposed capture, cloud consent or download action");
+        if(Build.VERSION.SDK_INT<30||getTargetContext().getApplicationInfo().uid!=android.os.Process.myUid()){
+            capabilityOpUnavailable=true;return;
+        }
+        boolean active;
+        try{
+            AppOpsManager ops=getTargetContext().getSystemService(AppOpsManager.class);
+            if(ops==null){capabilityOpUnavailable=true;return;}
+            active=ops.isOpActive(AppOpsManager.OPSTR_RECORD_AUDIO,android.os.Process.myUid(),APP);
+        }catch(RuntimeException unsupported){capabilityOpUnavailable=true;return;}
+        capabilityOpObserved=true;
+        if(active)throw new AssertionError("Microphone AppOp unexpectedly active during capability check");
+    }
+
+    private void waitCapabilityDialog(){
+        long until=SystemClock.uptimeMillis()+WAIT;
+        while(SystemClock.uptimeMillis()<until){
+            capabilityQuiet();
+            AccessibilityNodeInfo current=root();
+            if(contains(current,CAPABILITY_TITLE)&&contains(current,CAPABILITY_LOCALE)
+                &&(find(current,"Cancel")!=null||find(current,"Close")!=null))return;
+            SystemClock.sleep(120);
+        }
+        throw new AssertionError("Explicit capability dialog not visible for exact English locale");
+    }
+
+    private String awaitCapabilityOutcome(boolean local){
+        long until=SystemClock.uptimeMillis()+WAIT;
+        while(SystemClock.uptimeMillis()<until){
+            capabilityQuiet();
+            AccessibilityNodeInfo current=root();
+            if(contains(current,CAPABILITY_TITLE)&&contains(current,CAPABILITY_LOCALE)&&find(current,"Close")!=null){
+                if(!local){
+                    if(contains(current,"Not available on this device. Typing remains available."))return "CAPABILITY_NO_SERVICE";
+                }else if(Build.VERSION.SDK_INT<33){
+                    if(contains(current,"This Android version cannot report individual offline speech models. Try local speech or type."))
+                        return "CAPABILITY_LEGACY_UNKNOWN";
+                }else{
+                    // Match actual service reporting, including the honest error/timeout/unknown state.
+                    if(contains(current,"Local speech model installed for this language. Tap Speak when ready."))return "CAPABILITY_INSTALLED";
+                    if(contains(current,"Language model download is pending. Wait or type your command."))return "CAPABILITY_DOWNLOAD_PENDING";
+                    if(contains(current,"Local speech model downloadable, not installed. No download was started."))return "CAPABILITY_DOWNLOADABLE";
+                    if(contains(current,"Only online speech was reported. Phonei will not use network recognition."))return "CAPABILITY_ONLINE_ONLY";
+                    if(contains(current,"No local speech model was reported for this language. Try another language or type."))return "CAPABILITY_NOT_REPORTED";
+                    if(contains(current,"Local speech support for this language could not be verified. Try local speech or type."))return "CAPABILITY_UNKNOWN";
+                }
+                throw new AssertionError("Unexpected capability status for observed API/local-service eligibility");
+            }
+            SystemClock.sleep(120);
+        }
+        throw new AssertionError("Explicit capability check did not publish a bounded result");
     }
 
     private void verifyVoice() throws Exception{
