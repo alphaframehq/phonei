@@ -63,7 +63,8 @@ jobs:
           - label: API 36
             image: '36'
           - label: API 37
-            image: '37'
+            image: '37.0'
+            expected_api: '37'
           - label: API 37.2
             image: '37.2'
           - label: API 38 Beta 2
@@ -89,7 +90,7 @@ jobs:
           test -r /dev/kvm && test -w /dev/kvm
       - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         env:
-          PHONEI_EXPECTED_EMULATOR_API: ${{ matrix.preview != true && matrix.image || '' }}
+          PHONEI_EXPECTED_EMULATOR_API: ${{ matrix.preview != true && (matrix.expected_api || matrix.image) || '' }}
         with:
           api-level: 36
           system-image-api-level: ${{ matrix.image }}
