@@ -25,6 +25,10 @@ public final class BackgroundWakeTest{
         check(BackgroundWakePolicy.runtimeBlock(true,true,false,min,min)==BackgroundWakePolicy.Reason.EXPIRED,"stop finite session");
         check(BackgroundWakePolicy.runtimeBlock(true,true,false,min-1,min)==BackgroundWakePolicy.Reason.NONE,"finite valid");
         check(BackgroundWakePolicy.runtimeBlock(true,true,false,12*hour,continuous)==BackgroundWakePolicy.Reason.NONE,"until stopped remains armed");
+        check(BackgroundWakePolicy.completionReason(7,7,BackgroundWakePolicy.State.STOPPING,BackgroundWakePolicy.Reason.USER_STOPPED,BackgroundWakePolicy.Reason.WAKE_HANDOFF)==BackgroundWakePolicy.Reason.USER_STOPPED,"user Stop overrides queued wake completion");
+        check(BackgroundWakePolicy.completionReason(7,8,BackgroundWakePolicy.State.STOPPING,BackgroundWakePolicy.Reason.USER_STOPPED,BackgroundWakePolicy.Reason.WAKE_HANDOFF)==BackgroundWakePolicy.Reason.WAKE_HANDOFF,"different generation is not rewritten");
+        check(BackgroundWakePolicy.completionReason(7,7,BackgroundWakePolicy.State.STOPPING,BackgroundWakePolicy.Reason.WAKE_HANDOFF,BackgroundWakePolicy.Reason.WAKE_HANDOFF)==BackgroundWakePolicy.Reason.WAKE_HANDOFF,"valid handoff remains possible");
+        check(BackgroundWakePolicy.completionReason(7,7,BackgroundWakePolicy.State.STOPPING,BackgroundWakePolicy.Reason.USER_STOPPED,BackgroundWakePolicy.Reason.INPUT_SILENCED)==BackgroundWakePolicy.Reason.USER_STOPPED,"new Stop wins over queued input end");
         check(BackgroundWakePolicy.matchAllowed(0,-1)&&!BackgroundWakePolicy.matchAllowed(29_999,0)&&BackgroundWakePolicy.matchAllowed(30_000,0),"rate-limit generic wake event");
         check(!BackgroundWakePolicy.active(BackgroundWakePolicy.State.IDLE)&&BackgroundWakePolicy.active(BackgroundWakePolicy.State.STARTING)
             &&BackgroundWakePolicy.active(BackgroundWakePolicy.State.LISTENING)&&BackgroundWakePolicy.active(BackgroundWakePolicy.State.STOPPING),"mic ownership includes teardown");

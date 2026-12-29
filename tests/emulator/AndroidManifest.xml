@@ -7,4 +7,7 @@
     <instrumentation android:name="com.phonei.emulator.PhoneiUxSmoke"
         android:targetPackage="com.phonei.app.dev"
         android:label="Phonei installed-app UX and voice QA"/>
+    <instrumentation android:name="com.phonei.emulator.DevProviderSmoke"
+        android:targetPackage="com.phonei.app.dev"
+        android:label="Phonei development provider synthetic QA"/>
 </manifest>

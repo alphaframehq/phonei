@@ -29,7 +29,8 @@ public final class AssistantEntryTest{
         check(!AssistantEntryPolicy.offerSettings(AssistantEntryPolicy.Status.UNAVAILABLE),"unavailable clear fallback");
         String manifest=source("AndroidManifest.xml");
         check(manifest.contains("<action android:name=\"android.intent.action.ASSIST\"/>\n                <category android:name=\"android.intent.category.DEFAULT\"/>"),"official qualifying manifest filter");
-        check(!manifest.contains("VoiceInteractionService")&&!manifest.contains("BIND_VOICE_INTERACTION"),"no privileged service");
+        check(!manifest.contains("<uses-permission android:name=\"android.permission.BIND_VOICE_INTERACTION\""),"no requested system bind permission");
+        check(manifest.contains("android:name=\"com.phonei.app.PhoneiVoiceService\" android:enabled=\"@bool/phonei_voice_session_supported\" android:exported=\"true\" android:permission=\"android.permission.BIND_VOICE_INTERACTION\""),"only system may bind public voice service");
         check(!manifest.contains("READ_SMS")&&!manifest.contains("READ_CALL_LOG")&&!manifest.contains("SYSTEM_ALERT_WINDOW"),"no expanded manifest permission");
         String activity=source("src/com/phonei/app/MainActivity.java");
         check(activity.contains("if(stateBundle==null)readEntryIntent(getIntent());"),"cold launch dispatch");

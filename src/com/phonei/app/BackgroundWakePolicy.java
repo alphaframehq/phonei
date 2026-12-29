@@ -5,7 +5,7 @@ final class BackgroundWakePolicy {
     static final long FIFTEEN_MIN=15*60_000L, ONE_HOUR=60*60_000L, UNTIL_STOPPED=0L;
     static final long MATCH_COOLDOWN=30_000L;
     enum State { IDLE, STARTING, LISTENING, STOPPING }
-    enum Reason { NONE, USER_STOPPED, NOT_VISIBLE, LOCKED, MIC_PERMISSION, MIC_BUSY, NOTIFICATIONS, TRAINING, INPUT_FAILED, INPUT_SILENCED, EXPIRED, SYSTEM_REJECTED }
+    enum Reason { NONE, USER_STOPPED, NOT_VISIBLE, LOCKED, MIC_PERMISSION, MIC_BUSY, NOTIFICATIONS, TRAINING, INPUT_FAILED, INPUT_SILENCED, EXPIRED, WAKE_HANDOFF, SYSTEM_REJECTED }
     static boolean durationAllowed(long ms){return ms==FIFTEEN_MIN||ms==ONE_HOUR||ms==UNTIL_STOPPED;}
     static boolean active(State s){return s!=State.IDLE;}
     static Reason startBlock(boolean visible,boolean unlocked,boolean mic,boolean notifications,boolean trained,long duration){
@@ -23,6 +23,10 @@ final class BackgroundWakePolicy {
         if(silenced)return Reason.INPUT_SILENCED;
         if(duration>0&&elapsed>=duration)return Reason.EXPIRED;
         return Reason.NONE;
+    }
+    /** A newer user Stop wins over a queued worker completion for the same recorder. */
+    static Reason completionReason(long generation,long currentGeneration,State state,Reason current,Reason completed){
+        return generation==currentGeneration&&state==State.STOPPING&&current==Reason.USER_STOPPED?current:completed;
     }
     static boolean matchAllowed(long now,long previous){return previous<0||now-previous>=MATCH_COOLDOWN;}
     static boolean trained(float[][] values){

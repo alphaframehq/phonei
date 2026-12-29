@@ -5,6 +5,8 @@ import android.app.ActivityManager;
 import android.app.AppOpsManager;
 import android.app.Instrumentation;
 import android.app.role.RoleManager;
+import android.content.ComponentName;
+import android.service.voice.VoiceInteractionService;
 import android.content.pm.ApplicationInfo;
 import android.app.UiAutomation;
 import android.accessibilityservice.AccessibilityService;
@@ -65,10 +67,11 @@ public final class PhoneiUxSmoke extends Instrumentation {
             boolean capability=profile.equals("voice-capability");
             boolean assistant=profile.equals("assistant-entry");
             boolean background=profile.equals("background-wake");
+            boolean session=profile.equals("assistant-session");
             navDiagnostic=args!=null&&"true".equals(args.getString("nav_diagnostic","false"));
             if(navDiagnostic&&(!profile.equals("compact-dark-large-font")||Build.VERSION.SDK_INT<35))
                 throw new AssertionError("Navigation diagnostic requires compact dark API35+ emulator");
-            if(!voice&&!capability&&!assistant&&!background&&!profile.equals("compact-light")&&!profile.equals("compact-dark-large-font")&&
+            if(!voice&&!capability&&!assistant&&!background&&!session&&!profile.equals("compact-light")&&!profile.equals("compact-dark-large-font")&&
                 !profile.equals("expanded-light")&&!profile.equals("expanded-dark-large-font"))
                 throw new AssertionError("Unknown QA profile");
             Context context=getTargetContext();
@@ -83,7 +86,7 @@ public final class PhoneiUxSmoke extends Instrumentation {
             launchElapsedAt=SystemClock.elapsedRealtime();
             if(assistant)verifyAssistantEntry();else{
                 launch();await("Send ↑");
-                if(capability)verifyCapabilityCheck();else if(voice)verifyVoice();else if(background)verifyBackgroundWake();else verifyUx();
+                if(capability)verifyCapabilityCheck();else if(voice)verifyVoice();else if(background)verifyBackgroundWake();else if(session)verifyAssistantSession();else verifyUx();
             }
             report(result,"PHONEI_QA_PASS profile="+profile+" screenshots="+screenshots+" voice="+voiceOutcome);
             finish(Activity.RESULT_OK,result);
@@ -213,6 +216,34 @@ public final class PhoneiUxSmoke extends Instrumentation {
         noOverlap(new Rect[]{explanation,once,cancel,always});
     }
 
+    private void verifyAssistantSession() throws Exception{
+        // Fixture operator may select Phonei in Android's real default assistant UI beforehand.
+        // Never change role/secure settings or synthesize a trusted wake token in instrumentation.
+        boolean selected=false;
+        if(Build.VERSION.SDK_INT>=31)try{
+            selected=VoiceInteractionService.isActiveService(getTargetContext(),new ComponentName(APP,"com.phonei.app.PhoneiVoiceService"));
+        }catch(RuntimeException ignored){}
+        String result="NOT_SELECTED_OR_UNSUPPORTED";
+        if(selected){
+            if(micGranted())throw new AssertionError("Manual gesture fixture must not have microphone grant");
+            shell("input keyevent 219"); // public KEYCODE_ASSIST via isolated emulator input
+            await("Phonei assistant");assertAbsent("Listening locally. Review before sending.",1200);
+            if(micGranted())throw new AssertionError("OS gesture automatically granted mic");
+            checkpoint("assistant-session-manual","Speak",false);
+            tap("Speak");await("Local speech not available here. Unlock, allow the microphone, stop other listening, or type.");
+            if(micGranted())throw new AssertionError("Manual session requested or granted mic unexpectedly");
+            setField(DRAFT);tap("Review in Phonei");waitPackage(APP);await("Send ↑");
+            long until=SystemClock.uptimeMillis()+WAIT;
+            while(!DRAFT.equals(fieldText())&&SystemClock.uptimeMillis()<until)SystemClock.sleep(100);
+            if(!DRAFT.equals(fieldText())||find(root(),"Allow once")!=null)throw new AssertionError("Reviewed draft not prepared without action");
+            checkpoint("assistant-session-review","Send ↑",false);
+            result="MANUAL_OS_SESSION_REVIEWED";
+        }
+        JSONObject data=new JSONObject().put("profile",profile).put("sdk",Build.VERSION.SDK_INT)
+            .put("outcome",result).put("wakeHandoffAccuracy","NOT_TESTED");
+        evidence("PHONEI_QA_ASSIST_SESSION "+data);
+    }
+
     private static final String BG_TITLE="Hands-free wake listener";
     private boolean wakeForegroundService(){
         ActivityManager manager=getTargetContext().getSystemService(ActivityManager.class);
@@ -256,6 +287,12 @@ public final class PhoneiUxSmoke extends Instrumentation {
         if(contains(n,"Listener is off."))return "IDLE";
         return "UNRECOGNIZED";
     }
+    private void reopenWakeDialog(boolean shadeOpened){
+        if(shadeOpened&&packageName().contains("systemui"))ui.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK);
+        launch();if(find(root(),"Voice & wake word")==null){await("Send ↑");tap("Menu");tap("Settings");tapReachable("Voice & wake word");}
+        tapReachable(BG_TITLE);await("Close");
+    }
+    private boolean inputUnavailable(String state){return "INPUT_FAILED".equals(state)||"INPUT_SILENCED".equals(state);}
     private void verifyBackgroundWake() throws Exception{
         if(micGranted()||wakeForegroundService())throw new AssertionError("Fresh wake fixture not idle/ungranted");
         tap("Menu");tap("Settings");tapReachable("Voice & wake word");
@@ -272,14 +309,14 @@ public final class PhoneiUxSmoke extends Instrumentation {
         }
         selectBackgroundDuration();
         // Real service state, not merely the settings control or a permission result.
-        long until=SystemClock.uptimeMillis()+16000;String outcome="",previous="";
+        long until=SystemClock.uptimeMillis()+16000;String outcome="",previous="",initialUnavailable="";
         while(SystemClock.uptimeMillis()<until){
             tapReachable(BG_TITLE);await("Close"); // click result is asynchronous; read the actual dialog, not the previous Settings tree.
             String state=observedWakeStatus(root());
             if(!state.equals(previous)){evidence("PHONEI_QA_WAKE_STATE "+state+" fgService="+wakeForegroundService());previous=state;}
             if("LISTENING".equals(state)){requireWakeService(true,3000);outcome="LISTENING";break;}
             if("INPUT_FAILED".equals(state)||"INPUT_SILENCED".equals(state)){
-                requireWakeService(false,3000);outcome="RUNTIME_UNAVAILABLE";break;
+                requireWakeService(false,3000);outcome="RUNTIME_UNAVAILABLE";initialUnavailable=state;break;
             }
             if("SYSTEM_REJECTED".equals(state)||"NOTIFICATIONS".equals(state)||"MIC_PERMISSION".equals(state)||"TRAINING".equals(state)||"NOT_VISIBLE_OR_LOCKED".equals(state)||"MIC_BUSY".equals(state)){
                 checkpoint("background-start-result","Close",false);
@@ -289,16 +326,47 @@ public final class PhoneiUxSmoke extends Instrumentation {
         }
         if(outcome.isEmpty()){tapReachable(BG_TITLE);await("Close");checkpoint("background-start-result","Close",false);throw new AssertionError("Wake listener did not settle: "+observedWakeStatus(root()));}
         checkpoint("background-start-result","Close",false);closeWakeDialog();
-        String persisted="UNAVAILABLE",stop="NOT_RUNNING";
+        String persisted="UNAVAILABLE",stop=initialUnavailable;
         if("LISTENING".equals(outcome)){
-            if(!ui.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME))throw new AssertionError("Could not background app");
-            SystemClock.sleep(2000);requireWakeService(true,3000);persisted="FOREGROUND_SERVICE_PRESENT";
-            if(!ui.performGlobalAction(AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS))throw new AssertionError("Could not open notification shade");
-            tap("Stop listening");requireWakeService(false,4000);stop="NOTIFICATION_STOP";
-            launch();if(find(root(),"Voice & wake word")==null){await("Send ↑");tap("Menu");tap("Settings");tapReachable("Voice & wake word");}
-            tapReachable(BG_TITLE);await("Choose listening duration");checkpoint("background-stopped","Close",false);tap("Close");
-            noArmAfterGrant();
+            // A no-audio emulator can genuinely start the service, then safely stop on silencing.
+            // Keep actual LISTENING/foreground evidence; never credit a missing notification click.
+            boolean backgroundObserved=false,shadeOpened=false,stopClicked=false;
+            if(wakeForegroundService()){
+                if(!ui.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME))throw new AssertionError("Could not background app");
+                long bgUntil=SystemClock.uptimeMillis()+2000;
+                while(SystemClock.uptimeMillis()<bgUntil&&wakeForegroundService()){
+                    String pkg=packageName();if(!pkg.isEmpty()&&!APP.equals(pkg))backgroundObserved=true;
+                    SystemClock.sleep(100);
+                }
+            }
+            persisted=backgroundObserved?"FOREGROUND_SERVICE_PRESENT":"STARTED_BEFORE_BACKGROUND";
+            if(wakeForegroundService()){
+                if(!ui.performGlobalAction(AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS))throw new AssertionError("Could not open notification shade");
+                shadeOpened=true;
+                long stopUntil=SystemClock.uptimeMillis()+WAIT;
+                while(SystemClock.uptimeMillis()<stopUntil&&wakeForegroundService()){
+                    AccessibilityNodeInfo n=root();
+                    if(packageName().contains("systemui")&&(contains(n,"Phonei wake listener is active")||contains(n,"Phonei is starting the wake listener"))
+                        &&click(find(n,"Stop listening"))){stopClicked=true;break;}
+                    SystemClock.sleep(100);
+                }
+                if(!stopClicked&&wakeForegroundService())throw new AssertionError("Active Phonei notification Stop was not clickable");
+            }
+            requireWakeService(false,4000);
+            reopenWakeDialog(shadeOpened);
+            String end=observedWakeStatus(root());
+            evidence("PHONEI_QA_WAKE_STATE "+end+" fgService="+wakeForegroundService());
+            if(inputUnavailable(end)){
+                outcome="STARTED_"+end;stop=end;
+                checkpoint("background-input-unavailable","Close",false);
+            }else if(stopClicked&&"STOPPED".equals(end)&&backgroundObserved){
+                stop="NOTIFICATION_STOP";checkpoint("background-stopped","Close",false);
+            }else throw new AssertionError("Unexpected end after listening: "+end+" notificationStopClicked="+stopClicked);
+            closeWakeDialog();noArmAfterGrant();
         }
+        // Dedicated virtual-microphone fixture must prove actual background persistence and Stop.
+        if(args!=null&&"true".equals(args.getString("require_background_stop","false"))&&!"LISTENING".equals(outcome))
+            throw new AssertionError("Synthetic microphone fixture did not complete real notification Stop: "+outcome);
         JSONObject result=new JSONObject().put("profile",profile).put("sdk",Build.VERSION.SDK_INT)
             .put("startOutcome",outcome).put("backgroundService",persisted).put("stop",stop)
             .put("physicalWakeAccuracy","NOT_TESTED");
