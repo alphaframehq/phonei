@@ -247,6 +247,52 @@ public class CommandTest {
         if(!Command.parse("Search for ௫ நிமிடங்களுக்கு டைமரை செட் பண்ணு").arg.equals("௫ நிமிடங்களுக்கு டைமரை செட் பண்ணு")
             ||!Command.parse("SMS 5550100: టైమర్\u200cను ౫ నిమిషాలకు సెట్ చేయండి").body.equals("టైమర్\u200cను ౫ నిమిషాలకు సెట్ చేయండి"))
             throw new AssertionError("Tamil/Telugu timer grammar must leave literal payloads unchanged");
+        String[][] kannadaMalayalamTimers={
+            {"೧ ನಿಮಿಷಕ್ಕೆ ಟೈಮರ್ ಸೆಟ್ ಮಾಡಿ","TIMER:1","kn"},
+            {"೨ ನಿಮಿಷಗಳಿಗೆ ಟೈಮರ್ ಸೆಟ್ ಮಾಡಿ","TIMER:2","kn"},
+            {"೫ ನಿಮಿಷಗಳಿಗೆ ಟೈಮರ್ ಸೆಟ್ ಮಾಡಿ","TIMER:5","kn"},
+            {"10 ನಿಮಿಷಗಳಿಗೆ ಟೈಮರ್ ಸೆಟ್ ಮಾಡಿ","TIMER:10","kn"},
+            {"೧೭೯ ನಿಮಿಷಗಳಿಗೆ ಟೈಮರ್ ಸೆಟ್ ಮಾಡಿ","TIMER:179","kn"},
+            {"೧೮೦ ನಿಮಿಷಗಳಿಗೆ ಟೈಮರ್ ಸೆಟ್ ಮಾಡಿ","TIMER:180","kn"},
+            {"൧ മിനിറ്റ് ടൈമർ സെറ്റ് ചെയ്യുക","TIMER:1","ml"},
+            {"൨ മിനിറ്റ് ടൈമർ സെറ്റ് ചെയ്യുക","TIMER:2","ml"},
+            {"൫ മിനിറ്റ് ടൈമർ സെറ്റ് ചെയ്യുക","TIMER:5","ml"},
+            {"10 മിനിറ്റ് ടൈമർ സെറ്റ് ചെയ്യുക","TIMER:10","ml"},
+            {"൧൭൯ മിനിറ്റ് ടൈമർ സെറ്റ് ചെയ്യുക","TIMER:179","ml"},
+            {"൧൮൦ മിനിറ്റ് ടൈമർ സെറ്റ് ചെയ്യുക","TIMER:180","ml"}};
+        for(String[] sample:kannadaMalayalamTimers){
+            check(sample[0],sample[1]);
+            if(!LanguageEngine.detect(sample[0],"Auto").equals(sample[2]))
+                throw new AssertionError("Kannada/Malayalam exact numeric timer evidence");
+            RequestRouter.Decision review=RequestRouter.plan(sample[0],false,
+                java.util.Collections.emptyMap(),java.util.Collections.emptyMap(),true,false);
+            RequestRouter.Decision external=RequestRouter.plan(sample[0],true,
+                java.util.Collections.emptyMap(),java.util.Collections.emptyMap(),false,true);
+            if(review.route!=RequestRouter.Route.ACTION_REVIEW
+                ||ActionApproval.canRemember(review.command,review.directAction,false)
+                ||external.route!=RequestRouter.Route.CLOUD_ANALYSIS)
+                throw new AssertionError("Kannada/Malayalam timer requires review and external isolation");
+        }
+        for(String rejected:new String[]{
+            "೦ ನಿಮಿಷಕ್ಕೆ ಟೈಮರ್ ಸೆಟ್ ಮಾಡಿ","೧೮೧ ನಿಮಿಷಗಳಿಗೆ ಟೈಮರ್ ಸೆಟ್ ಮಾಡಿ",
+            "1000 ನಿಮಿಷಗಳಿಗೆ ಟೈಮರ್ ಸೆಟ್ ಮಾಡಿ","-೫ ನಿಮಿಷಗಳಿಗೆ ಟೈಮರ್ ಸೆಟ್ ಮಾಡಿ",
+            "೫ ಸೆಕೆಂಡುಗಳಿಗೆ ಟೈಮರ್ ಸೆಟ್ ಮಾಡಿ","೧ ನಿಮಿಷಗಳಿಗೆ ಟೈಮರ್ ಸೆಟ್ ಮಾಡಿ",
+            "೫ ನಿಮಿಷಕ್ಕೆ ಟೈಮರ್ ಸೆಟ್ ಮಾಡಿ","೫ ನಿಮಿಷಗಳಿಗೆ ಟೈಮರ್ ಸೆಟ್ ಮಾಡಬೇಡಿ",
+            "೫ ನಿಮಿಷಗಳಿಗೆ ಟೈಮರ್ ಸೆಟ್ ಮಾಡಿ; ಕ್ಯಾಮೆರಾ ತೆರೆಯಿರಿ",
+            "ಐದು ನಿಮಿಷಗಳಿಗೆ ಟೈಮರ್ ಸೆಟ್ ಮಾಡಿ","೫ ನಿಮಿಷಗಳಿಗೆ",
+            "൦ മിനിറ്റ് ടൈമർ സെറ്റ് ചെയ്യുക","൧൮൧ മിനിറ്റ് ടൈമർ സെറ്റ് ചെയ്യുക",
+            "1000 മിനിറ്റ് ടൈമർ സെറ്റ് ചെയ്യുക","-൫ മിനിറ്റ് ടൈമർ സെറ്റ് ചെയ്യുക",
+            "൫ സെക്കൻഡ് ടൈമർ സെറ്റ് ചെയ്യുക","൫ മിനിറ്റുകൾ ടൈമർ സെറ്റ് ചെയ്യുക",
+            "൫ മിനിറ്റ് ടൈമർ സെറ്റ് ചെയ്യരുത്","൫ മിനിറ്റ് ടൈമർ സെറ്റ് ചെയ്യുക; ക്യാമറ തുറക്കൂ",
+            "അഞ്ച് മിനിറ്റ് ടൈമർ സെറ്റ് ചെയ്യുക","൫ മിനിറ്റ്"}){
+            check(rejected,"UNKNOWN:0");
+        }
+        if(!LanguageEngine.detect("೫ ನಿಮಿಷಗಳಿಗೆ ಟೈಮರ್ ಸೆಟ್ ಮಾಡಿ","English").equals("English")
+            ||!LanguageEngine.detect("൫ മിനിറ്റ് ടൈമർ സെറ്റ് ചെയ്യുക","Hindi").equals("Hindi"))
+            throw new AssertionError("Kannada/Malayalam evidence cannot override supplied language");
+        if(!Command.parse("Search for ೫ ನಿಮಿಷಗಳಿಗೆ ಟೈಮರ್ ಸೆಟ್ ಮಾಡಿ").arg.equals("೫ ನಿಮಿಷಗಳಿಗೆ ಟೈಮರ್ ಸೆಟ್ ಮಾಡಿ")
+            ||!Command.parse("SMS 5550100: ൫ മിനിറ്റ് ടൈമർ സെറ്റ് ചെയ്യുക").body.equals("൫ മിനിറ്റ് ടൈമർ സെറ്റ് ചെയ്യുക"))
+            throw new AssertionError("Kannada/Malayalam timer grammar must leave literal payloads unchanged");
         if(!LanguageEngine.detect("५ मिनिटांचा टायमर सेट करा","Hindi").equals("Hindi")
             ||!LanguageEngine.detect("৫ মিনিটের জন্য টাইমার সেট করো","as").equals("as"))
             throw new AssertionError("native timer evidence must not override supplied preferences");

@@ -23,6 +23,10 @@ final class LocalLexicon {
     // The Telugu object suffix can have the contextual nonjoiner used in localized text.
     private static final Pattern TELUGU_TIMER=Pattern.compile(
         "టైమర్\\u200c?ను ([0-9]{1,3}) (నిమిషానికి|నిమిషాలకు) సెట్ చేయండి");
+    private static final Pattern KANNADA_TIMER=Pattern.compile(
+        "([0-9]{1,3}) (ನಿಮಿಷಕ್ಕೆ|ನಿಮಿಷಗಳಿಗೆ) ಟೈಮರ್ ಸೆಟ್ ಮಾಡಿ");
+    private static final Pattern MALAYALAM_TIMER=Pattern.compile(
+        "([0-9]{1,3}) മിനിറ്റ് ടൈമർ സെറ്റ് ചെയ്യുക");
     private static NativeTimer numericTimer(String normalized){
         Matcher bn=BENGALI_TIMER.matcher(normalized);
         if(bn.matches()){
@@ -48,6 +52,17 @@ final class LocalLexicon {
             int minutes=Integer.parseInt(te.group(1));
             boolean singular=te.group(2).equals("నిమిషానికి");
             return minutes>=1&&minutes<=180&&(minutes==1)==singular?new NativeTimer("te",minutes):null;
+        }
+        Matcher kn=KANNADA_TIMER.matcher(normalized);
+        if(kn.matches()){
+            int minutes=Integer.parseInt(kn.group(1));
+            boolean singular=kn.group(2).equals("ನಿಮಿಷಕ್ಕೆ");
+            return minutes>=1&&minutes<=180&&(minutes==1)==singular?new NativeTimer("kn",minutes):null;
+        }
+        Matcher ml=MALAYALAM_TIMER.matcher(normalized);
+        if(ml.matches()){
+            int minutes=Integer.parseInt(ml.group(1));
+            return minutes>=1&&minutes<=180?new NativeTimer("ml",minutes):null;
         }
         return null;
     }
