@@ -4,7 +4,26 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Map;
 final class RouteBook {
+    enum WriteResult { SAVED, UNCHANGED, INVALID, DUPLICATE, FULL, STALE }
+    private static final int MAX_ROUTES = 100;
     private RouteBook(){}
+
+    /** A create never replaces a route; an edit must still match what the editor opened. */
+    static WriteResult write(Map<String,String> book,String name,String expected,String target){
+        if(!validAlias(name,target))return WriteResult.INVALID;
+        String key=Command.normalize(name);
+        String current=book.get(key);
+        if(expected==null){
+            if(current!=null)return WriteResult.DUPLICATE;
+            if(book.size()>=MAX_ROUTES)return WriteResult.FULL;
+        }else{
+            if(!expected.equals(current))return WriteResult.STALE;
+            if(target.equals(current))return WriteResult.UNCHANGED;
+        }
+        book.put(key,target);
+        return WriteResult.SAVED;
+    }
+
     static List<Command> steps(String target){
         if(target==null||target.length()>400)return Collections.emptyList();
         String[] lines=target.split("[;\\n]",-1);
@@ -17,11 +36,13 @@ final class RouteBook {
         }
         return steps;
     }
-    static boolean validAlias(String name,String target){
+    static boolean validName(String name){
         String key=Command.normalize(name);
         return key.length()>=2 && key.length()<=80 && Command.safeCloudCandidate(key)
-            && Command.parse(key).kind==Command.Kind.UNKNOWN
-            && !steps(target).isEmpty();
+            && Command.parse(key).kind==Command.Kind.UNKNOWN;
+    }
+    static boolean validAlias(String name,String target){
+        return validName(name) && !steps(target).isEmpty();
     }
     static List<Command> learned(String text,Map<String,String> book){
         String target=book.get(Command.normalize(text));

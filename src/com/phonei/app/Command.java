@@ -12,14 +12,40 @@ final class Command {
     Command(Kind k, int v) { this(k,v,"",""); }
     Command(Kind k, String a) { this(k,0,a,""); }
     Command(Kind k, int v, String a, String b){kind=k;value=v;arg=a;body=b;}
+    static final String SPACE = "[\\s\\p{Z}\\u0085]";
+    static final String SEP = SPACE + "++";
+    private static final Pattern SPACES = Pattern.compile(SPACE + "+");
+    private static final Pattern WAKE_PREFIX = Pattern.compile(
+        "^(?:hey" + SPACE + "+phonei|हे" + SPACE + "+फोनी)(?:,|" + SPACE + ")+",
+        Pattern.CASE_INSENSITIVE);
+    private static final Pattern TERMINATORS = Pattern.compile("[.!।。！]+$");
+    static String trimSpace(String raw) {
+        int start=0,end=raw.length();
+        while(start<end&&isSpace(raw.charAt(start)))start++;
+        while(end>start&&isSpace(raw.charAt(end-1)))end--;
+        return raw.substring(start,end);
+    }
+    private static boolean isSpace(char c) {
+        return Character.isSpaceChar(c)||(c>='\t'&&c<='\r')||c=='\u0085';
+    }
+    static String commandText(String raw) {
+        if(raw==null)return "";
+        return WAKE_PREFIX.matcher(trimSpace(raw)).replaceFirst("");
+    }
     static String normalize(String raw) {
-        if(raw==null) return "";
-        String s=raw.trim().toLowerCase(Locale.ROOT).replaceAll("\\s+", " ")
-            .replaceFirst("^(?:hey phonei|हे फोनी)[, ]+", "").replaceFirst("[.!।]+$", "");
-        StringBuilder digits=new StringBuilder();
-        for(int i=0;i<s.length();i++){char c=s.charAt(i);int digit=Character.digit(c,10);digits.append(digit>=0?(char)('0'+digit):c);}
-        s=java.text.Normalizer.normalize(digits.toString(),java.text.Normalizer.Form.NFC);
-        return s;
+        return normalizeText(commandText(raw));
+    }
+    static String normalizeText(String text) {
+        String s=SPACES.matcher(text.toLowerCase(Locale.ROOT)).replaceAll(" ");
+        s=trimSpace(TERMINATORS.matcher(s).replaceFirst(""));
+        StringBuilder digits=new StringBuilder(s.length());
+        for(int i=0;i<s.length();){
+            int cp=s.codePointAt(i);
+            int digit=Character.digit(cp,10);
+            if(digit>=0)digits.append((char)('0'+digit));else digits.appendCodePoint(cp);
+            i+=Character.charCount(cp);
+        }
+        return java.text.Normalizer.normalize(digits,java.text.Normalizer.Form.NFC);
     }
     private static final Pattern CLOCK = Pattern.compile(
         "(?:(?:set (?:an )?alarm (?:at |for )?|alarm |अलार्म ))?" +
@@ -29,11 +55,32 @@ final class Command {
         "(?:(?:start |set )(?:a )?timer (?:for )?|timer )?([0-9]{1,3}) ?(?:m|min|mins|minutes?|मिनट)(?: (?:ka |का )?(?:timer|टाइमर))?(?: (?:lagao|लगाओ))?");
     private static final Pattern DIAL = Pattern.compile("(?:dial|call|फोन|कॉल) (\\+?[0-9][0-9 -]{5,17}[0-9])");
     private static final Pattern SMS = Pattern.compile("(?is)(?:sms|message) (\\+?[0-9][0-9 -]{5,17}[0-9]):\\s*(.{1,500})");
+    private static final Pattern SEARCH = Pattern.compile(
+        "(?is)(?:search" + SEP + "(?:for(?:" + SEP + "|$))?+|(?:google|सर्च)" + SEP + ")(.{1,400})");
+    private static final Pattern MAP = Pattern.compile(
+        "(?is)(?:maps?|directions" + SEP + "to|नक्शा)" + SEP + "(.{1,300})");
+    private static final Pattern CLAUSE_BOUNDARY = Pattern.compile("[;；؛、。\\r\\n\\u2028\\u2029]+");
     static Command parse(String text) {
         if(text==null || text.length()>2000)return unknown();
-        String s=normalize(text);
+        String raw=commandText(text);
+        Command command=parseSingle(raw);
+        if((command.kind==Kind.SEARCH||command.kind==Kind.MAP)&&ambiguousClauses(raw))
+            return unknown();
+        return command;
+    }
+    private static boolean ambiguousClauses(String raw) {
+        // Only explicit clause separators and multiple complete recognized intents are evidence.
+        // A literal command-like word inside a query is not a second action.
+        if(!CLAUSE_BOUNDARY.matcher(raw).find())return false;
+        int recognized=0;
+        for(String clause:CLAUSE_BOUNDARY.split(raw)){
+            if(parseSingle(commandText(clause)).kind!=Kind.UNKNOWN&&++recognized>=2)return true;
+        }
+        return false;
+    }
+    private static Command parseSingle(String raw) {
+        String s=normalizeText(raw);
         Command localized=LocalLexicon.match(s);if(localized!=null)return localized;
-        String raw=text.trim().replaceFirst("(?i)^(?:hey phonei|हे फोनी)[, ]+","");
         if(s.matches("cancel|stop|रुको|ruko|cancel karo")) return new Command(Kind.CANCEL,0);
         if(s.matches("(?:open )?(?:wi-fi|wifi|वाईफाई|वाई-फाई) settings(?: kholo| खोलो)?")) return new Command(Kind.WIFI,0);
         if(s.matches("(?:open )?(?:calculator|कैलकुलेटर)(?: kholo| खोलो)?")) return new Command(Kind.CALCULATOR,0);
@@ -56,10 +103,10 @@ final class Command {
         if(read.matches()&&safeWebUrl(read.group(1)))return new Command(Kind.READ_URL,read.group(1));
         Matcher url=Pattern.compile("(?i)^open (https://[^\\s]+)$").matcher(raw);
         if(url.matches()&&safeWebUrl(url.group(1)))return new Command(Kind.URL,url.group(1));
-        Matcher search=Pattern.compile("(?is)^(?:search(?: for)?|google|सर्च) (.{1,400})$").matcher(raw);
-        if(search.matches())return new Command(Kind.SEARCH,search.group(1).trim());
-        Matcher map=Pattern.compile("(?is)^(?:map(?:s)?|directions to|नक्शा) (.{1,300})$").matcher(raw);
-        if(map.matches())return new Command(Kind.MAP,map.group(1).trim());
+        Matcher search=SEARCH.matcher(raw);
+        if(search.matches())return new Command(Kind.SEARCH,trimSpace(search.group(1)));
+        Matcher map=MAP.matcher(raw);
+        if(map.matches())return new Command(Kind.MAP,trimSpace(map.group(1)));
         Matcher t=TIMER.matcher(s);
         if((s.contains("timer")||s.contains("टाइमर")) && t.matches()){
             int n=Integer.parseInt(t.group(1));

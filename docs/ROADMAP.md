@@ -6,10 +6,10 @@ Product decisions: cloud AI default with explicit data-sharing control; optional
 |---|---|---|
 | 0 | Reproducible build, separate Play/Direct debug packages, source and tests | Initial validated builds |
 | 1 | Chat, six categories, adaptive language, local wake word from start | Chat/settings, multilingual preference engine, versioned UI packs and foreground personal wake prototype built; production validation pending |
-| 2 | AI gateway, dynamic model routing and analysis | Staging client/gateway built with mock tests; deployment, real provider and production sessions pending |
+| 2 | AI gateway, dynamic model routing and analysis | Staging client/gateway built. Opt-in installation sessions and durable SQLite budgets are staged; deployment, real provider and production enrollment pending |
 | 3 | Independent action validation, device/native integrations | Expanded native settings intents, recovery and revocable action approvals built. Broader integrations and device checks pending |
 | 4 | Phone-side browser research | Search, URL, map and weather handoffs. Public page previews show the source URL and support analysis of a selected excerpt. Live device checks pending. |
-| 5 | Voice and assistant role | One-shot STT/TTS code built; foreground acoustic template detector built; physical language/keyword accuracy, assistant role, background/screen-off pending |
+| 5 | Voice and assistant role | One-shot STT/TTS code built; foreground acoustic template detector and partial audio-read regression checks built; physical language/keyword accuracy, assistant role, background/screen-off pending |
 | 6 | Advanced automation | Research track; approved device capabilities and user-enable flows only. No bypass of OS safeguards or financial restrictions |
 | 7 | Adaptive language, private memory and corrections | Explicit aliases, local language/action preference learning, similarity-based route suggestions, failure suppression and optional history built; broader semantic learning pending |
 | 8 | Verified offline skills, scheduling, teach-by-demonstration | Initial 1–5 step safe routines and local result feedback built; automatic learning, recovery, timers/triggers pending |
@@ -21,15 +21,20 @@ Keep product UI focused. Features without implementation cannot be shown as work
 
 The earlier implementation-prompt document remains historical research. Privileged setup and security-sensitive suggestions in it are not part of this milestone.
 
+## Current integration checkpoint
+
+- The [navigation fix](https://github.com/alphaframehq/phonei/commit/dea0b8e242f7717f03cbdf3192fd2d101b3b707e) passed [all jobs](https://github.com/alphaframehq/phonei/actions/runs/52524951415), including four installed-app flows on both API 30 and API 36.
+- The current batch adds foreground wake audio-read handling, opt-in installation sessions [strict reader decoding](RESEARCH-READER.md), [language routing refinements](LANGUAGE-AND-PREFERENCES.md) and an [offline routine editor](OFFLINE-ROUTINES.md). These do not imply physical microphone verification, live provider readiness or an APK release. See [onboarding and client setup](GETTING-STARTED.md), the [wake verification note](FOREGROUND-WAKE.md) and [private session setup](../backend/README.md#revocable-installation-sessions-opt-in-staging).
+
 ## Upcoming delivery sequence
 
 | Batch | Work and acceptance criteria |
 |---|---|
 | 1. Device and approval verification | Cover Allow once, Always allow, individual revoke, reset, lock and unavailable apps on representative Android devices. Test temporary microphone grants and permission denial. |
 | 2. Phone-side research | Validate page previews, source links, selected excerpts and per-request cloud review on Android. Expand permitted static page coverage using the phone connection. |
-| 3. AI gateway and sessions | Verify real English, Hindi and Hinglish responses. Add per-install revocable sessions, quotas and timeout handling before public beta. |
+| 3. AI gateway and sessions | Verify real English, Hindi and Hinglish responses. Validate opt-in per-install revocable sessions, durable quotas, token isolation and timeout handling on private HTTPS staging before public beta. Build a separately authenticated, local-only operator panel for installation/session administration in the next batch. |
 | 4. Voice and wake | Measure foreground wake accuracy, CPU, battery and on-device language availability. Evaluate Android assistant role and supported background modes after foreground verification. |
-| 5. Routines and recovery | Add routine editing, test runs and step recovery. Evaluate scoped approval for each new capability before adding triggers. |
+| 5. Routines and recovery | Verify local routine editing on hardware; add test runs and step recovery. Evaluate scoped approval for each new capability before adding triggers. |
 | 6. Offline intelligence | Evaluate model size, latency and memory tiers. Add versioned local expert packs with rollback and regression checks. |
 | 7. Collective learning and release | Validate separate opt-in, minimized feedback, rollout controls, cross-device testing and release signing. |
 

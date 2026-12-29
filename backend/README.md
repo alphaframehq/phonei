@@ -5,15 +5,87 @@ Requires Python 3.10+. Set these secrets through your server's environment or se
 - PHONEI_PROVIDER_BASE — a fixed HTTPS Chat Completions-compatible base URL, including its API version path (e.g. /v1).
 - PHONEI_PROVIDER_KEY — the provider's secret.
 - PHONEI_MAIN_MODEL — model identifier. Optionally PHONEI_FAST_MODEL and PHONEI_ANALYSIS_MODEL.
-- PHONEI_ACCESS_TOKEN — randomly generated staging access token, at least 24 characters. The app's development server dialog expects this access token, not the provider key. Do not publish it.
-- PHONEI_DAILY_CALLS — process-local global call cap (default 100).
+- PHONEI_ACCESS_TOKEN — randomly generated shared staging access token, at least 24 characters. Ignored when session mode is configured. Do not publish it.
+- PHONEI_DAILY_CALLS — global call cap (default 100). Durable in session mode; process-local in shared staging mode.
+- PHONEI_SESSION_DB — optional absolute pathname for a private SQLite file on persistent local storage. Enables installation sessions and disables the shared staging token.
+- PHONEI_INSTALL_DAILY_CALLS — per-installation cap in session mode (default 20), in addition to the global cap.
 - PORT — loopback port (default 8080).
 
-Run: `python3 backend/server.py`. Use an HTTPS reverse proxy pointing to 127.0.0.1:8080, with request-body, connection and rate limits. Do not expose the underlying HTTP port. Filter logs on the reverse proxy too. Set the origin and temporary access token under Settings → AI & intelligence.
+Run: `python3 backend/server.py`. Use an HTTPS reverse proxy pointing to 127.0.0.1:8080, with request-body, connection and rate limits. Do not expose the underlying HTTP port. Filter logs on the reverse proxy too. Set the origin and temporary access token under Settings → Intelligence router → Development AI server.
 
 Run tests: `cd backend && python3 -m unittest -v`.
 
-The gateway rejects unknown fields, sensitive-pattern matches, oversized inputs, duplicate IDs and over-budget requests before inference. Provider redirects are disabled. It sends only one approved prompt and returns text. Tests inject a fake provider; they do not contact a billed provider. Provider selection, retention/terms, actual response validation, latency and price need a credentialed smoke test. The process-local cap and shared staging token are **not a public production auth or billing system**. Before release, deploy durable rate limits and quotas, revocable per-install sessions, report handling, token rotation, audit monitoring and TLS verification. Restrict staging access to trusted testers.
+The gateway rejects unknown fields, sensitive-pattern matches, oversized inputs, duplicate IDs and over-budget requests before inference. Provider redirects are disabled. It sends only one approved prompt and returns text. Tests inject a fake provider; they do not contact a billed provider. Provider selection, retention/terms, actual response validation, latency and price need a credentialed smoke test. Neither mode is a public production auth or billing system. Before a public release, add enrollment and abuse controls, cross-host rate limiting, report handling, audit monitoring and TLS verification. Restrict staging access to trusted testers.
+
+## Revocable installation sessions (opt-in staging)
+
+Create a private directory on the gateway host, owned by the gateway service account.
+Set `PHONEI_SESSION_DB` to a file in that directory (use the same path for the
+process and operator CLI), and run the gateway with a persistent local volume.
+If no file exists, it is created with owner-only permissions. Do not use a
+network share or give unrelated users directory access.
+
+As the gateway service account, issue one token per test installation:
+
+```bash
+export PHONEI_SESSION_DB=/private/phonei/sessions.sqlite3
+python3 backend/session_store.py issue --ttl-hours 24
+```
+
+Keep the returned installation ID for later rotation/revocation. Share the token
+through a secure channel, and enter it in the existing Android AI settings token
+field, not as the upstream provider API key. The token is shown once; do not
+copy it to shared logs, tickets or shell history. There is no public enrollment
+endpoint and no Android app update is required for the existing staging field.
+
+```bash
+python3 backend/session_store.py issue --install-id INSTALLATION_UUID --ttl-hours 24
+python3 backend/session_store.py revoke INSTALLATION_UUID
+```
+
+Rotation invalidates the previous token and preserves the installation's usage.
+Revocation or expiry blocks new requests, but does not cancel a provider call
+already reserved. Invalid, expired and revoked tokens receive the same 401.
+Session storage issues yield a generic 503 without forwarding any text.
+
+Both quotas and duplicate request IDs are checked atomically across processes
+using the same database. Limits reset at midnight UTC; each installation can
+use a given request ID only once that day, even after restart or rotation.
+Provider failures still count, so do not automatically resubmit a failed prompt
+with a fresh ID. Reservations from prior days are removed during normal use.
+The store retains only a token digest, its expiration and installation ID, plus
+current-day quota metadata. It contains no prompts, responses, history,
+IP addresses or provider keys. In-flight concurrency remains process-local,
+and a multi-host deployment needs a shared quota/abuse-control design.
+
+Implementation references: [Python secure token generation](https://docs.python.org/3.12/library/secrets.html)
+and [SQLite transaction semantics](https://sqlite.org/lang_transaction.html).
+
+## Existing app/client contract
+
+1. The operator gives the tester the gateway HTTPS origin and an installation
+   token. In Android, enter both under **Settings → Intelligence router → Development AI server** in the
+   **Development server** dialog. The app keeps the token in memory only, so
+   re-enter it after restarting the app. A changed HTTPS origin clears the old
+   token and requires a newly entered token; pending requests are cancelled on
+   saving gateway settings. Never enter the model provider API key.
+2. After user review and consent, call an existing `POST /v1/ai/respond`,
+   `/v1/ai/route`, `/v1/ai/analyze` or `/v1/ai/localize` endpoint with
+   `Authorization: Bearer <installation-token>` and JSON
+   `{"text":"…","language":"Auto","request_id":"<canonical UUID>"}`.
+   A response has `{"request_id":"…","text":"…"}`. There are no new
+   device permissions, client headers or public session endpoints.
+3. A 401 means the user should replace the access token; 409 means the
+   request ID was already used; 429 signals the call/concurrency limit;
+   502 means provider failure and 503 means session storage failure. Do not
+   auto-replay a request with a new ID after an uncertain outcome. Offline
+   local actions are independent of the gateway.
+
+Verification: run `cd backend && python3 -m unittest -v`. This exercises the
+shared staging flow and session mode over loopback HTTP, temporary SQLite
+persistence, atomic duplicates, quotas, rotation, revocation, expiry and
+storage failure, with a fake provider. A real HTTPS deployment, live Android
+session onboarding and billed provider behavior have not been verified.
 
 ## Language API and UI packs
 Conversation requests accept Auto plus English, Hindi, Hinglish, bn, mr, gu, ta, te, kn, ml, pa, ur, or, as, es, fr, de, pt, ar, id, and ja. Auto asks the provider to match the latest prompt's language and script. There is no server-side device control. The client and gateway share the versioned static catalog at assets/ui_catalog.json. Deploy it alongside the backend in the repository tree.

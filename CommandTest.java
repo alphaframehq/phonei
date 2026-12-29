@@ -3,7 +3,7 @@ public class CommandTest {
     static int count;
     static void check(String input,String result){
         Command c=Command.parse(input);
-        if(!(c.kind+":"+c.value).equals(result)) throw new AssertionError(input);
+        if(!(c.kind+":"+c.value).equals(result)) throw new AssertionError(input+" expected "+result+" got "+c.kind+":"+c.value);
         count++;
     }
     static short[] tone(int frequency){
@@ -81,6 +81,60 @@ public class CommandTest {
         check("minuteur de 181 minutes","UNKNOWN:0");
         check("مؤقت لمدة ٠ دقائق","UNKNOWN:0");
         check("buka kamera lalu kirim sms","UNKNOWN:0");
+        check("Hey\u00a0Phonei,\u202fabre\u00a0la calculadora！","CALCULATOR:0");
+        check("timer \ud835\udfdd min","TIMER:5");
+        check("３分のタイマー。","TIMER:3");
+        check("افتح\u00a0الإعدادات","SETTINGS:0");
+        check("東京を検索。","SEARCH:0");
+        check("suche\u00a0nach\u202fCafe\u0301 de Paris?","SEARCH:0");
+        check("directions\u00a0to\u202fNew Delhi","MAP:0");
+        check("Hey Phonei, search\u00a0for\u202fCafé du Monde!","SEARCH:0");
+        check("pesquise\u202fpor\u00a0Museu do Amanhã","SEARCH:0");
+        for(String unsafe:new String[]{"suche nach","pesquise por","search for","busca\u202f","don't open camera",
+            "n’ouvre pas la calculatrice","öffne die kamera nicht","não abra a câmera",
+            "لا تفتح الكاميرا","カメラを開かないで。","abre la cámara y abre los ajustes"})
+            check(unsafe,"UNKNOWN:0");
+        for(String compound:new String[]{
+            "search for cafés; open camera","map Delhi; abre la cámara","search for cafés\nOpen calculator",
+            "search for Delhi；settings","search for القاهرة؛افتح الإعدادات","カメラを開いて、東京を検索",
+            "東京を検索。設定を開く","search cats\u2028open calculator","Search cats; not a command; open camera"})
+            check(compound,"UNKNOWN:0");
+        for(String literal:new String[]{
+            "Search for cats and open camera reviews","Search for cats; dogs","東京、京都を検索",
+            "Search for \"cats; open camera\"","Search for café; opening hours","Search Open camera"})
+            check(literal,"SEARCH:0");
+        check("SMS 9876543210: Arrive at 5; open camera","SMS:0");
+        check("Open https://example.org/a;camera?q=open%20calculator","URL:0");
+        if(!Command.parse("Search for cats; dogs").arg.equals("cats; dogs")
+            || !Command.parse("東京、京都を検索").arg.equals("東京、京都")
+            || !Command.parse("SMS 9876543210: Arrive at 5; open camera").body.equals("Arrive at 5; open camera")
+            || !Command.parse("Open https://example.org/a;camera?q=open%20calculator").arg.equals("https://example.org/a;camera?q=open%20calculator"))
+            throw new AssertionError("compound guards must preserve valid literal payloads");
+        RequestRouter.Decision compoundPlan=RequestRouter.plan("search cats; abre la cámara",false,
+            java.util.Collections.emptyMap(),java.util.Collections.emptyMap(),true,false);
+        if(compoundPlan.route!=RequestRouter.Route.OFFLINE_ONLY)
+            throw new AssertionError("compound request must not become a partial local action");
+        if(!Command.parse("suche\u00a0nach\u202fCafe\u0301 de Paris?").arg.equals("Cafe\u0301 de Paris?")
+            || !Command.parse("東京を検索。").arg.equals("東京")
+            || !Command.parse("Search for for").arg.equals("for")
+            || !Command.parse("Hey Phonei, search\u00a0for\u202fCafé du Monde!").arg.equals("Café du Monde!"))
+            throw new AssertionError("Unicode command syntax must not rewrite payloads");
+        if(!LanguageEngine.detect("temporizador de 5 minutos","es-419").equals("es")
+            || !LanguageEngine.detect("temporizador de 5 minutos","pt-PT").equals("pt")
+            || !LanguageEngine.detect("temporizador de 5 minutos","fr").equals("Auto"))
+            throw new AssertionError("shared syntax only uses a matching language preference");
+        if(!LanguageEngine.detect("こんにちは東京","Auto").equals("ja")
+            || !LanguageEngine.detect("東京","Auto").equals("Auto")
+            || !LanguageEngine.detect("What does こんにちは mean?","Auto").equals("English")
+            || !LanguageEngine.detect("かきあ अआइ","Auto").equals("Auto")
+            || !LanguageEngine.detect("مرحبا","ar-SA").equals("ar")
+            || !LanguageEngine.detect("مجھے بتائیں","ar").equals("ur"))
+            throw new AssertionError("script evidence must be sufficient to infer a language");
+        if(!LanguageEngine.canonical("es-419").equals("es")
+            || !LanguageEngine.canonical("in-ID").equals("id")
+            || !LanguageEngine.canonical("es-?!").equals("Auto")
+            || !LanguageEngine.canonical("ko-KR").equals("Auto"))
+            throw new AssertionError("only well-formed supported locale tags can select a preference");
         if(!Command.parse("pesquise por Museu do Amanhã").arg.equals("Museu do Amanhã"))
             throw new AssertionError("global search preserves typed query");
         if(!LanguageEngine.detect("abre los ajustes","English").equals("es")
@@ -89,6 +143,15 @@ public class CommandTest {
         if(Command.safeCloudCandidate("mi contraseña es privada")
             || Command.safeCloudCandidate("パスワードは秘密")) throw new AssertionError("global secret filter");
         if(!LanguageEngine.detect("hola amigos","Auto").equals("Auto"))throw new AssertionError("ambiguous Latin script");
+        String ambiguousVote=LanguageEngine.detect("temporizador de 5 minutos","Auto");
+        if(!PreferenceProfile.add("",ambiguousVote,PreferenceProfile.LANGUAGES).isEmpty())
+            throw new AssertionError("ambiguous language does not enter the local preference profile");
+        RequestRouter.Decision globalPlan=RequestRouter.plan("Hey Phonei, abre la cámara。",false,
+            java.util.Collections.emptyMap(),java.util.Collections.emptyMap(),true,false);
+        if(globalPlan.route!=RequestRouter.Route.ACTION_REVIEW||globalPlan.command.kind!=Command.Kind.CAMERA)
+            throw new AssertionError("global local action still goes through review");
+        if(Command.safeCloudCandidate("mon mot\u00a0de passe est privé"))
+            throw new AssertionError("Unicode command spaces must not bypass private input filtering");
         String votes="";
         for(int i=0;i<3;i++)votes=PreferenceProfile.add(votes,"Hinglish",PreferenceProfile.LANGUAGES);
         if(!PreferenceProfile.winner(votes,PreferenceProfile.LANGUAGES).equals("Hinglish"))throw new AssertionError("preference confidence");
