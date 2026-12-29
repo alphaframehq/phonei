@@ -40,6 +40,7 @@ public class MainActivity extends Activity {
     VoiceMeter voiceMeter;
     View normalComposerControls;
     LinearLayout headerChrome;
+    ChatImeLayout chatImeLayout;
     Button voiceStop,connectAi,useAiInChat;
     TextView aiStatus,aiDetail,phoneActionStatus;
     enum EndpointTest { NOT_RUN, COMPLETE_TEXT, FAILED }
@@ -230,27 +231,21 @@ public class MainActivity extends Activity {
             if(inline)row.addView(tabs,1,new LinearLayout.LayoutParams(0,-2,1));
             else{headerChrome.addView(tabs,new LinearLayout.LayoutParams(-1,-2));gap(headerChrome,4);}
         }
-        root.addView(headerChrome,new LinearLayout.LayoutParams(-1,-2));gap(root,6);
+        gap(headerChrome,6);root.addView(headerChrome,new LinearLayout.LayoutParams(-1,-2));
     }
     void base(String title,boolean home){
         colors();
         LinearLayout shell=vertical();shell.setGravity(Gravity.CENTER_HORIZONTAL);shell.setBackgroundColor(bg);
-        headerChrome=null;aiStatus=null;aiDetail=null;phoneActionStatus=null;useAiInChat=null;
+        headerChrome=null;chatImeLayout=null;aiStatus=null;aiDetail=null;phoneActionStatus=null;useAiInChat=null;
         root=vertical();root.setBackgroundColor(bg);root.setLayoutDirection((uiLanguage().equals("ur")||uiLanguage().equals("ar"))&&uiPack.installed(uiLanguage())?View.LAYOUT_DIRECTION_RTL:View.LAYOUT_DIRECTION_LTR);
         int gutter=dp(UiDesign.horizontalGutter(availableWidth()));
         root.setPadding(gutter,dp(10),gutter,dp(10));
-        shell.setOnApplyWindowInsetsListener((v,i)->{
+        if(home)chatImeLayout=new ChatImeLayout(this,shell,root);
+        else shell.setOnApplyWindowInsetsListener((v,i)->{
             if(Build.VERSION.SDK_INT>=30){
                 android.graphics.Insets bars=i.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
                 android.graphics.Insets keyboard=i.getInsets(WindowInsets.Type.ime());
                 v.setPadding(bars.left,bars.top,bars.right,Math.max(bars.bottom,keyboard.bottom));
-                // On a short chat with the keyboard open, prioritize the editor and Send/Stop.
-                // Navigation returns when the IME closes; the draft stays in the same view.
-                if(home&&headerChrome!=null){
-                    boolean keyboardOpen=keyboard.bottom>bars.bottom;
-                    int remaining=getResources().getDisplayMetrics().heightPixels-bars.top-Math.max(bars.bottom,keyboard.bottom);
-                    headerChrome.setVisibility(keyboardOpen&&remaining<dp(360)?View.GONE:View.VISIBLE);
-                }
             }else v.setPadding(i.getSystemWindowInsetLeft(),i.getSystemWindowInsetTop(),i.getSystemWindowInsetRight(),i.getSystemWindowInsetBottom());
             return i;
         });

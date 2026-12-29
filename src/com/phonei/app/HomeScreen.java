@@ -42,7 +42,8 @@ final class HomeScreen {
         a.connectAi.setVisibility(!a.sharedDraft&&a.connectionNeedsSetup()?View.VISIBLE:View.GONE);
         boolean reflow=UiDesign.navColumns(a.availableWidth(),a.getResources().getConfiguration().fontScale)==2;
         indicator.addView(a.connectAi,reflow?new LinearLayout.LayoutParams(0,-2,1):new LinearLayout.LayoutParams(-2,-2));
-        a.root.addView(indicator,new LinearLayout.LayoutParams(-1,-2));a.gap(a.root,4);
+        LinearLayout statusChrome=a.vertical();statusChrome.addView(indicator,new LinearLayout.LayoutParams(-1,-2));a.gap(statusChrome,4);
+        a.root.addView(statusChrome,new LinearLayout.LayoutParams(-1,-2));
         LinearLayout composer=a.vertical();
         boolean inline=UiDesign.inlineChatChrome(a.availableWidth(),a.getResources().getConfiguration().screenHeightDp);
         LinearLayout composeRow=inline?a.horizontal():composer;
@@ -52,6 +53,7 @@ final class HomeScreen {
         a.input=new EditText(a);a.input.setTextColor(a.fg);a.input.setHintTextColor(a.muted);a.input.setTextSize(16);
         a.input.setBackgroundColor(android.graphics.Color.TRANSPARENT);a.input.setHint(a.tr("Ask Phonei anything…","Phonei से कुछ भी पूछें…"));
         a.input.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE);a.input.setMinHeight(a.dp(48));
+        a.input.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI|android.view.inputmethod.EditorInfo.IME_FLAG_NO_FULLSCREEN);
         // An expanding editor may scroll internally rather than cover Send/Stop above the IME.
         a.input.setMaxLines(UiDesign.editorLines(a.availableWidth(),a.getResources().getConfiguration().screenHeightDp,a.getResources().getConfiguration().fontScale));
         a.input.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(2000)});
@@ -83,6 +85,7 @@ final class HomeScreen {
         a.voiceStop=a.button(a.tr("Stop listening","सुनना रोकें"),true,v->{a.stopWake();a.stopSpeech();a.updateState(a.tr("Stopped","रोक दिया"));});
         a.voiceStop.setVisibility(View.GONE);composeRow.addView(a.voiceStop,inline?new LinearLayout.LayoutParams(0,-2,1):new LinearLayout.LayoutParams(-1,-2));
         a.root.addView(composer,new LinearLayout.LayoutParams(-1,-2));
+        if(a.chatImeLayout!=null)a.chatImeLayout.bind(a.headerChrome,statusChrome,a.input);
         a.root.setFocusableInTouchMode(true);a.root.requestFocus();
         if(a.messages.length()>0||a.workflow!=null||a.teaching!=null){ScrollView target=a.scroll;target.post(()->target.fullScroll(View.FOCUS_DOWN));}
     }

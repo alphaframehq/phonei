@@ -170,15 +170,47 @@ public final class PhoneiUxSmoke extends Instrumentation {
         info.flags|=AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS;ui.setServiceInfo(info);
         AccessibilityNodeInfo editor=field(root());
         if(editor==null||!editor.performAction(AccessibilityNodeInfo.ACTION_CLICK))throw new AssertionError("Could not focus composer for IME test");
-        Rect ime=new Rect();long limit=SystemClock.uptimeMillis()+6000;
-        while(SystemClock.uptimeMillis()<limit&&ime.isEmpty()){
+        // Input-method window appearance can precede app inset/layout settlement.
+        // Require three consecutive stable, *valid* actual native geometry samples.
+        // A consistently clipped control still fails; thresholds are unchanged.
+        Rect ime=new Rect(),viewport=new Rect(),lastEditor=new Rect(),lastSend=new Rect();
+        boolean observedIme=false;int stable=0,samples=0;
+        int minH=Math.round(48*getTargetContext().getResources().getDisplayMetrics().density);
+        int minEditorW=Math.round(100*getTargetContext().getResources().getDisplayMetrics().density);
+        long limit=SystemClock.uptimeMillis()+8000;
+        while(SystemClock.uptimeMillis()<limit){
+            Rect currentIme=new Rect(),currentViewport=new Rect(),currentEditor=new Rect(),currentSend=new Rect();
             for(AccessibilityWindowInfo window:ui.getWindows()){
-                if(window.getType()==AccessibilityWindowInfo.TYPE_INPUT_METHOD){window.getBoundsInScreen(ime);break;}
+                if(window.getType()==AccessibilityWindowInfo.TYPE_INPUT_METHOD){window.getBoundsInScreen(currentIme);break;}
             }
-            if(ime.isEmpty())SystemClock.sleep(150);
+            AccessibilityNodeInfo current=root();
+            AccessibilityNodeInfo currentField=field(current),currentAction=clickableAncestor(find(current,"Send ↑"));
+            if(!currentIme.isEmpty())observedIme=true;
+            boolean app=current!=null&&APP.equals(String.valueOf(current.getPackageName()));
+            if(app){current.getBoundsInScreen(currentViewport);currentViewport.bottom=Math.min(currentViewport.bottom,currentIme.top);}
+            if(currentField!=null)currentField.getBoundsInScreen(currentEditor);
+            if(currentAction!=null)currentAction.getBoundsInScreen(currentSend);
+            boolean valid=app&&!currentIme.isEmpty()&&currentField!=null&&currentAction!=null
+                &&currentField.isVisibleToUser()&&currentAction.isVisibleToUser()
+                &&currentEditor.width()>=minEditorW&&currentEditor.height()>=minH
+                &&currentSend.width()>=minH&&currentSend.height()>=minH
+                &&currentViewport.contains(currentEditor)&&currentViewport.contains(currentSend)
+                &&!Rect.intersects(currentEditor,currentSend)&&DRAFT.equals(fieldText());
+            boolean same=currentIme.equals(ime)&&currentViewport.equals(viewport)
+                &&currentEditor.equals(lastEditor)&&currentSend.equals(lastSend);
+            stable=valid?(same?stable+1:1):0;samples++;
+            ime.set(currentIme);viewport.set(currentViewport);lastEditor.set(currentEditor);lastSend.set(currentSend);
+            if(stable>=3)break;
+            SystemClock.sleep(140);
         }
-        if(ime.isEmpty())throw new AssertionError("Actual software keyboard window not observed; IME test unavailable");
-        Rect viewport=new Rect();root().getBoundsInScreen(viewport);viewport.bottom=Math.min(viewport.bottom,ime.top);
+        // Numeric synthetic geometry only; never record editor text, keyboard content or window dumps.
+        evidence("PHONEI_QA_IME_GEOMETRY "+new JSONObject().put("profile",profile).put("sdk",Build.VERSION.SDK_INT)
+            .put("observed",observedIme).put("stableValidSamples",stable).put("samples",samples)
+            .put("imeTopPx",ime.top).put("viewportBottomPx",viewport.bottom)
+            .put("editorHeightPx",lastEditor.height()).put("sendHeightPx",lastSend.height()).put("requiredHeightPx",minH));
+        if(!observedIme)throw new AssertionError("Actual software keyboard window not observed; IME test unavailable");
+        if(stable<3)throw new AssertionError("Actual IME geometry never settled safely: editor="+lastEditor+" send="+lastSend+" viewport="+viewport);
+        // Retain independent exact native bounds assertions on the final active tree.
         Rect edit=visibleBounds(field(root()),viewport,100,48,"composer above IME");
         Rect send=completeExpandedAction("Send ↑",viewport);
         noOverlap(new Rect[]{edit,send});
@@ -480,9 +512,40 @@ public final class PhoneiUxSmoke extends Instrumentation {
         try{ui.waitForIdle(300,2000);}catch(TimeoutException ignored){}
         waitPackage(APP);
     }
-    private void reopenWakeDialog(boolean shadeOpened){
-        if(shadeOpened&&packageName().contains("systemui"))ui.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK);
-        launch();settleWakeNavigation();
+    private String wakeReentrySurface() throws Exception{
+        String pkg=packageName();
+        if(APP.equals(pkg))return "APP";
+        if(pkg.isEmpty())return "EMPTY";
+        if(pkg.contains("systemui"))return "SYSTEM_UI";
+        return launcherPackage().equals(pkg)?"LAUNCHER":"OTHER";
+    }
+    private void reopenWakeDialog(boolean shadeOpened,String expectedPid) throws Exception{
+        // The test itself opened the shade. Its animation can outlive service
+        // silencing, even while the current accessibility root still says Home.
+        // Collapse only that test-opened shade and require a known destination.
+        if(shadeOpened){
+            shell("cmd statusbar collapse");
+            long until=SystemClock.uptimeMillis()+3500;int settled=0;
+            while(SystemClock.uptimeMillis()<until){
+                String surface=wakeReentrySurface();
+                if("APP".equals(surface)||"LAUNCHER".equals(surface)){if(++settled>=2)break;}
+                else settled=0;
+                SystemClock.sleep(140);
+            }
+            if(settled<2){
+                evidence("PHONEI_QA_WAKE_REENTRY shadeOpened=true surface="+wakeReentrySurface()+" sameProcess="+expectedPid.equals(ownPid()));
+                throw new AssertionError("Test-opened notification shade did not settle away");
+            }
+        }
+        if(!expectedPid.equals(ownPid()))throw new AssertionError("Wake app process changed before reentry");
+        // Real explicit launch, never force-stop/reinstall/retry around a crash.
+        try{launch();settleWakeNavigation();}
+        catch(AssertionError failure){
+            evidence("PHONEI_QA_WAKE_REENTRY shadeOpened="+shadeOpened+" surface="+wakeReentrySurface()+" sameProcess="+expectedPid.equals(ownPid()));
+            throw failure;
+        }
+        if(!expectedPid.equals(ownPid()))throw new AssertionError("Wake app process changed during reentry");
+        evidence("PHONEI_QA_WAKE_REENTRY shadeOpened="+shadeOpened+" surface=APP sameProcess=true");
         // An accepted accessibility click during a task/shade transition may be
         // stale. Re-query our actual row and require the real status modal.
         for(int attempt=0;attempt<3;attempt++){
@@ -551,6 +614,7 @@ public final class PhoneiUxSmoke extends Instrumentation {
             // A no-audio emulator can genuinely start the service, then safely stop on silencing.
             // Keep actual LISTENING/foreground evidence; never credit a missing notification click.
             boolean backgroundObserved=false,shadeOpened=false,stopClicked=false;
+            String expectedPid=ownPid();
             if(wakeForegroundService()){
                 if(!ui.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME))throw new AssertionError("Could not background app");
                 long bgUntil=SystemClock.uptimeMillis()+2000;
@@ -573,7 +637,7 @@ public final class PhoneiUxSmoke extends Instrumentation {
                 if(!stopClicked&&wakeForegroundService())throw new AssertionError("Active Phonei notification Stop was not clickable");
             }
             requireWakeService(false,4000);
-            reopenWakeDialog(shadeOpened);
+            reopenWakeDialog(shadeOpened,expectedPid);
             String end=observedWakeStatus(root());
             evidence("PHONEI_QA_WAKE_STATE "+end+" fgService="+wakeForegroundService());
             if(inputUnavailable(end)){

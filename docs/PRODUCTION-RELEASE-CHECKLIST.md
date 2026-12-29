@@ -118,3 +118,17 @@ exact-draft, research-cancel and tasks-return evidence for each.
 Its first installed TLS streaming fixture run failed after APK installation
 and synthetic fixture transfer; no valid success marker was observed.
 It remains an unresolved installed test, even though local TLS tests pass.
+
+## Native reentry and keyboard repair candidate
+The new chat viewport accounts for only residual insets when Android has already
+resized the window, reduces temporary chrome on cramped actual IME layouts, and
+keeps the same focused editor/draft. The full 48dp action size, 100dp editor
+width, non-overlap and actual visible IME geometry are still required; three
+stable valid samples and numeric-only failure geometry guard the test.
+The background wake QA closes only the shade it opened, requires known actual
+app or launcher surface and verifies the same app process before/after a real
+reentry. It does not mask a crash, skip a required Stop or claim acoustic success.
+The streaming fixture accepts only exactly one fixed synthetic PASS marker
+with instrumentation result -1 and successful adb, rejects duplicate/failure
+markers, and never emits raw logs or credentials. The real stream gate remains
+pending until a new installed job passes.
