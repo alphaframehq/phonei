@@ -50,6 +50,7 @@ public class MainActivity extends Activity {
     int bg,panel,line,fg,muted,accent,onAccent;
     UiDesign design;
     String page="home",devToken="";
+    final OfflinePackController offlinePacks=new OfflinePackController(this);
     final DevProviderSession devProviderSession=new DevProviderSession(run -> runOnUiThread(run));
     DevProviderDialog devProviderDialog;
     boolean devProviderEnabled(){return DevProviderDialog.allowed(this)&&devProviderSession.enabled();}
@@ -187,10 +188,11 @@ public class MainActivity extends Activity {
         stateBundle.putBoolean("analysis",sharedDraft);stateBundle.putString("researchSource",researchSource);stateBundle.putString("page",page);stateBundle.putStringArrayList("pageTrail",navigation.snapshot());
         stateBundle.putBoolean("routineStopped",workflow!=null&&!workflow.done());
     }
-    @Override protected void onResume(){super.onResume();foreground=true;if(pendingSpeech){pendingSpeech=false;listen(wake);}
+    @Override protected void onResume(){super.onResume();foreground=true;offlinePacks.resume();if(pendingSpeech){pendingSpeech=false;listen(wake);}
         else if(page.equals("home"))updateState(sharedDraft ? analysisStatus() : modeStatus());
     }
     @Override protected void onPause(){
+        offlinePacks.pause();
         closeDevProviderDialog();devProviderSession.disable();
         foreground=false;stopSpeech();stopReading();stopWake();cancelPack();cancelReader();
         if(activeDialog!=null){activeDialog.dismiss();activeDialog=null;}
@@ -198,7 +200,11 @@ public class MainActivity extends Activity {
         // A cloud response may finish after leaving the screen. Cancel and ignore it.
         cancelCloud();persist();super.onPause();
     }
-    @Override protected void onDestroy(){closeDevProviderDialog();devProviderSession.close();cloud.close();reader.close();personalWake.close();stopSpeech();if(tts!=null)tts.shutdown();super.onDestroy();}
+    @Override protected void onDestroy(){offlinePacks.close();closeDevProviderDialog();devProviderSession.close();cloud.close();reader.close();personalWake.close();stopSpeech();if(tts!=null)tts.shutdown();super.onDestroy();}
+    @Override protected void onActivityResult(int request,int result,Intent data){
+        super.onActivityResult(request,result,data);
+        offlinePacks.onActivityResult(request,result,data);
+    }
     @Override public void onBackPressed(){
         if(!page.equals("home"))backPage();
         else if(capturingWake){stopWake();updateState(tr("Stopped","रोक दिया"));}
@@ -738,6 +744,9 @@ public class MainActivity extends Activity {
             case "ai":
                 base(tr("Intelligence router","इंटेलिजेंस राउटर"),false);
                 choose(tr("Intelligence mode","बुद्धिमत्ता मोड"),"mode",new String[]{"Cloud","Offline"},"Cloud");
+                row(safety("Offline pack manager","ऑफ़लाइन पैक प्रबंधक"),
+                    safety("Verify signed data cache and previous trusted version; not active","हस्ताक्षरित डेटा कैश और पिछले सत्यापित संस्करण की जाँच; सक्रिय नहीं"),
+                    ()->offlinePacks.show());
                 row(tr("Development AI server","डेवलपमेंट AI सर्वर"),store.str("server","Not configured"),()->serverDialog());
                 if(DevProviderDialog.allowed(this)){
                     DevProviderSession.Review selected=devProviderSession.review();
