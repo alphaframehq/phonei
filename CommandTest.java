@@ -81,6 +81,84 @@ public class CommandTest {
         check("வானிலை","WEATHER:0");
         check("ترتیبات کھولیں","SETTINGS:0");
         check("কেমেৰা খোলক","CAMERA:0");
+        String[][] nativeControls={
+            {"Hindi","कैलकुलेटर खोलें","कैमरा खोलें","सेटिंग्स खोलें"},
+            {"mr","कॅल्क्युलेटर उघडा","कॅमेरा उघडा","सेटिंग्ज उघडा"},
+            {"bn","ক্যালকুলেটর খুলুন","ক্যামেরা খুলুন","সেটিংস খুলুন"},
+            {"gu","કેલ્ક્યુલેટર ખોલો","કેમેરા ખોલો","સેટિંગ્સ ખોલો"},
+            {"ta","கால்குலேட்டரை திற","கேமராவை திற","அமைப்புகளை திற"},
+            {"te","కాలిక్యులేటర్ తెరువు","కెమెరా తెరువు","సెట్టింగ్స్ తెరువు"},
+            {"kn","ಕ್ಯಾಲ್ಕುಲೇಟರ್ ತೆರೆಯಿರಿ","ಕ್ಯಾಮೆರಾ ತೆರೆಯಿರಿ","ಸೆಟ್ಟಿಂಗ್ಸ್ ತೆರೆಯಿರಿ"},
+            {"ml","കാൽക്കുലേറ്റർ തുറക്കൂ","ക്യാമറ തുറക്കൂ","ക്രമീകരണങ്ങൾ തുറക്കൂ"},
+            {"pa","ਕੈਲਕੁਲੇਟਰ ਖੋਲ੍ਹੋ","ਕੈਮਰਾ ਖੋਲ੍ਹੋ","ਸੈਟਿੰਗਾਂ ਖੋਲ੍ਹੋ"},
+            {"ur","کیلکولیٹر کھولیں","کیمرہ کھولیں","ترتیبات کھولیں"},
+            {"or","କାଲକୁଲେଟର ଖୋଲନ୍ତୁ","କ୍ୟାମେରା ଖୋଲନ୍ତୁ","ସେଟିଂସ୍ ଖୋଲନ୍ତୁ"},
+            {"as","কেলকুলেটৰ খোলক","কেমেৰা খোলক","ছেটিংছ খোলক"}};
+        for(String[] nativeLocale:nativeControls){
+            check(nativeLocale[1],"CALCULATOR:0");
+            check(nativeLocale[2],"CAMERA:0");
+            check(nativeLocale[3],"SETTINGS:0");
+            for(int i=1;i<nativeLocale.length;i++)
+                if(!LanguageEngine.detect(nativeLocale[i],"Auto").equals(nativeLocale[0]))
+                    throw new AssertionError("exact native locale evidence");
+        }
+        String[][] nativeWeatherCancel={
+            {"Hindi","मौसम दिखाएँ","रद्द करें","Hindi","Hindi"},
+            {"mr","हवामान","रद्द करा","Auto","mr"},
+            {"bn","আবহাওয়া","বাতিল","Auto","Auto"},
+            {"gu","હવામાન","રદ કરો","gu","gu"},
+            {"ta","வானிலை","ரத்து செய்","ta","ta"},
+            {"te","వాతావరణం","రద్దు చేయి","te","te"},
+            {"kn","ಹವಾಮಾನ","ರದ್ದುಮಾಡಿ","kn","kn"},
+            {"ml","കാലാവസ്ഥ","റദ്ദാക്കുക","ml","ml"},
+            {"pa","ਮੌਸਮ","ਰੱਦ ਕਰੋ","pa","pa"},
+            {"ur","موسم","منسوخ کریں","Auto","ur"},
+            {"or","ପାଣିପାଗ","ବାତିଲ କରନ୍ତୁ","or","or"},
+            {"as","বতৰ","বাতিল কৰক","as","as"}};
+        for(String[] sample:nativeWeatherCancel){
+            check(sample[1],"WEATHER:0");
+            check(sample[2],"CANCEL:0");
+            if(!LanguageEngine.detect(sample[1],"Auto").equals(sample[3])
+                || !LanguageEngine.detect(sample[2],"Auto").equals(sample[4]))
+                throw new AssertionError("native exact weather/cancel phrase parity");
+        }
+        for(String[] sample:new String[][]{
+            {"wifi ki settings kholo","WIFI:0","Hinglish"},
+            {"वाई-फ़ाई सेटिंग्स खोलें","WIFI:0","Hindi"},
+            {"वाई-फाई सेटिंग्स खोलें","WIFI:0","Hindi"},
+            {"bluetooth ki settings kholo","BLUETOOTH:0","Hinglish"},
+            {"ब्लूटूथ सेटिंग्स खोलें","BLUETOOTH:0","Hindi"},
+            {"phone settings kholo","SETTINGS:0","Hinglish"},
+            {"फ़ोन की सेटिंग्स खोलें","SETTINGS:0","Hindi"}}){
+            check(sample[0],sample[1]);
+            if(!LanguageEngine.detect(sample[0],"Auto").equals(sample[2]))
+                throw new AssertionError("native or mixed exact settings phrase parity");
+        }
+        String[][] sharedNative={{"हवामान","mr"},{"আবহাওয়া","bn"},{"موسم","ur"},{"বাতিল","as"}};
+        for(String[] shared:sharedNative){
+            if(Command.parse(shared[0]).kind==Command.Kind.UNKNOWN
+                || !LanguageEngine.detect(shared[0],"Auto").equals("Auto")
+                || !LanguageEngine.detect(shared[0],shared[1]).equals(shared[1]))
+                throw new AssertionError("single shared-script word must stay ambiguous in Auto");
+        }
+        if(!LanguageEngine.detect("بەتر","Auto").equals("Auto")
+            || !LanguageEngine.detect("বতৰ","Auto").equals("as")
+            || !LanguageEngine.detect("कॅमेरा उघडा","Hindi").equals("Hindi")
+            || !LanguageEngine.detect("کیمرہ کھولیں","ar").equals("ar")
+            || !LanguageEngine.detect("ক্যামেরা খুলুন","as").equals("as"))
+            throw new AssertionError("exact native evidence must not override supplied language");
+        check("हवामान","WEATHER:0");
+        check("আবহাওয়া","WEATHER:0");
+        check("موسم","WEATHER:0");
+        check("বাতিল","CANCEL:0");
+        if(!PreferenceProfile.add("",LanguageEngine.detect("हवामान","Auto"),PreferenceProfile.LANGUAGES).isEmpty())
+            throw new AssertionError("ambiguous native word must not enter learned profile");
+        RequestRouter.Decision nativeReview=RequestRouter.plan("ক্যামেরা খুলুন",false,
+            java.util.Collections.emptyMap(),java.util.Collections.emptyMap(),true,false);
+        RequestRouter.Decision nativeShared=RequestRouter.plan("ক্যামেরা খুলুন",true,
+            java.util.Collections.emptyMap(),java.util.Collections.emptyMap(),false,true);
+        if(nativeReview.route!=RequestRouter.Route.ACTION_REVIEW||nativeShared.route!=RequestRouter.Route.CLOUD_ANALYSIS)
+            throw new AssertionError("exact native language evidence cannot grant action authority");
         check("timer ৫ min","TIMER:5");
         check("કેમેરા ખોલો and call","UNKNOWN:0");
         check("wifi ki settings kholo","WIFI:0");
