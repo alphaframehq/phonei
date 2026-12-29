@@ -447,3 +447,26 @@ The existing proxy template denies this new route until separately reviewed;
 shared multi-process/replica scheduling, actual edge/mobile TLS and timeout/
 disconnect verification, user-approved live provider budget/profile and
 production release checks remain required.
+
+
+## Authenticated configured capability metadata
+
+`GET /v1/capabilities` is a bodyless, revocable-installation-bearer-only
+read endpoint on the private gateway. It reports version 1 operations,
+language codes, request size limits, and configured effective streaming target
+slots with `disabled`, `limited` (one or two of analysis/fast/main), or
+`configured` (all three) and exact NDJSON v1 envelope bounds. It does not call
+a model, reserve a request, consume quota, expose a provider URL/model/key or
+claim health; `provider_verification` is always `not_checked`. A configured
+target still needs real authorized provider/profile verification, and limited
+metadata cannot guarantee the selected prompt is stream-capable. The client
+must choose an explicit mode before spending, never automatically retry or
+fall back after a successful/uncertain/partial paid request.
+
+Responses are bounded to 4096 UTF-8 bytes, no-store, with 401 for missing,
+invalid, expired, revoked or staging bearer; 400 for invalid body/framing
+headers after authorization and 503 for unavailable private storage/metadata.
+Unknown/query paths do not match. The existing proxy template still denies
+this route; no public endpoint, actual provider configuration or deployment is
+added. `test_capabilities` and the OpenAPI regression use disposable local
+HTTP and assert no provider work or quota reservation.
