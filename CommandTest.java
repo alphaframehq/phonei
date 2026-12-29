@@ -183,6 +183,52 @@ public class CommandTest {
             throw new AssertionError("global local action still goes through review");
         if(Command.safeCloudCandidate("mon mot\u00a0de passe est privé"))
             throw new AssertionError("Unicode command spaces must not bypass private input filtering");
+        for(String confidential:new String[]{
+            "pass\u200bword: TEST_ONLY","ｐａｓｓｗｏｒｄ: TEST_ONLY","API key: TEST_ONLY",
+            "Bearer TEST_ONLY_NOT_A_TOKEN","session-id: TEST_ONLY","P.I.N.: TEST_ONLY",
+            "123.456","123\u200b456","१२३/४५६","पा\u200dसवर्ड TEST_ONLY","Authorization: TEST_ONLY",
+            "refresh_token: TEST_ONLY","private key: TEST_ONLY","api\u2060key: TEST_ONLY",
+            "123.45\u200c6","OTP TEST_ONLY","ｐｉｎ TEST_ONLY"}){
+            if(Command.safeCloudCandidate(confidential))
+                throw new AssertionError("privacy fixture was considered cloud-safe");
+            RequestRouter.Decision decision=RequestRouter.plan(confidential,false,
+                java.util.Collections.emptyMap(),java.util.Collections.emptyMap(),false,true);
+            if(decision.route!=RequestRouter.Route.PRIVATE_BLOCK)
+                throw new AssertionError("privacy fixture must not reach cloud review");
+        }
+        for(String normal:new String[]{"مرحبا كيف حالك","שלום עולם","क्\u200dषेत्र","Explain black holes",
+            "bearer bonds overview","A \u2067עברית\u2069 phrase","What time is 12:34:56?","how to classify café"}){
+            if(!Command.safeCloudCandidate(normal))throw new AssertionError("ordinary privacy-safe text was blocked");
+        }
+        for(String visuallyUnsafe:new String[]{"Search for A\u202eBC\u202c",
+            "SMS 5550100: A\u202eBC\u202c","Open https://example.org/a\u202eb\u202c",
+            "Read https://example.org/a\u202ab\u202c","Search for \u2066abc",
+            "Search for abc\u2069","Search for \u2066a\nb\u2069","Search for \ud800","Search hello"+((char)7)}){
+            check(visuallyUnsafe,"UNKNOWN:0");
+            if(Command.safeCloudCandidate(visuallyUnsafe))throw new AssertionError("unsafe review control reached cloud");
+            for(boolean external:new boolean[]{false,true}){
+                RequestRouter.Decision decision=RequestRouter.plan(visuallyUnsafe,external,
+                    java.util.Collections.emptyMap(),java.util.Collections.emptyMap(),false,true);
+                if(decision.route!=RequestRouter.Route.PRIVATE_BLOCK)
+                    throw new AssertionError("unsafe control reached a handoff");
+            }
+        }
+        if(Command.safeWebUrl("https://example.org/a\u202eb\u202c"))
+            throw new AssertionError("direct URL validation must reject unsafe bidi controls");
+        check("ｏｐｅｎ camera","UNKNOWN:0");
+        check("oрen camera","UNKNOWN:0"); // Cyrillic 'р', not Latin 'p'.
+        if(!Command.parse("Search for क्\u200dषेत्र").arg.equals("क्\u200dषेत्र")
+            || !Command.parse("Search for \u2067עברית\u2069").arg.equals("\u2067עברית\u2069")
+            || !Command.parse("SMS 5550100: नमस्ते 👩‍💻").body.equals("नमस्ते 👩‍💻"))
+            throw new AssertionError("privacy inspection must not rewrite literal native-script or emoji payloads");
+        RequestRouter.Decision safeQuery=RequestRouter.plan("Search for café",false,
+            java.util.Collections.emptyMap(),java.util.Collections.emptyMap(),false,true);
+        if(safeQuery.route!=RequestRouter.Route.ACTION_REVIEW)
+            throw new AssertionError("ordinary browser handoff still requires review");
+        RequestRouter.Decision safeExternal=RequestRouter.plan("Search for café",true,
+            java.util.Collections.emptyMap(),java.util.Collections.emptyMap(),false,true);
+        if(safeExternal.route!=RequestRouter.Route.CLOUD_ANALYSIS)
+            throw new AssertionError("external command-like text still remains analysis-only");
         String votes="";
         for(int i=0;i<3;i++)votes=PreferenceProfile.add(votes,"Hinglish",PreferenceProfile.LANGUAGES);
         if(!PreferenceProfile.winner(votes,PreferenceProfile.LANGUAGES).equals("Hinglish"))throw new AssertionError("preference confidence");

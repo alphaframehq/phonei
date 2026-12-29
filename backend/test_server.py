@@ -77,6 +77,28 @@ class GatewayTest(unittest.TestCase):
             self.assertEqual(self.request(body=p)[0], 400)
         self.assertEqual(self.fake.calls, [])
 
+    def test_privacy_guard_rejects_before_quota_and_preserves_original(self):
+        from test_privacy_guard import SENSITIVE_FIXTURES, UNSAFE_FORMAT_FIXTURES
+        request_id = str(uuid4())
+        for text in SENSITIVE_FIXTURES + UNSAFE_FORMAT_FIXTURES:
+            with self.subTest(text=repr(text)):
+                payload = self.payload(text)
+                payload["request_id"] = request_id
+                status, body = self.request(body=payload)
+                self.assertEqual(status, 400)
+                self.assertEqual(body, {"error": "Potentially sensitive text. Remove it before sending."})
+        self.assertEqual(self.fake.calls, [])
+        safe = "क्\u200dषेत्र, Ｃａｆｅ\u0301, A \u2067עברית\u2069 phrase"
+        payload = self.payload(safe)
+        payload["request_id"] = request_id
+        status, body = self.request(body=payload)
+        self.assertEqual(status, 200)
+        self.assertEqual(body["text"], "Test answer: " + safe)
+        self.assertEqual(self.fake.calls, [("respond", safe, "Auto")])
+        self.assertEqual(self.request()[0], 200)
+        self.assertEqual(self.request()[0], 200)
+        self.assertEqual(self.request()[0], 429)
+
     def test_localization_fixed_catalog(self):
         p=self.payload(CATALOG["version"]+":0");p["language"]="ta"
         status,body=self.request("/v1/ai/localize",p);self.assertEqual(status,200)

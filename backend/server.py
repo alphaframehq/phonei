@@ -5,7 +5,6 @@ import os
 import re
 import sqlite3
 import threading
-import unicodedata
 from pathlib import Path
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -15,6 +14,7 @@ from urllib.error import HTTPError, URLError
 from uuid import UUID
 
 from session_store import SessionStore
+from privacy_guard import sensitive
 
 MAX_BODY = 16_384
 MAX_TEXT = 2_000
@@ -52,7 +52,6 @@ def validate_translations(answer, chunk):
         return json.dumps(result,ensure_ascii=False)
     except (ValueError, TypeError) as exc:
         raise ProviderError("Invalid localization result") from exc
-PRIVATE = re.compile(r"\b(?:otp|password|passcode|pin|upi|banking|bank account|credit card|debit card|cvv|aadhaar)\b|आधार|पासवर्ड|ओटीपी|पिन|भुगतान|contraseña|mot de passe|passwort|senha|كلمة المرور|kata sandi|パスワード|[0-9](?:[0-9 ()-]*[0-9]){5,}", re.I)
 
 
 class InputError(Exception):
@@ -88,7 +87,7 @@ def validate_request(body, localization=False):
     text, language, request_id = body["text"], body["language"], body["request_id"]
     if not isinstance(text, str) or not text.strip() or len(text) > MAX_TEXT:
         raise InputError("Invalid text")
-    if not localization and PRIVATE.search("".join(str(unicodedata.decimal(c)) if c.isdecimal() else c for c in text)):
+    if not localization and sensitive(text):
         raise InputError("Potentially sensitive text. Remove it before sending.")
     if not isinstance(language, str) or language not in LANGUAGES:
         raise InputError("Invalid language")
