@@ -45,10 +45,7 @@ for variant in play direct; do
  fi
  printf '%s\n' "$permissions" | grep -Fq 'android.permission.POST_NOTIFICATIONS'
  receiver=$("$tools/aapt" dump xmltree "build/$variant.apk" AndroidManifest.xml | grep -A1 'A: android:name.*com.phonei.app.RoutineReminderReceiver')
- printf '%s\n' "$receiver" | grep -Eq 'A: android:exported.*0x0 | grep -E "package:|launchable-activity|uses-permission:"
-done
-python3 tests/reader/verify_reader_packaging.py --apk build/play.apk --apk build/direct.apk --deps "$out/reader-deps/jars"
-
+ printf '%s\n' "$receiver" | grep -Eq 'A: android:exported.*0x0$'
  "$tools/aapt" dump badging "build/$variant.apk" | grep -E "package:|launchable-activity|uses-permission:"
 done
 python3 tests/reader/verify_reader_packaging.py --apk build/play.apk --apk build/direct.apk --deps "$out/reader-deps/jars"
