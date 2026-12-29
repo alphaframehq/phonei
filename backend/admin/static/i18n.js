@@ -96,7 +96,19 @@
     logout_success: ["You have signed out.", "आपने साइन आउट कर लिया है।"],
     login_expired: ["Sign-in session expired. Try again.", "साइन इन का सत्र समाप्त हो गया है। फिर से कोशिश करें।"],
     read_only_list: ["This list is read only.", "यह सूची केवल पढ़ने के लिए है।"],
-    audit_pending: ["Audit entry pending", "ऑडिट प्रविष्टि लंबित है"]
+    audit_pending: ["Audit entry pending", "ऑडिट प्रविष्टि लंबित है"],
+    revoked_console: ["Revoked in this console", "इस कंसोल में पहुँच रद्द की गई"],
+    provider_roles: ["Provider roles", "प्रदाता की भूमिकाएँ"],
+    provider_role_main: ["Main", "मुख्य"],
+    provider_role_fast: ["Fast", "त्वरित"],
+    provider_role_analysis: ["Analysis", "विश्लेषण"],
+    provider_role_localize: ["Localization", "स्थानीयकरण"],
+    revoke_warning: ["A revoked token cannot start new calls. A call already reserved or in progress may finish; there is no automatic retry.", "रद्द किया गया टोकन नए अनुरोध शुरू नहीं कर सकता। पहले से आरक्षित या चल रहा अनुरोध पूरा हो सकता है; अपने आप दोबारा कोशिश नहीं की जाएगी।"],
+    session_help: ["The local session ends on expiry or server restart. Sign in again when needed.", "स्थानीय सत्र की अवधि खत्म होने या सर्वर दोबारा चालू होने पर सत्र समाप्त हो जाता है। ज़रूरत होने पर फिर साइन इन करें।"],
+    audit_note: ["This log covers actions in this console only.", "इस लॉग में केवल इस कंसोल की कार्रवाइयाँ दर्ज हैं।"],
+    scope_single: ["Single private staging deployment; no tenant management.", "एक निजी परीक्षण परिनियोजन; अलग-अलग टेनेंट के प्रबंधन की सुविधा नहीं है।"],
+    navigation: ["Navigation", "नेविगेशन"],
+    panel_preferences: ["Panel preferences", "पैनल की प्राथमिकताएँ"]
   });
 
   const storageKey = "phonei.admin.preferences.v1";
