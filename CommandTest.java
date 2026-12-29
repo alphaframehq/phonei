@@ -40,7 +40,7 @@ public class CommandTest {
             "set timer for five minutes; cancel","cancel five minute timer","alarm five am",
             "दो सेकंड का टाइमर लगाओ","एक मिनट का टाइमर मत लगाओ","शून्य मिनट का टाइमर लगाओ",
             "minus paanch minute ka timer lagao","paanch minute ka timer mat lagao",
-            "temporizador de cinco minutos","五分のタイマー","৫ মিনিটের টাইমার সেট করুন"})
+            "五分のタイマー","৫ মিনিটের টাইমার সেট করুন"})
             check(invalid,"UNKNOWN:0");
         if(!Command.parse("Search for five minute timer").arg.equals("five minute timer")
             || !Command.parse("SMS 9876543210: पाँच मिनट का टाइमर लगाओ").body.equals("पाँच मिनट का टाइमर लगाओ"))
@@ -89,6 +89,51 @@ public class CommandTest {
         check("Abre la calculadora","CALCULATOR:0");
         check("abre los ajustes","SETTINGS:0");
         check("temporizador de 5 minutos","TIMER:5");
+        String[] spanishWords={"un","dos","tres","cuatro","cinco","seis","siete","ocho","nueve","diez"};
+        String[] frenchWords={"une","deux","trois","quatre","cinq","six","sept","huit","neuf","dix"};
+        String[] portugueseWords={"um","dois","três","quatro","cinco","seis","sete","oito","nove","dez"};
+        for(int i=0;i<10;i++){
+            String expected="TIMER:"+(i+1);
+            check("temporizador de "+spanishWords[i]+(i==0?" minuto":" minutos"),expected);
+            check("minuteur "+(i==0?"d’":"de ")+frenchWords[i]+(i==0?" minute":" minutes"),expected);
+            check("temporizador de "+portugueseWords[i]+(i==0?" minuto":" minutos"),expected);
+        }
+        check("minuteur d'une minute","TIMER:1");
+        check("minuteur une minute","TIMER:1");
+        check("temporizador un minuto","TIMER:1");
+        check("temporizador um minuto","TIMER:1");
+        check("temporizador três minutos","TIMER:3");
+        for(String unknown:new String[]{"no temporizador de cinco minutos","não temporizador de cinco minutos",
+            "ne lance pas le minuteur de cinq minutes","temporizador de cinco segundos",
+            "minuteur de cinq secondes","temporizador de dois segundos","temporizador de cero minutos",
+            "temporizador de menos cinco minutos","minuteur de onze minutes","temporizador de onze minutos",
+            "temporizador de cinco minutos; abre la cámara","minuteur de cinq minutes et ouvre la calculatrice",
+            "temporizador de dois minutos e abra a câmera","temporizador de um minutos","temporizador de un minutos",
+            "minuteur d’une minutes","minuteur de une minute","temporizador de dos minuto",
+            "temporizador de dois minuto","minuteur de deux minute","cinco minutos","五分のタイマー"}){
+            check(unknown,"UNKNOWN:0");
+        }
+        if(!LanguageEngine.detect("temporizador de cinco minutos","Auto").equals("Auto")
+            || !LanguageEngine.detect("temporizador de seis minutos","Auto").equals("Auto")
+            || !LanguageEngine.detect("temporizador de cinco minutos","es").equals("es")
+            || !LanguageEngine.detect("temporizador de cinco minutos","pt").equals("pt")
+            || !LanguageEngine.detect("temporizador de cinco minutos","fr").equals("Auto")
+            || !LanguageEngine.detect("temporizador de dois minutos","Auto").equals("pt")
+            || !LanguageEngine.detect("temporizador de dos minutos","Auto").equals("es")
+            || !LanguageEngine.detect("minuteur de cinq minutes","Auto").equals("fr"))
+            throw new AssertionError("global word timer language ambiguity");
+        if(!Command.parse("busca temporizador de cinco minutos").arg.equals("temporizador de cinco minutos")
+            || !Command.parse("SMS 5550100: minuteur de cinq minutes").body.equals("minuteur de cinq minutes"))
+            throw new AssertionError("global timer number words must not rewrite text payloads");
+        RequestRouter.Decision globalSpoken=RequestRouter.plan("minuteur de cinq minutes",false,
+            java.util.Collections.emptyMap(),java.util.Collections.emptyMap(),true,false);
+        if(globalSpoken.route!=RequestRouter.Route.ACTION_REVIEW||globalSpoken.command.value!=5
+            ||ActionApproval.canRemember(globalSpoken.command,globalSpoken.directAction,false))
+            throw new AssertionError("global word timer still requires per-request action review");
+        RequestRouter.Decision externalGlobalSpoken=RequestRouter.plan("minuteur de cinq minutes",true,
+            java.util.Collections.emptyMap(),java.util.Collections.emptyMap(),false,true);
+        if(externalGlobalSpoken.route!=RequestRouter.Route.CLOUD_ANALYSIS)
+            throw new AssertionError("shared global timer phrase remains analysis only");
         check("busca Museo del Prado","SEARCH:0");
         check("ouvre la calculatrice","CALCULATOR:0");
         check("minuteur de 7 minutes","TIMER:7");
@@ -229,6 +274,31 @@ public class CommandTest {
             java.util.Collections.emptyMap(),java.util.Collections.emptyMap(),false,true);
         if(safeExternal.route!=RequestRouter.Route.CLOUD_ANALYSIS)
             throw new AssertionError("external command-like text still remains analysis-only");
+        String observedHinglish="";
+        for(String phrase:new String[]{"calculator kholo","camera kholo","wifi ki settings kholo",
+            "paanch minute ka timer lagao","Hey Phonei, Calculator kholo"}){
+            if(!LanguageEngine.detect(phrase,"Auto").equals("Hinglish")
+                    || !Command.reusable(Command.parse(phrase)))
+                throw new AssertionError("exact recognized Hinglish command should inform Auto: "+phrase);
+            observedHinglish=PreferenceProfile.add(observedHinglish,
+                LanguageEngine.detect(phrase,"Auto"),PreferenceProfile.LANGUAGES);
+        }
+        if(!PreferenceProfile.winner(observedHinglish,PreferenceProfile.LANGUAGES).equals("Hinglish")
+            || !LanguageEngine.detect("calculator kholo","English").equals("English")
+            || !LanguageEngine.detect("camera kholo","fr").equals("fr")
+            || !LanguageEngine.detect("Open camera","Auto").equals("English"))
+            throw new AssertionError("one-cue inference must respect explicit fallback and local learning");
+        for(String text:new String[]{"kholo","tell me what kholo means","Search for kholo",
+            "open https://example.org/kholo","SMS 5550100: kholo","Map kholo",
+            "camera mat kholo","camera and calculator kholo","search cats; camera kholo",
+            "Hey Phonei, Hey Phonei, calculator kholo"}){
+            if(LanguageEngine.detect(text,"Auto").equals("Hinglish"))
+                throw new AssertionError("new single-cue inference must not interpret unrecognized commands or payloads");
+        }
+        RequestRouter.Decision untrustedHinglish=RequestRouter.plan("calculator kholo",true,
+            java.util.Collections.emptyMap(),java.util.Collections.emptyMap(),false,true);
+        if(untrustedHinglish.route!=RequestRouter.Route.CLOUD_ANALYSIS)
+            throw new AssertionError("Hinglish shared text stays analysis-only");
         String votes="";
         for(int i=0;i<3;i++)votes=PreferenceProfile.add(votes,"Hinglish",PreferenceProfile.LANGUAGES);
         if(!PreferenceProfile.winner(votes,PreferenceProfile.LANGUAGES).equals("Hinglish"))throw new AssertionError("preference confidence");
@@ -249,6 +319,40 @@ public class CommandTest {
         java.util.Map<String,String> routes=new java.util.HashMap<>();
         routes.put("office mode","Open Wi-Fi settings");
         if(!"office mode".equals(RouteBook.suggest("office modes",routes)))throw new AssertionError("route suggestion");
+        for(String invalidAlias:new String[]{
+            "office\u200b mode","off\u202eice\u202c mode","ｏｐｅｎ camera","ｏｆｆｉｃｅ mode",
+            "offіce mode","offi\u034fce mode","office\u2067 mode\u2069","office\u200d mode",
+            "don't open camera","no office mode","office mode mat chalao","office mode; open camera",
+            "open camera and open calculator","office mode\nopen camera","設定を開く、電卓を開く"}){
+            if(RouteBook.validAlias(invalidAlias,"Open calculator"))
+                throw new AssertionError("ambiguous or opaque alias accepted: "+invalidAlias);
+        }
+        for(String normalAlias:new String[]{"Noida office","north office","office no 2","yoga mat",
+            "morning and evening","وضع المكتب","دفتر کا موڈ","कमरा मोड","क्\u200dषेत्र",
+            "office Москва","東京、大阪モード"}){
+            if(!RouteBook.validAlias(normalAlias,"Open calculator"))
+                throw new AssertionError("normal visible alias rejected: "+normalAlias);
+        }
+        for(String ambiguous:new String[]{"no office mode","don't office mode","do not office mode",
+            "office mode mat chalao","office mode nahi","office modes; open camera",
+            "office modes, open camera","office modes aur open camera","office modes and open camera",
+            "offіce modes","office\u200b modes"}){
+            if(RouteBook.suggest(ambiguous,routes)!=null)
+                throw new AssertionError("unsafe fuzzy suggestion: "+ambiguous);
+            RequestRouter.Decision d=RequestRouter.plan(ambiguous,false,routes,routes,true,false);
+            if(d.route==RequestRouter.Route.SUGGESTION_REVIEW||d.route==RequestRouter.Route.ACTION_REVIEW
+                    ||d.route==RequestRouter.Route.ROUTINE_REVIEW)
+                throw new AssertionError("ambiguous text unexpectedly reached a local route");
+        }
+        routes.put("morning and evening","Open calculator");
+        RequestRouter.Decision exactLiteral=RequestRouter.plan("morning and evening",false,routes,routes,true,false);
+        if(exactLiteral.route!=RequestRouter.Route.ACTION_REVIEW||exactLiteral.directAction)
+            throw new AssertionError("exact user-taught alias must remain separately reviewed");
+        RequestRouter.Decision externalAlias=RequestRouter.plan("morning and evening",true,routes,routes,false,true);
+        RequestRouter.Decision externalFuzzy=RequestRouter.plan("office modes",true,routes,routes,false,true);
+        if(externalAlias.route!=RequestRouter.Route.CLOUD_ANALYSIS||externalFuzzy.route!=RequestRouter.Route.CLOUD_ANALYSIS)
+            throw new AssertionError("untrusted shared text must not resolve or suggest a taught alias");
+        routes.remove("morning and evening");
         if(RouteBook.suggest("office mode send otp",routes)!=null||RouteBook.resolve("office modes",routes).kind!=Command.Kind.UNKNOWN)throw new AssertionError("fuzzy execution");
         if(RouteBook.resolve(" OFFICE   MODE ",routes).kind!=Command.Kind.WIFI) throw new AssertionError("alias");
         if(RouteBook.validAlias("send otp","open calculator")||RouteBook.validAlias("office mode","call 9876543210")||RouteBook.validAlias("open calculator","open wifi settings")) throw new AssertionError("unsafe alias");

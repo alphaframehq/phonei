@@ -1,5 +1,5 @@
 {
-  "version": "624dad3d2c85d6c4",
+  "version": "56a1b14bd2d5aabc",
   "chunks": [
     {
       "8ff25d03a130418e": " local commands, ",
@@ -126,6 +126,7 @@
       "dae8ccf0bf6a182f": "Memory & learning",
       "99af6606ff9d6cd5": "Menu",
       "642ec591f32ec2af": "Microphone active",
+      "2ef87d28a13fc181": "Microphone allowed. Tap Speak or Hey Phonei again.",
       "9d4bcf955238429c": "Microphone unavailable. Type a command.",
       "567f75a84fabc77d": "Microphone, voice and wake test",
       "db18382a249e0206": "New chat",
@@ -138,10 +139,10 @@
       "d15ac8dcc0d466c8": "No saved conversations yet.",
       "7a3335ec4d5fc41d": "No saved routines yet. Teach a phrase such as “Focus mode” for supported steps.",
       "4fbf07ca1181fc9a": "No words recognized.",
-      "2d8cb05b1389c092": "Not available on this device. Typing remains available.",
-      "f0b8b724232a0e53": "Not sent."
+      "2d8cb05b1389c092": "Not available on this device. Typing remains available."
     },
     {
+      "f0b8b724232a0e53": "Not sent.",
       "d5266f582d192224": "Off deletes saved chats. No automatic backup or upload.",
       "792e8eee8e539601": "Offline commands",
       "83b0e134df0b2951": "On-device recognizer available",
@@ -158,10 +159,10 @@
       "8cbda064f2035e74": "Open camera",
       "796e0952f46a1a3f": "Open data usage settings",
       "aebce560b35f33a4": "Open date and time settings",
-      "88cdb56256a6cd7d": "Open device workspace",
-      "8985a0088ec50fd0": "Open dialer for "
+      "88cdb56256a6cd7d": "Open device workspace"
     },
     {
+      "8985a0088ec50fd0": "Open dialer for ",
       "bd322ac7f01ec8f7": "Open display settings",
       "0aa909bf1c78e6ca": "Open link once",
       "10d47e4fdd392bae": "Open map for ",
@@ -178,10 +179,10 @@
       "dffe632455e91e01": "Page unavailable as static public text. Try opening it in your browser.",
       "baa5cdf8fbf9e4f3": "Pages and search requests use your phone connection. Send selected text to AI only after review.",
       "9742ae670568a6c0": "Past chats",
-      "af3aa35744c26de8": "Permissions & privacy",
-      "e415dd75bfddc6d8": "Phone-side search, map and weather handoffs. Static public HTTPS pages can be previewed on your device. No hidden login or automatic cloud upload."
+      "af3aa35744c26de8": "Permissions & privacy"
     },
     {
+      "e415dd75bfddc6d8": "Phone-side search, map and weather handoffs. Static public HTTPS pages can be previewed on your device. No hidden login or automatic cloud upload.",
       "39ea40d5daad2a42": "Phone-side web and research",
       "ffd3ed9836a16b71": "Phonei engines",
       "fff8508ab2f25c94": "Phonei notifications",
@@ -198,10 +199,10 @@
       "372c1ea329550204": "Read public web page?",
       "462e512a3fb40309": "Read replies aloud",
       "6748e3d01f5710aa": "Reading page on this phone…",
-      "5fa7aac5375c5815": "Ready",
-      "87fcf0a4a4a5818a": "Ready for the next recording?"
+      "5fa7aac5375c5815": "Ready"
     },
     {
+      "87fcf0a4a4a5818a": "Ready for the next recording?",
       "5f2b4645401ff893": "Record three samples of Hey Phonei",
       "02a7b29959010940": "Recovered routine. Review or check the previous result before continuing; nothing was replayed.",
       "43226bf039e77004": "Remove voice feature samples from this device",
@@ -218,10 +219,10 @@
       "f5dec5f3eed27036": "Review saved approvals",
       "3695794fc1dcfd61": "Review shared text",
       "ba62c2bdb9e8c6e3": "Review the message in your SMS app before sending.",
-      "87e6d00bbf53ec5a": "Revoke",
-      "c6847a4b8d9995c4": "Revoke all"
+      "87e6d00bbf53ec5a": "Revoke"
     },
     {
+      "c6847a4b8d9995c4": "Revoke all",
       "f85757d81d658acc": "Revoke all action approvals",
       "f14ae8be0bd89965": "Revoke all action approvals?",
       "fd03eaba4c15bd34": "Routine finished. You confirmed all results.",
@@ -238,10 +239,10 @@
       "99fc5a17e54bd2c1": "Search and read on your phone",
       "1ce7e07d16b9cd9f": "Search on this phone: ",
       "5e6895314d91c55d": "Select 1 to 2,000 characters of page text.",
-      "477fa53d9ae5f016": "Send once",
-      "cf44f017b47a9280": "Send to cloud AI?"
+      "477fa53d9ae5f016": "Send once"
     },
     {
+      "cf44f017b47a9280": "Send to cloud AI?",
       "bbc88634834fe2ca": "Send ↑",
       "9c8c1f93562676fe": "Set alarm for ",
       "74a883a037bc227f": "Settings",
@@ -258,10 +259,10 @@
       "d597ff3b380a9262": "Step succeeded · continue",
       "cae7d57bc067a514": "Stop",
       "94fa9b236332e81d": "Stop listening",
-      "1a4f630ac1b69fd0": "Stopped",
-      "a69c4dece144a46e": "Storage"
+      "1a4f630ac1b69fd0": "Stopped"
     },
     {
+      "a69c4dece144a46e": "Storage",
       "6725e7bbcd28f3a8": "System",
       "28c83220eb3316b6": "System settings",
       "c9dd42f1a022a79d": "Tap wake training again after granting microphone access.",
@@ -278,10 +279,10 @@
       "efb52e7172b77731": "Theme",
       "a02f1cea3c1d6c6e": "Thinking…",
       "4704b0d86c8b6f25": "This content is analysis only. Review it before choosing whether to send it to AI.",
-      "c9339e34a0ffdac3": "This file type cannot be previewed as page text.",
-      "92accd97d9f313de": "This page exceeds the on-device reader limit."
+      "c9339e34a0ffdac3": "This file type cannot be previewed as page text."
     },
     {
+      "92accd97d9f313de": "This page exceeds the on-device reader limit.",
       "3f3ba6e766e0e188": "This page redirects. You can open the source with your browser.",
       "48a2287852404be2": "This request contains potentially sensitive information. It was not sent to AI.",
       "44c9ca63f035d2e8": "This routine changed. Cancel and reopen it.",
@@ -298,10 +299,10 @@
       "dc3865c963978503": "Use a new phrase, not a built-in command.",
       "957812f86d5cb952": "Use first 2,000",
       "61f01dec23836d14": "Use page text",
-      "114a73bb44bd361e": "Use selected text",
-      "40b2e9d32f9441a3": "Use this saved route? Review before running."
+      "114a73bb44bd361e": "Use selected text"
     },
     {
+      "40b2e9d32f9441a3": "Use this saved route? Review before running.",
       "01a943e316621354": "Use up to 400 characters",
       "8413f6c3768c2a7c": "Use your own Phonei HTTPS server. This temporary token is never stored. Do not enter a provider API key.",
       "5cb12c9108011ff0": "Uses installed non-network TTS voices when available.",
@@ -318,10 +319,10 @@
       "a8fdc7a581d06ceb": "Wake training saved. Tap Hey Phonei to listen.",
       "a0bba63812466406": "Weather",
       "b960a8cf4c05940c": "What do you want to find?",
-      "3c418889218a9098": "Where to?",
-      "337253f2e8d4d14a": "Wi-Fi"
+      "3c418889218a9098": "Where to?"
     },
     {
+      "337253f2e8d4d14a": "Wi-Fi",
       "08b041935798fbf6": "You",
       "f72c72464f208a2a": "You can save up to 100 phrases.",
       "ee5ef73aae180f3e": "Your data",

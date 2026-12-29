@@ -4,11 +4,17 @@ This service accepts text for three AI roles and a bounded fixed-public-UI local
 Requires Python 3.10+. Set these secrets through your server's environment or secret manager:
 - PHONEI_PROVIDER_BASE — a fixed HTTPS Chat Completions-compatible base URL, including its API version path (e.g. /v1).
 - PHONEI_PROVIDER_KEY — the provider's secret.
-- PHONEI_MAIN_MODEL — model identifier. Optionally PHONEI_FAST_MODEL and PHONEI_ANALYSIS_MODEL.
+- PHONEI_MAIN_MODEL — model identifier. Optionally PHONEI_FAST_MODEL, PHONEI_ANALYSIS_MODEL and PHONEI_LOCALIZE_MODEL.
+- PHONEI_MAIN_PROFILE — operator-selected provider wire profile (default chat_legacy). Optional PHONEI_FAST_PROFILE, PHONEI_ANALYSIS_PROFILE and PHONEI_LOCALIZE_PROFILE inherit the main profile when unset.
+- PHONEI_PROVIDER_TIMEOUT_SECONDS — upstream blocking-operation timeout, 1–20 seconds (default 20); gateway also checks elapsed body-read time.
+- PHONEI_RESPONSE_TOKENS — output token cap for response/routing/analysis, 1–4096 (default 512).
+- PHONEI_LOCALIZATION_TOKENS — output token cap for fixed-catalog localization, 1–8192 (default 4096).
 - PHONEI_ACCESS_TOKEN — randomly generated shared staging access token, at least 24 characters. Ignored when session mode is configured. Do not publish it.
 - PHONEI_DAILY_CALLS — global call cap (default 100). Durable in session mode; process-local in shared staging mode.
 - PHONEI_SESSION_DB — optional absolute pathname for a private SQLite file on persistent local storage. Enables installation sessions and disables the shared staging token.
 - PHONEI_INSTALL_DAILY_CALLS — per-installation cap in session mode (default 20), in addition to the global cap.
+- PHONEI_ENABLE_INVITE_ACTIVATION — **default 0** (activation route absent). Use 1 only for explicitly approved private staging with session mode and restricted reverse-proxy access.
+- PHONEI_INVITE_ATTEMPTS_PER_MINUTE — durable global activation attempt ceiling, 1–120 per rolling 60 seconds (default 12).
 - PORT — loopback port (default 8080).
 
 Run: `python3 backend/server.py`. Use an HTTPS reverse proxy pointing to 127.0.0.1:8080, with request-body, connection and rate limits. Do not expose the underlying HTTP port. Filter logs on the reverse proxy too. Set the origin and temporary access token under Settings → Intelligence router → Development AI server.
@@ -61,6 +67,77 @@ and a multi-host deployment needs a shared quota/abuse-control design.
 Implementation references: [Python secure token generation](https://docs.python.org/3.12/library/secrets.html)
 and [SQLite transaction semantics](https://sqlite.org/lang_transaction.html).
 
+## Installation status API (no inference)
+
+In revocable installation mode, `GET /v1/session/status` requires the same
+`Authorization: Bearer <installation-token>` header as the AI routes. No request
+body or new permission is needed. Example (synthetic status):
+
+```json
+{
+  "status": "active",
+  "expires_at": "2026-01-02T12:00:00Z",
+  "remaining_calls": 17,
+  "quota_resets_at": "2026-01-02T00:00:00Z"
+}
+```
+
+Times are UTC. Remaining calls is a read-only snapshot of the lower of the
+installation and global daily allowances, never negative. It includes usage
+reserved for failures/uncertain calls, excludes any process concurrency/rate
+limits, and is not a guarantee that later requests will be admitted. Status
+does not use quota, reserve an ID or contact a model/provider; no installation
+ID, token, digest, other user details, provider key or prompt is returned.
+Invalid/missing, expired, revoked and shared staging credentials all receive
+generic 401; storage errors return a generic 503. Server responses use
+`Cache-Control: no-store`. An in-flight status snapshot does not replace the
+atomic authorization at the next inference reservation. The current APK does
+not call this endpoint yet.
+
+## Optional one-time private-staging invitations
+
+Activation is **off by default** and is not public self-registration. The
+operator alone creates invitations using the CLI on trusted private staging:
+
+```bash
+python3 backend/session_store.py invite-issue --ttl-minutes 15 --session-hours 24
+python3 backend/session_store.py invite-revoke INVITE_UUID
+```
+
+The issue command displays invitation ID, preassigned new installation UUID
+and high-entropy invitation token once. Keep IDs for later revocation; do
+not persist/print the token in CI logs or put it into URLs. Share it only
+through the approved secure onboarding channel. Invite lifetime is 1–60 minutes
+(default 15); resulting session lifetime is 1–720 hours (default 24).
+Pending invitations are revoked with invite-revoke; after activation, use
+normal installation revoke/rotate instead. If revocation races activation,
+verify the installation and revoke it if necessary.
+
+When session mode is configured **and** PHONEI_ENABLE_INVITE_ACTIVATION=1,
+the private endpoint accepts POST /v1/session/activate and a bounded UTF-8
+JSON body with exactly one field, `{"invitation":"<one-time token>"}`.
+No Authorization header is sent for activation; the invitation is the sole
+credential. A valid invitation is consumed and its new session issued in one
+SQLite transaction; both invite and session credentials are stored only as
+SHA-256 digests. Success returns only `access_token` (the freshly issued bearer)
+and `expires_at` once, with no-store; never replay/auto-retry activation if
+a response is lost. A fresh operator-approved invitation is then necessary.
+Invalid/malformed, expired, revoked and reused invitations return generic
+401; activation rate exhaustion 429, storage errors 503. Disabled activation
+returns 404; the route never calls a provider or spends inference quota.
+
+The global rolling 60-second attempt ceiling applies to all completed
+activation attempts (including malformed requests), is transactional and
+persists across gateway restarts/connections sharing the same SQLite file.
+No raw invitation, IP address or proxy-supplied identity is kept in the attempt
+ledger. The coarse global limiter can be exhausted by other callers: use
+private access plus reverse-proxy body/connection/rate limits; this is not a
+complete public abuse-control or per-tenant enrollment service. Do not expose
+this endpoint to an unrestricted internet audience. Production requires
+operator authentication/MFA, scoped invitations, robust access/abuse controls,
+audit and explicit client onboarding/consent. The Android app does not use
+this endpoint yet; the existing manual session onboarding remains available.
+
 ## Existing app/client contract
 
 1. The operator gives the tester the gateway HTTPS origin and an installation
@@ -86,6 +163,50 @@ shared staging flow and session mode over loopback HTTP, temporary SQLite
 persistence, atomic duplicates, quotas, rotation, revocation, expiry and
 storage failure, with a fake provider. A real HTTPS deployment, live Android
 session onboarding and billed provider behavior have not been verified.
+
+## Provider protocol profiles (explicit operator choice)
+
+All model slots use the same approved HTTPS provider base (include the API
+version path, not the completion endpoint). The operator chooses a model ID
+and profile for each slot; no capabilities are guessed from model names.
+
+| Profile | Path appended to base | Output cap parameter |
+|---|---|---|
+| chat_legacy (default) | /chat/completions | max_tokens |
+| chat_modern | /chat/completions | max_completion_tokens |
+| responses | /responses | max_output_tokens (store=false) |
+
+The fast/main/analysis routing heuristic is unchanged; localization uses its
+configured slot or the main model and profile. These are non-streaming,
+text-only profiles. Chat requires exactly one assistant choice with finish
+reason `stop`; Responses requires completed assistant output text and skips
+reasoning items. Explicit refusal, truncated/incomplete or malformed output,
+unexpected tool calls, duplicate JSON keys and oversized/invalid UTF-8 are
+rejected. The gateway validates the entire serialized UTF-8 success response
+(including JSON framing/escaping) against the Android 65,536-byte limit before
+returning it. The client still receives the existing request_id/text envelope.
+
+One upstream attempt is made per reserved request: no automatic retry, fallback
+or redirect. Upstream timeout maps to a generic 504, rate limiting to 503,
+unusable/refused/truncated results to safe 502 messages; raw provider error
+bodies, keys and reasoning are not forwarded. Failed/uncertain calls still
+consume the original quota/ID, and the same ID cannot be replayed.
+The urllib timeout applies to blocking operations; elapsed time is checked during
+body reads, but DNS/header/socket handling is not a guaranteed hard end-to-end
+deadline. A bounded production transport/reverse-proxy and resource limits
+remain deployment gates. Do not automatically resubmit after ambiguous failures.
+
+Model compatibility and billing/latency/retention are operator verification
+gates, not guaranteed by the protocol profile. Modern reasoning models may use
+hidden tokens toward the cap; an incomplete result is not shown as a finished
+answer. OpenAI Responses `store=false` does not guarantee zero provider retention.
+Use mock transport for development; live HTTPS/provider smoke requires approved
+credentials and spend.
+
+References: [Chat Completions request/response parameters](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create),
+[Responses API](https://developers.openai.com/api/reference/resources/responses/methods/create),
+[provider data controls](https://developers.openai.com/api/docs/guides/your-data),
+[urllib timeout semantics](https://docs.python.org/3/library/urllib.request.html).
 
 ## Conservative sensitive-text guard
 

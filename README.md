@@ -25,7 +25,7 @@ Verify source without packaging: `ANDROID_HOME=/path/to/sdk bash check.sh`. CI r
 Play and Direct have separate debug package IDs and the same current capabilities. No accessibility automation, ADB provisioning, notification reading, hidden recording, payment automation or security bypass. No public backend or live provider credentials provisioned.
 
 ## Build and emulator tests
-JDK 17/21, Android SDK 36, build-tools 36.0.0, ZIP, Python 3 and Bash. Run `bash build.sh` with ANDROID_HOME set. Outputs build/play.apk and build/direct.apk. The script runs pure Java regression checks, verifies the generated UI catalog, compiles, signs with a local development key and verifies permissions/signatures. Minimum Android 8 (API 26); runtime features vary by device. Keep release keys separate.
+JDK 17/21, Android SDK 36, build-tools 36.0.0, ZIP, Python 3 and Bash. The reader requires checked, pinned runtime JARs; see [dependency staging and transport verification](docs/RESEARCH-READER.md#implemented-transport-and-reproducible-dependency-staging). Run `bash build.sh` with ANDROID_HOME set. Outputs build/play.apk and build/direct.apk. The script runs pure Java regression checks, verifies the generated UI catalog, compiles, signs with a local development key and verifies permissions/signatures. Minimum Android 8 (API 26); runtime features vary by device. Keep release keys separate.
 
 Run `python3 scripts/ui_catalog.py` after edits to literal UI labels; `--check` verifies the committed catalog. Deploy the same version of assets/ui_catalog.json with backend/server.py.
 

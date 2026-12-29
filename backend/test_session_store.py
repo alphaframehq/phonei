@@ -66,6 +66,37 @@ class SessionStoreTest(unittest.TestCase):
         with closing(sqlite3.connect(self.path)) as db:
             self.assertEqual(db.execute("SELECT day FROM reservations").fetchall(), [("2026-01-02",)])
 
+    def test_status_read_only_effective_quota_expiry_and_rotation(self):
+        installation, first = self.sessions.issue(ttl_hours=2)
+        _, other = self.sessions.issue(ttl_hours=2)
+        initial = self.sessions.status(self.auth(first))
+        self.assertEqual(initial, {
+            "status": "active", "expires_at": "2026-01-02T01:00:00Z",
+            "remaining_calls": 2, "quota_resets_at": "2026-01-02T00:00:00Z",
+        })
+        self.assertEqual(self.sessions.status(self.auth(first)), initial)
+        with closing(sqlite3.connect(self.path)) as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM reservations").fetchone(), (0,))
+        self.assertEqual(self.reserve(other), 200)
+        self.assertEqual(self.reserve(other), 200)
+        self.assertEqual(self.sessions.status(self.auth(first))["remaining_calls"], 1)
+        self.assertEqual(self.sessions.reserve(self.auth(first), str(uuid4())), 200)
+        try:
+            self.assertEqual(self.sessions.status(self.auth(first))["remaining_calls"], 0)
+        finally:
+            self.sessions.release()
+        _, rotated = self.sessions.issue(installation, ttl_hours=2)
+        self.assertIsNone(self.sessions.status(self.auth(first)))
+        self.assertEqual(self.sessions.status(self.auth(rotated))["remaining_calls"], 0)
+        self.now += timedelta(hours=1)
+        self.assertEqual(self.sessions.status(self.auth(rotated))["remaining_calls"], 2)
+        self.assertEqual(self.sessions.status(self.auth(rotated))["quota_resets_at"], "2026-01-03T00:00:00Z")
+        self.now += timedelta(hours=1)
+        self.assertIsNone(self.sessions.status(self.auth(rotated)))
+        self.assertIsNone(self.sessions.status(self.auth("bad")))
+        self.assertTrue(self.sessions.revoke(installation))
+        self.assertIsNone(self.sessions.status(self.auth(rotated)))
+
     def test_per_install_limit_does_not_block_another_install(self):
         _, first = self.sessions.issue()
         _, second = self.sessions.issue()
@@ -140,6 +171,47 @@ class SessionGatewayTest(unittest.TestCase):
             )
             response = con.getresponse()
             return response.status, json.loads(response.read())
+
+    def get_status(self, token=None, *, duplicate=False, path="/v1/session/status"):
+        with closing(HTTPConnection("127.0.0.1", self.server.server_port, timeout=4)) as con:
+            con.putrequest("GET", path)
+            if token is not None:
+                con.putheader("Authorization", "Bearer " + token)
+                if duplicate:
+                    con.putheader("Authorization", "Bearer " + token)
+            con.endheaders()
+            response = con.getresponse()
+            return response.status, json.loads(response.read()), response.getheader("Cache-Control")
+
+    def test_session_status_http_auth_cache_and_no_provider_or_usage(self):
+        denied = (401, {"error":"Access denied"}, "no-store")
+        for token in (None, "wrong", self.staging_token):
+            self.assertEqual(self.get_status(token), denied)
+        self.assertEqual(self.get_status(self.token, duplicate=True), denied)
+        status, body, cache = self.get_status(self.token)
+        self.assertEqual(status, 200)
+        self.assertEqual(cache, "no-store")
+        self.assertEqual(set(body), {"status", "expires_at", "remaining_calls", "quota_resets_at"})
+        self.assertEqual(body["status"], "active")
+        self.assertEqual(body["remaining_calls"], 3)
+        self.assertNotIn(self.install, json.dumps(body))
+        self.assertNotIn(self.token, json.dumps(body))
+        self.assertEqual(self.get_status(self.token)[1], body)
+        self.assertEqual(self.get_status(self.token, path="/v1/session/status?x=irrelevant")[0], 404)
+        self.assertEqual(self.calls, [])
+        self.assertEqual(self.request()[0], 200)
+        self.assertEqual(self.get_status(self.token)[1]["remaining_calls"], 2)
+        self.assertEqual(len(self.calls), 1)
+        self.assertTrue(self.sessions.revoke(self.install))
+        self.assertEqual(self.get_status(self.token), denied)
+
+    def test_session_status_http_expired_and_store_unavailable(self):
+        self.sessions.now = lambda: datetime.now(timezone.utc) + timedelta(days=2)
+        self.assertEqual(self.get_status(self.token), (401, {"error":"Access denied"}, "no-store"))
+        self.path.rename(self.path.with_suffix(".saved"))
+        self.assertEqual(self.get_status(self.token), (503, {"error":"Session storage unavailable"}, "no-store"))
+        self.assertEqual(self.calls, [])
+        self.assertFalse(self.path.exists())
 
     def test_gateway_blocks_shared_revoked_and_sensitive_requests(self):
         self.assertEqual(self.request(token=self.staging_token)[0], 401)

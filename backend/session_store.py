@@ -9,18 +9,27 @@ import sqlite3
 import stat
 import threading
 from contextlib import closing, contextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from uuid import UUID, uuid4
 
 
 TOKEN = re.compile(r"Bearer (ps1_[A-Za-z0-9_-]{43})")
+INVITE_TOKEN = re.compile(r"pi1_[A-Za-z0-9_-]{43}")
 MAX_HOURS = 30 * 24
+MAX_INVITE_MINUTES = 60
+MAX_INVITE_ATTEMPTS = 120
 
 
 def digest_header(authorization):
     match = TOKEN.fullmatch(authorization)
     return hashlib.sha256(match[1].encode("ascii")).digest() if match else None
+
+
+def invitation_digest(value):
+    if not isinstance(value, str) or INVITE_TOKEN.fullmatch(value) is None:
+        return None
+    return hashlib.sha256(value.encode("ascii")).digest()
 
 
 def install_id(value):
@@ -66,6 +75,12 @@ class SessionStore:
                 "installation_id TEXT NOT NULL, request_id TEXT NOT NULL, "
                 "PRIMARY KEY (day, installation_id, request_id)) WITHOUT ROWID"
             )
+            db.execute(
+                "CREATE TABLE IF NOT EXISTS invitations (invite_id TEXT PRIMARY KEY, "
+                "installation_id TEXT UNIQUE NOT NULL, token_digest BLOB UNIQUE NOT NULL, "
+                "expires_at INTEGER NOT NULL, session_hours INTEGER NOT NULL)"
+            )
+            db.execute("CREATE TABLE IF NOT EXISTS invite_attempts (attempted_at REAL NOT NULL)")
 
     def _connect(self):
         return sqlite3.connect(self.path.absolute().as_uri() + "?mode=rw", uri=True, timeout=2)
@@ -98,20 +113,112 @@ class SessionStore:
                 "DELETE FROM sessions WHERE installation_id = ?", (install_id(installation),)
             ).rowcount == 1
 
+    def issue_invitation(self, ttl_minutes=15, session_hours=24):
+        """Operator-only creation; raw invitation returned once and never stored."""
+        if not isinstance(ttl_minutes, int) or not 1 <= ttl_minutes <= MAX_INVITE_MINUTES:
+            raise ValueError(f"Invitation duration must be 1–{MAX_INVITE_MINUTES} minutes")
+        if not isinstance(session_hours, int) or not 1 <= session_hours <= MAX_HOURS:
+            raise ValueError(f"Session duration must be 1–{MAX_HOURS} hours")
+        invitation, installation = str(uuid4()), str(uuid4())
+        token = "pi1_" + secrets.token_urlsafe(32)
+        with self._write() as db:
+            now = int(self.now().timestamp())
+            db.execute("DELETE FROM invitations WHERE expires_at <= ?", (now,))
+            db.execute(
+                "INSERT INTO invitations (invite_id, installation_id, token_digest, expires_at, session_hours) "
+                "VALUES (?, ?, ?, ?, ?)",
+                (invitation, installation, invitation_digest(token), now + ttl_minutes * 60, session_hours),
+            )
+        return invitation, installation, token
+
+    def revoke_invitation(self, invitation):
+        with self._write() as db:
+            return db.execute(
+                "DELETE FROM invitations WHERE invite_id = ?", (install_id(invitation),)
+            ).rowcount == 1
+
+    def redeem_invitation(self, token, attempts_per_minute=12):
+        """One transaction: spend a rate-limit slot, then consume and issue once.
+
+        The global rolling window is durable and shared by all connections and
+        does not trust caller-supplied IP/header values. Even malformed attempts
+        consume a slot. No provider calls or inference quota are involved.
+        """
+        if not isinstance(attempts_per_minute, int) or not 1 <= attempts_per_minute <= MAX_INVITE_ATTEMPTS:
+            raise ValueError("Invalid invitation attempt limit")
+        digest = invitation_digest(token)
+        with self._write() as db:
+            now = self.now().timestamp()
+            db.execute("DELETE FROM invite_attempts WHERE attempted_at <= ?", (now - 60,))
+            used = db.execute("SELECT COUNT(*) FROM invite_attempts").fetchone()[0]
+            if used >= attempts_per_minute:
+                return 429, None
+            db.execute("INSERT INTO invite_attempts (attempted_at) VALUES (?)", (now,))
+            row = db.execute(
+                "SELECT invite_id, installation_id, session_hours FROM invitations "
+                "WHERE token_digest = ? AND expires_at > ?", (digest, int(now)),
+            ).fetchone() if digest is not None else None
+            if row is None:
+                return 401, None
+            invitation, installation, session_hours = row
+            access_token = "ps1_" + secrets.token_urlsafe(32)
+            expires_at = int(now) + session_hours * 3600
+            db.execute(
+                "INSERT INTO sessions (installation_id, token_digest, expires_at) VALUES (?, ?, ?)",
+                (installation, digest_header("Bearer " + access_token), expires_at),
+            )
+            db.execute("DELETE FROM invitations WHERE invite_id = ?", (invitation,))
+        return 200, {
+            "access_token": access_token,
+            "expires_at": datetime.fromtimestamp(expires_at, timezone.utc).isoformat().replace("+00:00", "Z"),
+        }
+
     @staticmethod
-    def _active_install(db, digest, now):
-        row = db.execute(
-            "SELECT installation_id FROM sessions WHERE token_digest = ? AND expires_at > ?",
+    def _active_session(db, digest, now):
+        return db.execute(
+            "SELECT installation_id, expires_at FROM sessions WHERE token_digest = ? AND expires_at > ?",
             (digest, int(now.timestamp())),
         ).fetchone()
-        return row[0] if row else None
+
+    @staticmethod
+    def _usage(db, day, installation):
+        used = db.execute(
+            "SELECT COUNT(*) FROM reservations WHERE day = ?", (day,)
+        ).fetchone()[0]
+        install_used = db.execute(
+            "SELECT COUNT(*) FROM reservations WHERE day = ? AND installation_id = ?",
+            (day, installation),
+        ).fetchone()[0]
+        return used, install_used
 
     def authorized(self, authorization):
         digest = digest_header(authorization)
         if digest is None:
             return False
         with closing(self._connect()) as db:
-            return self._active_install(db, digest, self.now()) is not None
+            return self._active_session(db, digest, self.now()) is not None
+
+    def status(self, authorization):
+        """Authorized, read-only snapshot of effective daily allowance; no reservation."""
+        digest = digest_header(authorization)
+        if digest is None:
+            return None
+        with closing(self._connect()) as db:
+            db.execute("BEGIN")
+            now = self.now().astimezone(timezone.utc)
+            session = self._active_session(db, digest, now)
+            if session is None:
+                return None
+            installation, expires_at = session
+            used, install_used = self._usage(db, now.date().isoformat(), installation)
+            remaining = max(0, min(self.daily_calls - used, self.install_daily_calls - install_used))
+        reset_at = (now + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+        return {
+            "status": "active",
+            "expires_at": datetime.fromtimestamp(expires_at, timezone.utc).isoformat().replace("+00:00", "Z"),
+            "remaining_calls": remaining,
+            "quota_resets_at": reset_at.isoformat().replace("+00:00", "Z"),
+        }
 
     def reserve(self, authorization, request_id):
         """Check session again and reserve capacity atomically before a provider call."""
@@ -123,23 +230,18 @@ class SessionStore:
         reserved = False
         try:
             with self._write() as db:
-                now = self.now()
-                installation = self._active_install(db, digest, now)
-                if installation is None:
+                now = self.now().astimezone(timezone.utc)
+                session = self._active_session(db, digest, now)
+                if session is None:
                     return 401
+                installation = session[0]
                 day = now.date().isoformat()
                 if db.execute(
                     "SELECT 1 FROM reservations WHERE day = ? AND installation_id = ? AND request_id = ?",
                     (day, installation, request_id),
                 ).fetchone():
                     return 409
-                used = db.execute(
-                    "SELECT COUNT(*) FROM reservations WHERE day = ?", (day,)
-                ).fetchone()[0]
-                install_used = db.execute(
-                    "SELECT COUNT(*) FROM reservations WHERE day = ? AND installation_id = ?",
-                    (day, installation),
-                ).fetchone()[0]
+                used, install_used = self._usage(db, day, installation)
                 if used >= self.daily_calls or install_used >= self.install_daily_calls:
                     return 429
                 db.execute(
@@ -166,6 +268,11 @@ def main():
     issue.add_argument("--ttl-hours", type=int, default=24)
     revoke = commands.add_parser("revoke", help="Revoke a session")
     revoke.add_argument("install_id")
+    invite_issue = commands.add_parser("invite-issue", help="Issue a one-time onboarding invitation")
+    invite_issue.add_argument("--ttl-minutes", type=int, default=15)
+    invite_issue.add_argument("--session-hours", type=int, default=24)
+    invite_revoke = commands.add_parser("invite-revoke", help="Revoke a pending invitation")
+    invite_revoke.add_argument("invite_id")
     args = parser.parse_args()
     path = os.getenv("PHONEI_SESSION_DB")
     if not path:
@@ -175,10 +282,18 @@ def main():
         if args.command == "issue":
             installation, token = sessions.issue(args.install_id, args.ttl_hours)
             print(f"Installation ID: {installation}\nAccess token (shown once): {token}")
-        elif sessions.revoke(args.install_id):
-            print("Session revoked.")
+        elif args.command == "revoke":
+            if sessions.revoke(args.install_id):
+                print("Session revoked.")
+            else:
+                parser.exit(1, "No active or expired session found for this installation.\n")
+        elif args.command == "invite-issue":
+            invitation, installation, token = sessions.issue_invitation(args.ttl_minutes, args.session_hours)
+            print(f"Invitation ID: {invitation}\nInstallation ID: {installation}\nInvitation token (shown once): {token}")
+        elif sessions.revoke_invitation(args.invite_id):
+            print("Invitation revoked.")
         else:
-            parser.exit(1, "No active or expired session found for this installation.\n")
+            parser.exit(1, "No pending invitation found.\n")
     except (OSError, sqlite3.Error, ValueError) as exc:
         parser.exit(1, f"Session operation failed: {exc}\n")
 
