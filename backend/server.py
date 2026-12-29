@@ -3,6 +3,7 @@ import hmac
 import json
 import os
 import re
+import sqlite3
 import threading
 import unicodedata
 from pathlib import Path
@@ -12,6 +13,8 @@ from urllib.parse import urlsplit
 from urllib.request import Request, build_opener, HTTPRedirectHandler
 from urllib.error import HTTPError, URLError
 from uuid import UUID
+
+from session_store import SessionStore
 
 MAX_BODY = 16_384
 MAX_TEXT = 2_000
@@ -177,10 +180,22 @@ class CompatibleProvider:
             raise ProviderError("Provider unavailable") from exc
 
 
-def handler_for(access_token, provider, budget):
-    if not access_token or len(access_token) < 24:
-        raise ValueError("Set a high-entropy staging access token (at least 24 characters)")
-    auth = ("Bearer " + access_token).encode()
+def handler_for(access_token, provider, budget, *, sessions=None):
+    if sessions is None:
+        if not access_token or len(access_token) < 24:
+            raise ValueError("Set a high-entropy staging access token (at least 24 characters)")
+        auth = ("Bearer " + access_token).encode()
+
+        def authorized(supplied):
+            return hmac.compare_digest(supplied.encode(), auth)
+
+        def reserve(_supplied, request_id):
+            return budget.reserve(request_id)
+
+        release = budget.release
+    else:
+        # Intentional mode switch: a stale shared token cannot bypass per-install limits.
+        authorized, reserve, release = sessions.authorized, sessions.reserve, sessions.release
 
     class Handler(BaseHTTPRequestHandler):
         server_version = "Phonei/0.3"
@@ -217,8 +232,14 @@ def handler_for(access_token, provider, budget):
             if self.path != "/v1/ai/" + role or (role not in ROLES and role!="localize"):
                 self.reply(404, {"error": "Unknown endpoint"})
                 return
-            supplied = self.headers.get("Authorization", "").encode()
-            if not hmac.compare_digest(supplied, auth):
+            tokens = self.headers.get_all("Authorization", [])
+            supplied = tokens[0] if len(tokens) == 1 else ""
+            try:
+                allowed = authorized(supplied)
+            except sqlite3.Error:
+                self.reply(503, {"error": "Session storage unavailable"})
+                return
+            if not allowed:
                 self.reply(401, {"error": "Access denied"})
                 return
             if self.headers.get("Transfer-Encoding") or self.headers.get_content_type() != "application/json":
@@ -240,9 +261,14 @@ def handler_for(access_token, provider, budget):
                 self.reply(400, {"error": str(exc) if isinstance(exc, InputError) else "Invalid JSON"})
                 return
 
-            status = budget.reserve(request_id)
+            try:
+                status = reserve(supplied, request_id)
+            except sqlite3.Error:
+                self.reply(503, {"error": "Session storage unavailable"})
+                return
             if status != 200:
-                self.reply(status, {"error": "Duplicate request" if status == 409 else "Usage limit reached"})
+                error = {401: "Access denied", 409: "Duplicate request", 429: "Usage limit reached"}
+                self.reply(status, {"error": error[status]})
                 return
             try:
                 if role == "localize":
@@ -256,7 +282,7 @@ def handler_for(access_token, provider, budget):
             except ProviderError:
                 self.reply(502, {"error": "AI provider unavailable"})
             finally:
-                budget.release()
+                release()
 
     return Handler
 
@@ -267,8 +293,13 @@ def main():
         os.environ["PHONEI_MAIN_MODEL"], os.getenv("PHONEI_FAST_MODEL"),
         os.getenv("PHONEI_ANALYSIS_MODEL"),
     )
-    handler = handler_for(os.environ["PHONEI_ACCESS_TOKEN"], provider,
-                          Budget(int(os.getenv("PHONEI_DAILY_CALLS", "100"))))
+    daily = int(os.getenv("PHONEI_DAILY_CALLS", "100"))
+    db = os.getenv("PHONEI_SESSION_DB")
+    if db:
+        sessions = SessionStore(db, daily, int(os.getenv("PHONEI_INSTALL_DAILY_CALLS", "20")))
+        handler = handler_for(None, provider, None, sessions=sessions)
+    else:
+        handler = handler_for(os.environ["PHONEI_ACCESS_TOKEN"], provider, Budget(daily))
     port = int(os.getenv("PORT", "8080"))
     server = ThreadingHTTPServer(("127.0.0.1", port), handler)
     print(f"Phonei staging gateway listening on loopback:{port}", flush=True)
