@@ -53,6 +53,37 @@ final class Command {
         "(?: ?(am|pm))?(?: (?:baje|बजे))?(?: (?:ka |का )?(?:alarm|अलार्म))?(?: (?:lagao|लगाओ|set karo))?");
     private static final Pattern TIMER = Pattern.compile(
         "(?:(?:start |set )(?:a )?timer (?:for )?|timer )?([0-9]{1,3}) ?(?:m|min|mins|minutes?|मिनट)(?: (?:ka |का )?(?:timer|टाइमर))?(?: (?:lagao|लगाओ))?");
+    // Small, explicit timer-only spoken-number vocabulary. Never rewrite free text or payloads.
+    private static final String[] EN_MINUTES={"one","two","three","four","five","six","seven","eight","nine","ten"};
+    private static final String[] HI_MINUTES={"एक","दो","तीन","चार","पाँच|पांच","छह|छः","सात","आठ","नौ","दस"};
+    private static final String[] ROMAN_HI_MINUTES={"ek|aik","do","teen|tin","chaar|char","paanch|panch","chhe|chhah|chha","saat|sat","aath|ath","nau","das|dus"};
+    private static final String EN_WORD=numberGroup(EN_MINUTES);
+    private static final String HI_WORD=numberGroup(HI_MINUTES);
+    private static final String ROMAN_HI_WORD=numberGroup(ROMAN_HI_MINUTES);
+    private static final Pattern EN_SPOKEN_TIMER=Pattern.compile(
+        "(?:(?:(?:start |set )(?:a )?timer (?:for )?|timer )" + EN_WORD + " (?:min|mins|minutes?)|"
+        + EN_WORD + "(?: |-)minutes? timer)");
+    private static final Pattern HI_SPOKEN_TIMER=Pattern.compile(
+        HI_WORD + " मिनट (?:का )?टाइमर(?: (?:लगाओ|लगाएँ|लगाएं|लगाइए))?");
+    // "do minute timer" could be English; require a Hinglish marker in the timer grammar.
+    private static final Pattern ROMAN_HI_SPOKEN_TIMER=Pattern.compile(
+        ROMAN_HI_WORD + " minutes? (?:ka timer(?: lagao)?|timer lagao)");
+    private static String numberGroup(String[] words){
+        return "(" + String.join("|",words) + ")";
+    }
+    private static int spokenValue(String token,String[] words){
+        for(int i=0;i<words.length;i++)
+            if(token.matches("(?:" + words[i] + ")"))return i+1;
+        return 0;
+    }
+    private static int spokenMinutes(String text){
+        Matcher en=EN_SPOKEN_TIMER.matcher(text);
+        if(en.matches())return spokenValue(en.group(1)!=null?en.group(1):en.group(2),EN_MINUTES);
+        Matcher hi=HI_SPOKEN_TIMER.matcher(text);
+        if(hi.matches())return spokenValue(hi.group(1),HI_MINUTES);
+        Matcher roman=ROMAN_HI_SPOKEN_TIMER.matcher(text);
+        return roman.matches()?spokenValue(roman.group(1),ROMAN_HI_MINUTES):0;
+    }
     private static final Pattern DIAL = Pattern.compile("(?:dial|call|फोन|कॉल) (\\+?[0-9][0-9 -]{5,17}[0-9])");
     private static final Pattern SMS = Pattern.compile("(?is)(?:sms|message) (\\+?[0-9][0-9 -]{5,17}[0-9]):\\s*(.{1,500})");
     private static final Pattern SEARCH = Pattern.compile(
@@ -112,6 +143,8 @@ final class Command {
             int n=Integer.parseInt(t.group(1));
             if(n>0 && n<=180) return new Command(Kind.TIMER,n);
         }
+        int spoken=spokenMinutes(s);
+        if(spoken>0)return new Command(Kind.TIMER,spoken);
         Matcher m=CLOCK.matcher(s);
         if((s.contains("alarm")||s.contains("अलार्म")) && m.matches()){
             int h=Integer.parseInt(m.group(2)), min=m.group(3)==null?0:Integer.parseInt(m.group(3));
