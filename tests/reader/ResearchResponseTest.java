@@ -66,7 +66,83 @@ public final class ResearchResponseTest {
         reject(() -> ResearchResponse.inspect("text/plain; charset=UTF-16BE", null)
             .decode(withPrefix(little, 0xff, 0xfe)));
 
+        String ordinary = "العربية\u200f עברית शि\u200dक्\u200cष ā\u0301 🙂";
+        // Directional formatting remains visible while native glyphs/joiners stay intact.
+        String risky = "abc\u202Edef\u2067ghi\u2069\u0007\uFEFF";
+        ResearchPage reviewed = new ResearchPage("https://example.org/page", "A\u202E title",
+            risky + "\n" + ordinary);
+        expect("abc[U+202E]def[U+2067]ghi[U+2069][U+0007][U+FEFF]\nالعربية[U+200F] עברית शि\u200dक्\u200cष ā\u0301 🙂", reviewed.text);
+        expect("A title", reviewed.title);
+        expect(reviewed.text, reviewed.openingExcerpt());
+        expect(reviewed.text, reviewed.selectedExcerpt(0, reviewed.text.length()));
+        expect("", reviewed.selectedExcerpt(4, 11)); // cannot split generated marker
+        expect("[U+202E]", reviewed.selectedExcerpt(3, 11));
+        expect("A[U+D800]B", new ResearchPage("https://example.org/", "", "A\uD800B").text);
+
+        check(!ResearchPage.safeSourceUrl("https://example.org/a\u202Eb"));
+        check(!ResearchPage.safeSourceUrl("https://example.org/a\u2067b"));
+        check(ResearchPage.safeSourceUrl("https://example.org/a%E2%80%AEb"));
+        expect("https://example.org/a%E2%80%AEb",
+            new ResearchPage("https://example.org/a%E2%80%AEb", "", "visible").sourceUrl);
+
+        String padPreview = repeat('x', ResearchPage.PREVIEW_LIMIT-2);
+        ResearchPage markerClipped = new ResearchPage("https://example.org/", "", padPreview + "\u202Eafter");
+        expect(padPreview, markerClipped.text);
+        check(markerClipped.previewClipped);
+        String padExcerpt = repeat('x', ResearchPage.EXCERPT_LIMIT-2);
+        ResearchPage markerCut = new ResearchPage("https://example.org/", "", padExcerpt + "\u202Eafter");
+        expect(padExcerpt, markerCut.openingExcerpt());
+        expect("", markerCut.selectedExcerpt(ResearchPage.EXCERPT_LIMIT-1, ResearchPage.EXCERPT_LIMIT+1));
+        expect("[U+202E]", markerCut.selectedExcerpt(ResearchPage.EXCERPT_LIMIT-2, ResearchPage.EXCERPT_LIMIT+6));
+        String combining = "क" + repeat('\u0301', ResearchPage.PREVIEW_LIMIT+6);
+        ResearchPage boundedCombining = new ResearchPage("https://example.org/", "", combining);
+        check(boundedCombining.previewClipped && boundedCombining.text.length()==ResearchPage.PREVIEW_LIMIT);
+        expect(combining.substring(0, ResearchPage.EXCERPT_LIMIT), boundedCombining.openingExcerpt());
+        check(!boundedCombining.text.contains("[U+"));
+
+        String hidden = "visibleA<!-- <title>SECRET_COMMENT</title> -->"
+            + "<ScRiPt data-x='>'>SECRET_SCRIPT</sCrIpT>visibleB"
+            + "<style>SECRET_STYLE</style><noscript>SECRET_NOJS</noscript>"
+            + "<template><script>var x='</template>';</script><template>SECRET_NESTED</template>SECRET_TEMPLATE</template>"
+            + "<div hidden><div>SECRET_HIDDEN</div>SECRET_HIDDEN_TAIL</div>visibleC"
+            + "<span style='display : none !important'>SECRET_CSS</span>"
+            + "<span style='VISIBILITY:hidden'>SECRET_CSS2</span>"
+            + "<img hidden src='x'>visibleD<p title='hidden'>visibleE</p><div data-hidden='true'>visibleF</div>";
+        String markup = ResearchPage.staticMarkup(hidden,false);
+        check(!markup.contains("SECRET_"));
+        for(String visible : new String[]{"visibleA","visibleB","visibleC","visibleD","visibleE","visibleF"})
+            check(markup.contains(visible));
+        expect("before ", ResearchPage.staticMarkup("before<script>SECRET_UNCLOSED",false));
+        expect("before ", ResearchPage.staticMarkup("before<style>SECRET</stylesheet>SECRET",false));
+        expect("before ", ResearchPage.staticMarkup("before<template><template>SECRET</template>SECRET",false));
+        expect("before ", ResearchPage.staticMarkup("before<div hidden>SECRET<div>SECRET</div>",false));
+        expect("before ", ResearchPage.staticMarkup("before<!-- SECRET_UNCLOSED",false));
+        expect("before", ResearchPage.staticMarkup("before<script data-x='unterminated",false));
+        // A large malformed raw closer must not repeatedly rescan the remaining page.
+        StringBuilder malformed=new StringBuilder("before<script>");
+        for(int i=0;i<20000;i++)malformed.append("</script x='SECRET");
+        expect("before ", ResearchPage.staticMarkup(malformed.toString(),false));
+        String hugeStyle="<div style='"+repeat(';',200000)+"'>visible</div>";
+        expect(hugeStyle, ResearchPage.staticMarkup(hugeStyle,false));
+
+        String head = "<head><!-- <title>SECRET_COMMENT</title> -->"
+            + "<script>var x='<title>SECRET_SCRIPT</title>'</script>"
+            + "<title>Real title</title></head><p>body</p>";
+        String titleMarkup=ResearchPage.staticMarkup(head,true);
+        check(titleMarkup.contains("<title>Real title</title>")&&!titleMarkup.contains("SECRET_"));
+        String bodyMarkup=ResearchPage.staticMarkup(titleMarkup,false);
+        check(bodyMarkup.contains("<p>body</p>")&&!bodyMarkup.contains("Real title"));
+
         System.out.println(checks + " research reader representation checks passed");
+    }
+
+    private static String repeat(char c,int n) {
+        char[] data=new char[n];Arrays.fill(data,c);return new String(data);
+    }
+
+    private static void check(boolean value) {
+        if(!value)throw new AssertionError("Reader preview assertion " + (checks+1) + " failed");
+        checks++;
     }
 
     private static byte[] withPrefix(byte[] data, int... prefix) {

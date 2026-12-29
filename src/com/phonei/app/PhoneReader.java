@@ -57,9 +57,10 @@ final class PhoneReader implements AutoCloseable {
                     String body = response.decode(buffer.toByteArray());
                     String title = "";
                     if (response.mediaType.equals("text/html")) {
+                        body=ResearchPage.staticMarkup(body,true);
                         java.util.regex.Matcher titleMatch = TITLE.matcher(body);
                         if (titleMatch.find()) title = Html.fromHtml(titleMatch.group(1), Html.FROM_HTML_MODE_LEGACY).toString();
-                        body=body.replaceAll("(?is)<(script|style|head|noscript|template)\\b[^>]*>.*?</\\1\\s*>"," ");
+                        body=ResearchPage.staticMarkup(body,false);
                         body=Html.fromHtml(body,Html.FROM_HTML_MODE_LEGACY).toString();
                     }
                     body=body.replaceAll("[\\t\\x0B\\f\\r ]+"," ").replaceAll("\\n{3,}","\\n\\n").trim();
