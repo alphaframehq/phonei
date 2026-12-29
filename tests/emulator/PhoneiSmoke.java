@@ -72,15 +72,15 @@ public final class PhoneiSmoke extends Instrumentation {
         pass("Multilingual composer and built-in offline skills");
     }
 
-    private void setIntelligenceMode(String mode){
+    private void setIntelligenceMode(String visibleLabel){
         tap("Menu");tap("Settings");tapWithScroll("Intelligence router");
-        tap("Intelligence mode");tap(mode);
+        tap("Intelligence mode");tap(visibleLabel);
         expect("Offline skills");
         tap("Back");tap("Back");expect("Send ↑");
     }
 
     private void verifyOfflineSkills(){
-        setIntelligenceMode("Offline");
+        setIntelligenceMode("Offline commands");
         send("calculate 2+3*4","Send ↑");expect("2+3*4 = 14");
         send("convert 5 km to m","Send ↑");expect("5 km = 5000 m");
         send("how can I change the brightness","Send ↑");
@@ -97,7 +97,7 @@ public final class PhoneiSmoke extends Instrumentation {
         expectContaining("Shared text stays analysis-only.");
         if(find(ui.getRootInActiveWindow(),"Local suggestion",false)!=null)
             throw new AssertionError("Shared text entered local suggestion review");
-        setIntelligenceMode("Cloud");
+        setIntelligenceMode("Smart Auto");
         android.util.Log.i("PhoneiSmoke","Built-in offline arithmetic, conversion, fresh review and abstention assertions passed");
     }
 
