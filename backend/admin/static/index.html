@@ -6,6 +6,7 @@
   <title data-i18n="app_title">Phonei Admin</title>
   <link rel="stylesheet" href="/admin/static/style.css">
   <script defer src="/admin/static/i18n.js"></script>
+  <script defer src="/admin/static/agent.js"></script>
   <script defer src="/admin/static/app.js"></script>
 </head>
 <body>
@@ -46,6 +47,7 @@
         <button type="button" id="nav-overview" data-view="overview" data-i18n="overview" aria-current="page">Overview</button>
         <button type="button" id="nav-installations" data-view="installations" data-i18n="installations" hidden>Installations</button>
         <button type="button" id="nav-audit" data-view="audit" data-i18n="audit" hidden>Audit</button>
+        <button type="button" id="nav-agent" data-view="agent" hidden>Admin Agent</button>
         <button type="button" id="refresh-button" class="secondary" data-i18n="refresh">Refresh</button>
       </nav>
       <section id="view-overview" class="view" aria-label="Overview" data-i18n-aria-label="overview">
@@ -58,6 +60,7 @@
         <ul id="installation-list" class="record-list"></ul>
         <div class="pager"><button id="prev-button" type="button" class="secondary" data-i18n="previous" disabled>Previous</button><button id="next-button" type="button" class="secondary" data-i18n="next" disabled>Next</button></div>
       </section>
+      <section id="view-agent" class="view" aria-label="Admin Agent" hidden></section>
       <section id="view-audit" class="view" aria-label="Audit" data-i18n-aria-label="audit" hidden>
         <p class="muted" data-i18n="audit_note">Only actions recorded by this console are shown.</p>
         <ul id="audit-list" class="record-list"></ul>

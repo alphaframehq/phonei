@@ -23,6 +23,7 @@ FILES = {
     "/admin/static/style.css": ("style.css", "text/css; charset=utf-8"),
     "/admin/static/app.js": ("app.js", "text/javascript; charset=utf-8"),
     "/admin/static/i18n.js": ("i18n.js", "text/javascript; charset=utf-8"),
+    "/admin/static/agent.js": ("agent.js", "text/javascript; charset=utf-8"),
 }
 SECURITY_HEADERS = {
     "Cache-Control": "no-store",
@@ -48,8 +49,9 @@ class AdminServer(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = False
 
-    def __init__(self, port, auth, service):
+    def __init__(self, port, auth, service, agent=None):
         self.auth, self.service = auth, service
+        self.agent = agent
         self.slots = threading.BoundedSemaphore(16)
         # No configurable public bind address or proxy mode.
         super().__init__(("127.0.0.1", port), AdminHandler)
@@ -244,6 +246,17 @@ class AdminHandler(BaseHTTPRequestHandler):
             rotated, replacement = self.server.auth.reauthenticate(handle, self._header("X-CSRF-Token"), data["password"])
             remaining = max(1, int(replacement.expires-self.server.auth.clock()))
             self._json(200, self._public_session(replacement), (cookie(SESSION_COOKIE,rotated,remaining),))
+        elif path.startswith(API+"/agent/"):
+            if self._values("Authorization"):
+                raise ServiceError(400, "invalid_request")
+            if self.server.agent is None:
+                raise ServiceError(404, "agent_unavailable")
+            route = path[len(API+"/agent/"):]
+            status, result = self.server.agent.handle(
+                route, json.dumps(data, separators=(",", ":"), allow_nan=False).encode("utf-8"),
+                principal=session.principal, csrf_verified=True,
+                reauthenticated_at=self.server.auth.explicit_stepup(session))
+            self._json(status, result)
         elif path == API+"/installations/revoke" and set(data)=={"installation_id","confirm"}:
             self.server.service.require(session.principal, "revoke")
             self.server.auth.recent(session)
@@ -274,6 +287,9 @@ def main():
     parser.add_argument("--session-db", required=True)
     parser.add_argument("--audit-db", required=True)
     parser.add_argument("--provider-status-file")
+    parser.add_argument("--agent-grants-file", help="Private explicit named staging Agent grants (optional)")
+    parser.add_argument("--agent-demo-pool-file", help="Optional private data-only demo pool manifest, no provider")
+    parser.add_argument("--agent-tenant", default="staging")
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--daily-calls", type=int, default=int(os.getenv("PHONEI_DAILY_CALLS", "100")))
     parser.add_argument("--install-daily-calls", type=int, default=int(os.getenv("PHONEI_INSTALL_DAILY_CALLS", "20")))
@@ -284,12 +300,19 @@ def main():
         operators = Operators.load(args.operators_file)
         service = AdminService(args.session_db, args.audit_db, args.daily_calls,
                                args.install_daily_calls, args.provider_status_file)
-        with AdminServer(args.port, AuthState(operators), service) as server:
+        agent = None
+        if args.agent_grants_file:
+            from .agent_setup import AgentAccess
+            agent = AgentAccess(service.store, args.agent_grants_file, args.agent_tenant,
+                                args.agent_demo_pool_file)
+        elif args.agent_demo_pool_file:
+            raise ValueError("Agent preview requires explicit operator grants")
+        with AdminServer(args.port, AuthState(operators), service, agent) as server:
             print(f"Private staging Admin: {server.origin}/admin/", flush=True)
             server.serve_forever()
     except KeyboardInterrupt:
         return
-    except (OSError, ValueError, sqlite3.Error):
+    except (OSError, ValueError, TypeError, RecursionError, sqlite3.Error):
         parser.exit(1, "Admin startup failed; check private operator and database configuration.\n")
 
 

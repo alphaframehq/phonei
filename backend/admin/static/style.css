@@ -72,3 +72,9 @@ dialog { width:min(28rem,calc(100% - 2rem)); max-height:85vh; overflow:auto; bac
 dialog::backdrop { background:rgba(0,0,0,.5); }
 @media(max-width:360px) { dl { grid-template-columns:1fr; } dd { margin-bottom:.35rem; } .login { margin:1rem auto; } }
 @media(prefers-reduced-motion:reduce) { *, *::before, *::after { scroll-behavior:auto !important; transition:none !important; animation:none !important; } }
+
+#view-agent { display:grid; gap:var(--space); }
+.agent-card { display:grid; gap:.55rem; }
+.agent-card label { font-weight:600; }
+.agent-card button { justify-self:start; max-width:100%; }
+.agent-card dl { margin-bottom:.5rem; }

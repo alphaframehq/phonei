@@ -23,8 +23,8 @@ SESSION = re.compile(r"poa1_[A-Za-z0-9_-]{43}")
 CHALLENGE = re.compile(r"pc1_[A-Za-z0-9_-]{43}")
 CSRF = re.compile(r"pf1_[A-Za-z0-9_-]{43}")
 ROLE_SCOPES = {
-    "owner": frozenset(("overview", "installations", "revoke", "audit")),
-    "admin": frozenset(("overview", "installations", "revoke", "audit")),
+    "owner": frozenset(("overview", "installations", "revoke", "audit", "config_preview")),
+    "admin": frozenset(("overview", "installations", "revoke", "audit", "config_preview")),
     "support": frozenset(("overview", "installations")),
     "read_only": frozenset(("overview",)),
 }
@@ -187,6 +187,7 @@ class LoginSession:
     touched: float
     authenticated: float
     authenticated_at: int
+    reauthenticated_at: int | None = None
 
 
 class AuthState:
@@ -269,6 +270,13 @@ class AuthState:
         if self.clock() - session.authenticated > RECENT_AUTH_TTL:
             raise AuthError(403, "reauth_required")
 
+    def explicit_stepup(self, session):
+        # Ordinary login is not step-up. Both monotonic age and the bridge's
+        # trusted wall-clock check must pass; never accept a client timestamp.
+        if session.reauthenticated_at is None or not 0 <= self.clock() - session.authenticated <= RECENT_AUTH_TTL:
+            return None
+        return session.reauthenticated_at
+
     def reauthenticate(self, handle, csrf, secret):
         session = self.session(handle)
         self.check_csrf(session, csrf)
@@ -294,8 +302,9 @@ class AuthState:
             self.sessions.pop(_digest(handle))
             rotated = _token("poa1_")
             # Preserve the original absolute expiry; never turn reauth into an endless session.
+            epoch = int(self.wall_clock())
             replacement = LoginSession(principal, _token("pf1_"), session.expires,
-                                       now, now, int(self.wall_clock()))
+                                       now, now, epoch, epoch)
             self.sessions[_digest(rotated)] = replacement
             return rotated, replacement
 

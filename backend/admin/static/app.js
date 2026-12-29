@@ -7,8 +7,11 @@
   const state = { session: null, view: "overview", overview: null, items: [], events: [],
     cursor: null, history: [], next: null, notice: null, target: null, reauthNeeded: false, reauthError:null };
   const apiRoot = "/admin/api/v1";
+  let generation=0;
+  let agent;
   const knownErrors = new Set(["session_expired","bad_login","forbidden","invalid_request","busy",
-    "generic_error","network_error","revoke_not_found","audit_pending","reauth_required","reauth_failed"]);
+    "generic_error","network_error","revoke_not_found","audit_pending","reauth_required","reauth_failed",
+    "agent_unavailable","unauthorized","not_found","unavailable","limit_reached","proposal_conflict","invalid_size"]);
 
   class ApiError extends Error {
     constructor(code, status) { super(code); this.code = code; this.status = status; }
@@ -64,6 +67,8 @@
     return data;
   }
   function clearSession() {
+    generation++;
+    if (agent) agent.clear();
     Object.assign(state, { session: null, overview: null, items: [], events: [],
       cursor: null, history: [], next: null, view: "overview", target: null, reauthNeeded:false, reauthError:null });
     if (byId("revoke-dialog").open) byId("revoke-dialog").close();
@@ -166,16 +171,20 @@
       role:t("role_"+state.session.operator.role)});
     byId("nav-installations").hidden = !allowed("installations");
     byId("nav-audit").hidden = !allowed("audit");
-    ["overview","installations","audit"].forEach(view => {
+    byId("nav-agent").hidden = !agent.available();
+    byId("nav-agent").textContent = agent["t"]("title");
+    byId("view-agent").setAttribute("aria-label",agent["t"]("title"));
+    ["overview","installations","audit","agent"].forEach(view => {
       const selected = state.view === view;
       byId("view-"+view).hidden = !selected;
       const nav = byId("nav-"+view);
       if (selected) nav.setAttribute("aria-current","page"); else nav.removeAttribute("aria-current");
     });
-    byId("dashboard-heading").textContent = t(state.view);
+    byId("dashboard-heading").textContent = state.view==="agent" ? agent["t"]("title") : t(state.view);
     if (state.view === "overview") renderOverview();
     else if (state.view === "installations") renderInstallations();
     else if (state.view === "audit") renderAudit();
+    else if (state.view === "agent") agent.render();
     if (state.target && byId("revoke-dialog").open)
       byId("revoke-impact").textContent = t("revoke_confirm",{installation:state.target});
     byId("revoke-auth-error").textContent = state.reauthError ? t(state.reauthError) : "";
@@ -198,7 +207,8 @@
   }
 
   async function setView(view) {
-    if (!["overview","installations","audit"].includes(view) || (view !== "overview" && !allowed(view))) return;
+    if (!["overview","installations","audit","agent"].includes(view) ||
+        (view === "agent" ? !agent.available() : (view !== "overview" && !allowed(view)))) return;
     if (view === "installations") { state.cursor=null; state.history=[]; state.next=null; state.items=[]; }
     state.view = view;
     clearNotice();
@@ -217,11 +227,13 @@
     try {
       const challenge = await api("/auth/challenge");
       state.session = await api("/auth/login", {operator, password:secret}, challenge.csrf);
+      generation++; agent.clear();
       byId("operator").value = "";
       state.view = "overview";
       render();
       byId("dashboard-heading").focus();
       await refresh();
+      await discoverAgent();
     } catch(error) { handle(error); }
     finally { button.disabled=false; }
   }
@@ -312,7 +324,41 @@
   byId("admin-preferences-reset").addEventListener("click",() => { I.resetPreferences(); render(); });
   document.addEventListener("phonei:admin-language",render);
 
+  // Agent routes share the actual authenticated cookie and CSRF, not an agent bearer.
+  agent=window.PhoneiAdminAgent.create({
+    root:byId("view-agent"),
+    api:async (route,body) => {
+      const current=generation;
+      try {
+        const data=await api("/agent/"+route,body);
+        if (current!==generation || !state.session) throw new ApiError("session_expired",401);
+        return data;
+      } catch(error) {
+        if (current===generation && error instanceof ApiError && error.status===401) handle(error);
+        throw error;
+      }
+    },
+    stepUp:async password => {
+      const current=generation;
+      try {
+        const session=await api("/auth/reauth",{password});
+        if (current!==generation || !state.session) throw new ApiError("session_expired",401);
+        state.session=session;
+      } catch(error) {
+        if (current===generation && error instanceof ApiError && error.status===401) handle(error);
+        throw error;
+      }
+    }
+  });
+  async function discoverAgent() {
+    const current=generation;
+    await agent.discover();
+    if (current===generation && state.session) render();
+  }
   render();
-  api("/auth/session").then(session => {state.session=session; render(); return refresh();})
+  api("/auth/session").then(async session => {
+    state.session=session; generation++; agent.clear(); render();
+    await refresh(); await discoverAgent();
+  })
     .catch(error => { if (!(error instanceof ApiError && error.status === 401)) handle(error); });
 })();

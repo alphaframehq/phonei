@@ -24,7 +24,7 @@ def private_write(path, value):
 
 
 @contextmanager
-def synthetic_console():
+def synthetic_console(*, agent_enabled=False):
     """Browser/API tests reuse the real service; only generated test secrets/data."""
     with tempfile.TemporaryDirectory(prefix="phonei-admin-test-") as directory:
         root = Path(directory)
@@ -40,14 +40,35 @@ def synthetic_console():
         private_write(status_path, {"checked_at_utc":1767225600,
                                       "roles":{"main":True,"fast":False,"analysis":True,"localize":False}})
         service = AdminService(root/"gateway.sqlite", root/"audit.sqlite", 10, 3, status_path)
-        server = AdminServer(0, AuthState(operators), service)
+        agent = None
+        grants_path = pool_path = other_installation = other_token = None
+        if agent_enabled:
+            from .agent_setup import AgentAccess
+            other_installation, other_token = store.issue()
+            grants_path = root/"agent-grants.json"
+            pool_path = root/"agent-pool.json"
+            private_write(grants_path, {"schema_version":1,"tenant_id":"staging","operators":[
+                {"operator_id":"test-owner","installation_ids":[installation],"config_ids":["default-pool"],
+                 "entry_ids":["demo-one"],"scopes":["sessions.read","sessions.revoke","agent.audit",
+                     "config.preview","pool.patch.prepare","pool.disable"]},
+                {"operator_id":"test-support","installation_ids":[installation],"config_ids":[],
+                 "entry_ids":[],"scopes":["sessions.read","sessions.revoke"]}
+            ]})
+            private_write(pool_path, {"schema_version":1,"revision":1,"max_health_age_seconds":30,
+                "entries":[{"id":"demo-one","adapter_id":"demo.local","capability_ids":["ai.respond.v1"],
+                  "tenant_ids":["staging"],"required_permissions":["ai.respond"],"data_classes":["public"],
+                  "transport":"local","paid":False,"enabled":True,"priority":10,"global_daily_limit":10,
+                  "tenant_daily_limit":3,"max_inflight":2}]})
+            agent = AgentAccess(service.store, grants_path, "staging", pool_path)
+        server = AdminServer(0, AuthState(operators), service, agent)
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         try:
             yield SimpleNamespace(origin=server.origin, owner_id="test-owner", owner_secret=owner_secret,
                 read_only_id="test-reader", read_only_secret=read_only_secret, support_id="test-support",
                 support_secret=support_secret, installation_id=installation, store=store, token=token,
-                server=server, service=service, status_path=status_path, root=root)
+                server=server, service=service, status_path=status_path, root=root,
+                grants_path=grants_path, pool_path=pool_path, other_installation=other_installation, other_token=other_token)
         finally:
             server.shutdown()
             server.server_close()
