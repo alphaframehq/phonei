@@ -224,6 +224,15 @@ class ActualIngressTest(unittest.TestCase):
             self.assertEqual(response.status, expected)
             response.read()
 
+    def test_attachment_paths_denied_in_all_existing_ingress_modes(self):
+        # An enabled private app route must not accidentally become a rollout.
+        # No user content or credentials; disposable TLS listener on loopback.
+        for opt_in,with_caps in ((False,False),(True,False),(True,True)):
+            edge=self.edge(opt_in,include_capabilities=with_caps)
+            self.check_status(edge,404,path="/v1/ai/respond/attachment")
+            self.check_status(edge,404,path="/v1/capabilities/attachments",method="GET")
+        self.assertEqual(self.scenario.calls,0)
+
     def test_default_deny_and_exact_negative_routes(self):
         default = self.edge(False)
         self.check_status(default,404)

@@ -1257,6 +1257,282 @@
         },
         "x-phonei-max-body-read-seconds": 10
       }
+    },
+    "/v1/capabilities/attachments": {
+      "get": {
+        "operationId": "attachmentCapabilities",
+        "summary": "Read configured text attachment support without inference",
+        "description": "Bodyless installation-authenticated metadata. Disabled returns no media types; configured advertises only text/plain. No provider query or quota use. Staging ingress does not expose this endpoint.",
+        "tags": [
+          "Session",
+          "AI"
+        ],
+        "security": [
+          {
+            "InstallationBearer": []
+          }
+        ],
+        "x-phonei-max-response-body-bytes": 4096,
+        "responses": {
+          "200": {
+            "description": "Bounded configured capability metadata; not a live health test.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttachmentCapabilities"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Authenticated request contained invalid body/framing headers.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, expired or revoked installation bearer; shared staging bearer denied.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Session storage or capability metadata unavailable.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/ai/respond/attachment": {
+      "post": {
+        "operationId": "respondWithReviewedTextAttachment",
+        "summary": "One completed text reply to one reviewed UTF-8 text attachment",
+        "description": "Separate private route, default off; revocable installation session required. Validate exact byte length and SHA-256 on original decoded UTF-8, review assertion, allowed fields, prompt and content before provider admission. One operator configured main text target, no tools, redirects, retries or fallback. The digest checks integrity; it does not authenticate the sender or prove review. No persistent content or attachment metadata.",
+        "tags": [
+          "AI"
+        ],
+        "security": [
+          {
+            "InstallationBearer": []
+          }
+        ],
+        "x-phonei-max-request-body-bytes": 16384,
+        "x-phonei-max-response-body-bytes": 65536,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewedAttachmentRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "One completed text result with the same request ID. Serialized UTF-8 JSON response is at most 65,536 bytes.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AIResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid JSON, review assertion, schema, content, byte size, digest, or sensitive text. No quota reservation or provider call.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, expired or revoked installation bearer.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Duplicate reservation for this request ID in the current UTC quota day; do not silently replay with a new ID.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Content-Length must be positive and no greater than 16,384 bytes.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Exactly one application/json Content-Type with optional single charset=UTF-8 is required. Any Transfer-Encoding, Content-Encoding or Expect header presence is rejected; missing, duplicate or non-ASCII-decimal Content-Length is handled separately as 400.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Daily usage or process-local global/installation combined active capacity reached. Rejected admission does not reserve quota or invoke a provider.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Provider unavailable, refused, returned incomplete or invalid output. Raw upstream body is not returned.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Session storage unavailable or provider temporarily rate-limited; do not infer that the request was never sent.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Provider timed out; the reservation remains counted; no automatic paid retry or fallback.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Attachment route disabled.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-phonei-max-body-read-seconds": 10,
+        "x-phonei-enabled-by-default": false,
+        "x-phonei-max-attachment-bytes": 4096
+      }
     }
   },
   "components": {
@@ -1835,6 +2111,179 @@
             "const": "not_checked"
           }
         }
+      },
+      "ReviewedTextAttachment": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "media_type",
+          "utf8_text",
+          "size_bytes",
+          "sha256"
+        ],
+        "properties": {
+          "media_type": {
+            "type": "string",
+            "const": "text/plain"
+          },
+          "utf8_text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096,
+            "description": "Nonblank exact decoded UTF-8 text of 1–4096 bytes without BOM. Never silently altered or truncated."
+          },
+          "size_bytes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 4096
+          },
+          "sha256": {
+            "type": "string",
+            "minLength": 64,
+            "maxLength": 64,
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        }
+      },
+      "ReviewedAttachmentRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "text",
+          "language",
+          "request_id",
+          "reviewed",
+          "attachment"
+        ],
+        "properties": {
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000,
+            "description": "Nonblank approved text, at most 2,000 Unicode code points. Selected sensitive labels, numeric patterns and unsafe controls are rejected before inference."
+          },
+          "language": {
+            "type": "string",
+            "enum": [
+              "Auto",
+              "English",
+              "Hindi",
+              "Hinglish",
+              "bn",
+              "mr",
+              "gu",
+              "ta",
+              "te",
+              "kn",
+              "ml",
+              "pa",
+              "ur",
+              "or",
+              "as",
+              "es",
+              "fr",
+              "de",
+              "pt",
+              "ar",
+              "id",
+              "ja"
+            ]
+          },
+          "request_id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "description": "Canonical lowercase UUID. Reusing an admitted ID within the UTC quota day is rejected."
+          },
+          "reviewed": {
+            "type": "boolean",
+            "const": true
+          },
+          "attachment": {
+            "$ref": "#/components/schemas/ReviewedTextAttachment"
+          }
+        }
+      },
+      "AttachmentCapabilities": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "version",
+          "state",
+          "media_types",
+          "max_attachment_bytes",
+          "max_request_body_bytes",
+          "operation",
+          "mode",
+          "provider_verification"
+        ],
+        "properties": {
+          "version": {
+            "type": "integer",
+            "const": 1
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "disabled",
+              "configured"
+            ]
+          },
+          "media_types": {
+            "type": "array",
+            "uniqueItems": true,
+            "maxItems": 1,
+            "items": {
+              "type": "string",
+              "const": "text/plain"
+            }
+          },
+          "max_attachment_bytes": {
+            "type": "integer",
+            "const": 4096
+          },
+          "max_request_body_bytes": {
+            "type": "integer",
+            "const": 16384
+          },
+          "operation": {
+            "type": "string",
+            "const": "respond"
+          },
+          "mode": {
+            "type": "string",
+            "const": "complete"
+          },
+          "provider_verification": {
+            "type": "string",
+            "const": "not_checked"
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "state": {
+                  "const": "disabled"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "media_types": {
+                  "maxItems": 0
+                }
+              }
+            },
+            "else": {
+              "properties": {
+                "media_types": {
+                  "minItems": 1
+                }
+              }
+            }
+          }
+        ]
       }
     }
   },

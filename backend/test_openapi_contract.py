@@ -76,6 +76,10 @@ class OpenAPIContractTest(unittest.TestCase):
             self.assertIs(type(data), int)
             if "minimum" in schema:
                 self.assertGreaterEqual(data, schema["minimum"])
+            if "maximum" in schema:
+                self.assertLessEqual(data, schema["maximum"])
+        elif kind == "boolean":
+            self.assertIs(type(data), bool)
         if "const" in schema:
             self.assertEqual(data, schema["const"])
         if "enum" in schema:
@@ -128,7 +132,8 @@ class OpenAPIContractTest(unittest.TestCase):
         self.assertEqual(admission["provider-global-slots-default"],4)
         self.assertEqual(admission["provider-installation-combined-slots-default"],2)
         self.assertEqual(admission["provider-installation-stream-slots"],1)
-        expected_paths = {"/healthz", "/v1/session/status", "/v1/session/activate", "/v1/ai/respond/stream", "/v1/capabilities"} | {
+        expected_paths = {"/healthz", "/v1/session/status", "/v1/session/activate", "/v1/ai/respond/stream", "/v1/capabilities",
+                          "/v1/ai/respond/attachment", "/v1/capabilities/attachments"} | {
             "/v1/ai/" + role for role in set(ROLES) | {"localize"}
         }
         self.assertEqual(set(SPEC["paths"]), expected_paths)
@@ -180,6 +185,41 @@ class OpenAPIContractTest(unittest.TestCase):
             if name != "ActivationResponse":
                 self.assertNotIn("access_token", schema["properties"])
             self.assertTrue({"provider_key","token_digest","password","api_key"}.isdisjoint(schema["properties"]))
+
+    def test_reviewed_attachment_contract_matches_runtime_and_default_is_private(self):
+        from attachment_contract import (ATTACHMENT_PATH, ATTACHMENT_CAPABILITIES_PATH,
+                                         MAX_ATTACHMENT_BYTES, MEDIA_TYPE)
+        from hashlib import sha256
+        post = SPEC["paths"][ATTACHMENT_PATH]["post"]
+        get = SPEC["paths"][ATTACHMENT_CAPABILITIES_PATH]["get"]
+        self.assertEqual(post["security"], [{"InstallationBearer":[]}])
+        self.assertEqual(get["security"], [{"InstallationBearer":[]}])
+        self.assertIs(post["x-phonei-enabled-by-default"],False)
+        self.assertEqual(post["x-phonei-max-attachment-bytes"],MAX_ATTACHMENT_BYTES)
+        self.assertEqual(post["x-phonei-max-request-body-bytes"],MAX_BODY)
+        self.assertEqual(set(post["responses"]),{"200","400","401","404","409","413","415","429","502","503","504"})
+        class Stub(FakeProvider):
+            def prepare_attachment(self,text,content,language):
+                return text,content,language
+            def complete_attachment(self,prepared):
+                self.calls+=1
+                return "Fixture text"
+        with tempfile.TemporaryDirectory() as temp:
+            sessions=SessionStore(Path(temp)/"session.sqlite")
+            _,token=sessions.issue()
+            provider=Stub()
+            for enabled in (False,True):
+                server=self.start(handler_for(None,provider,None,sessions=sessions,attachment_enabled=enabled))
+                caps=self.call(server,ATTACHMENT_CAPABILITIES_PATH,method="GET",token=token,expected=200)
+                self.assertEqual(caps["media_types"],[MEDIA_TYPE] if enabled else [])
+                self.assertEqual(caps["state"],"configured" if enabled else "disabled")
+                self.assertEqual(caps["provider_verification"],"not_checked")
+                payload=self.payload()
+                raw="Résumé".encode("utf-8")
+                payload.update(reviewed=True,attachment={"media_type":MEDIA_TYPE,
+                    "utf8_text":raw.decode(),"size_bytes":len(raw),"sha256":sha256(raw).hexdigest()})
+                self.call(server,ATTACHMENT_PATH,token=token,body=payload,expected=200 if enabled else 404)
+            self.assertEqual(provider.calls,1)
 
     @staticmethod
     def payload(text="Explain the moon", language="Auto"):

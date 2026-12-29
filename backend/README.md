@@ -536,3 +536,34 @@ The test config's temporary port and certificate substitutions are not a
 deployment artifact. Real signed versioned ingress configuration, hostname/TLS,
 network policy, production traffic and operator rollout approval remain
 separate release gates.
+
+### Reviewed UTF-8 text attachments (private gateway, off by default)
+
+A native client picks a single local document, decodes its original bytes strictly as
+UTF-8, previews it and provides separate send/cancel controls. Selection is not
+consent to upload. This route accepts only reviewed text, not a document URI,
+filename, URL, MIME sniffing, binary content, image, office document or PDF.
+No attachment is fetched from a URL. The existing text and streaming routes
+keep their existing schemas. The checked-in ingress does not expose either
+attachment route; the existing stream/capability renderers do not change this.
+
+Use a revocable installation bearer for both routes. A bodyless
+`GET /v1/capabilities/attachments` returns version, configured/disabled state,
+allowed media types and exact limits (see `openapi.json`). It performs no inference
+or quota reservation; `provider_verification: not_checked` is intentional.
+The default is `PHONEI_ENABLE_TEXT_ATTACHMENT=0`. Explicit private opt-in
+requires installation session mode and an operator-configured main text target.
+
+`POST /v1/ai/respond/attachment` requires the exact five fields `text`,
+`language`, `request_id`, `reviewed: true` and `attachment`. The nested object
+contains exactly `media_type: "text/plain"`, `utf8_text`, `size_bytes`, and
+`sha256` (lowercase hex of the original UTF-8 bytes, without BOM). Limits:
+1–4096 bytes, no truncation, total JSON up to 16384 bytes. Known binary signatures, unsafe controls, bidi formatting controls, noncharacters and format-only documents are not accepted. Normal multilingual writing-system joiners are preserved. The review flag is a
+client assertion; the digest checks integrity, not consent. Invalid input is
+rejected before admission, with conservative sensitive-text filtering, not a
+comprehensive DLP guarantee. No raw content, digest or filename is stored by
+the gateway. A valid send uses one reservation, one configured complete-text
+model call and the existing `{request_id,text}` success response. The document
+is structured as untrusted source text, never an instruction/tool input.
+Provider processing is subject to its own data policy; no implicit provider
+fallback, automatic retry, attachment streaming, or live provider check.

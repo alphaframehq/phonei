@@ -21,7 +21,7 @@ GATEWAY = (
     "assets/ui_catalog.json", "backend/server.py", "backend/session_store.py",
     "backend/privacy_guard.py", "backend/provider_protocol.py",
     "backend/stream_protocol.py", "backend/stream_transport.py", "backend/gateway_http.py",
-    "backend/stream_connect.py", "backend/provider_transport.py",
+    "backend/stream_connect.py", "backend/provider_transport.py", "backend/attachment_contract.py",
 )
 ADMIN = (
     "backend/admin/__init__.py", "backend/admin/server.py", "backend/admin/security.py",
