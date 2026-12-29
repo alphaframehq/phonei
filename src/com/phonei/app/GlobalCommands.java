@@ -13,21 +13,31 @@ final class GlobalCommands {
     // Fixed, grammatical number-word timer phrases; one through ten only.
     private static final class SpokenTimer {
         private final Pattern one;
+        private final Pattern two;
         private final Pattern plural;
+        private final int firstListedValue;
         private final String[] pluralWords;
 
         SpokenTimer(String onePattern,String pluralPrefix,String pluralSuffix,String... words) {
-            if(words.length!=9)throw new IllegalArgumentException("Expected words two through ten");
+            this(onePattern,null,pluralPrefix,pluralSuffix,words);
+        }
+
+        // Arabic uses a distinct dual duration rather than a number plus plural noun.
+        SpokenTimer(String onePattern,Pattern twoPattern,String pluralPrefix,String pluralSuffix,String... words) {
             one=Pattern.compile(onePattern);
+            two=twoPattern;
+            firstListedValue=two==null?2:3;
+            if(words.length!=11-firstListedValue)throw new IllegalArgumentException("Expected fixed words through ten");
             plural=Pattern.compile(pluralPrefix+"("+String.join("|",words)+")"+pluralSuffix);
             pluralWords=words;
         }
 
         int minutes(String normalized) {
             if(one.matcher(normalized).matches())return 1;
+            if(two!=null&&two.matcher(normalized).matches())return 2;
             Matcher match=plural.matcher(normalized);
             if(match.matches()){
-                for(int i=0;i<pluralWords.length;i++)if(pluralWords[i].equals(match.group(1)))return i+2;
+                for(int i=0;i<pluralWords.length;i++)if(pluralWords[i].equals(match.group(1)))return i+firstListedValue;
             }
             return 0;
         }
@@ -40,11 +50,6 @@ final class GlobalCommands {
         final Pattern search;
         final Pattern map;
         final SpokenTimer spokenTimer;
-
-        Module(String language, String calculator, String camera, String settings,
-               String wifi, String weather, String cancel, String timer, String search, String map) {
-            this(language,calculator,camera,settings,wifi,weather,cancel,timer,search,map,null);
-        }
 
         Module(String language, String calculator, String camera, String settings,
                String wifi, String weather, String cancel, String timer, String search, String map,
@@ -123,7 +128,11 @@ final class GlobalCommands {
                 "dois","três","quatro","cinco","seis","sete","oito","nove","dez")),
         new Module("ar", "افتح الآلة الحاسبة|افتح الحاسبة", "افتح الكاميرا",
             "افتح الإعدادات", "افتح إعدادات الواي فاي", "الطقس|اعرض الطقس", "إلغاء",
-            "مؤقت (?:لمدة )?([0-9]{1,3}) (?:دقائق|دقيقة)", "ابحث" + SEP + "عن" + SEP + "(.{1,400})", "خريطة" + SEP + "(.{1,300})"),
+            "مؤقت (?:لمدة )?([0-9]{1,3}) (?:دقائق|دقيقة)", "ابحث" + SEP + "عن" + SEP + "(.{1,400})", "خريطة" + SEP + "(.{1,300})",
+            new SpokenTimer("(?:مؤقت لمدة |اضبط المؤقت (?:لمدة |على ))دقيقة واحدة",
+                Pattern.compile("(?:مؤقت لمدة |اضبط المؤقت (?:لمدة |على ))دقيقتين"),
+                "(?:مؤقت لمدة |اضبط المؤقت (?:لمدة |على ))"," دقائق",
+                "ثلاث","أربع","خمس","ست","سبع","ثماني","تسع","عشر")),
         new Module("id", "buka kalkulator", "buka kamera",
             "buka pengaturan", "buka pengaturan wifi|buka pengaturan wi-fi", "cuaca|lihat cuaca", "batalkan",
             "timer ([0-9]{1,3}) menit", "cari" + SEP + "(.{1,400})", "peta" + SEP + "(.{1,300})",
@@ -132,7 +141,10 @@ final class GlobalCommands {
                 "dua","tiga","empat","lima","enam","tujuh","delapan","sembilan","sepuluh")),
         new Module("ja", "電卓を開いて|電卓を開く", "カメラを開いて|カメラを開く",
             "設定を開いて|設定を開く", "wi-fi設定を開いて|wi-fi設定を開く", "天気を見せて|天気", "キャンセル",
-            "([0-9]{1,3})分(?:の)?タイマー(?:をセット)?", "(.{1,400})を検索[。！.!]*", "(.{1,300})の地図[。！.!]*"),
+            "([0-9]{1,3})分(?:の)?タイマー(?:をセット)?", "(.{1,400})を検索[。！.!]*", "(.{1,300})の地図[。！.!]*",
+            new SpokenTimer("一分(?:間)?(?:の)?タイマー(?:を(?:セット|設定)(?:して)?)?",
+                "","分(?:間)?(?:の)?タイマー(?:を(?:セット|設定)(?:して)?)?",
+                "二","三","四","五","六","七","八","九","十")),
     };
 
     static Match match(String normalized, String raw) {

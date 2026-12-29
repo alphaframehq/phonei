@@ -1,8 +1,8 @@
 # Phonei verification — milestone 0.3
 
 ## Automated
-- 382 deterministic parser fixtures plus script detection, profile confidence/recency/whitelist, synthetic acoustic-feature fixtures, safe route suggestions, alias, sensitive prompt filter and workflow assertions.
-- The 68-test Python gateway suite covers route roles, authorization, localization, validation, privacy, quota, provider failures and concurrency. Opt-in session tests cover expiry, rotation, revoke, atomic duplicate prevention and persistent quotas with a fake provider. Pure service-pool selection and patch preview tests cover trusted data-only profiles; not live routing or runtime apply. Operator-managed staging invite tests exercise disabled default, expiry, one-time redemption and invalidation without public signup. Paired Unicode and malformed-text fixtures verify inspection-only normalization, raw accepted text, and no quota/provider reservation on blocked text.
+- 443 deterministic parser fixtures plus script detection, profile confidence/recency/whitelist, synthetic acoustic-feature fixtures, safe route suggestions, alias, sensitive prompt filter and workflow assertions.
+- The Python gateway suite covers route roles, authorization, localization, validation, privacy, quota, provider failures and concurrency. Opt-in session tests cover expiry, rotation, revoke, atomic duplicate prevention and persistent quotas with a fake provider. Pure service-pool selection, patch preview and Admin approval tests cover typed data-only proposals, not admin execution/live routing/runtime apply. OpenAPI contract tests and strict ambiguous-header loopback tests verify current public API behavior. Operator-managed staging invite tests exercise disabled default, expiry, one-time redemption and invalidation without public signup. Paired Unicode and malformed-text fixtures verify inspection-only normalization, raw accepted text, and no quota/provider reservation on blocked text.
 - 173 deterministic source assertions cover routing, approvals, handoffs, navigation, layout, contrast, routine editing, the versioned checkpoint, explicit recovery, and notification-only reminders. Real abrupt process-kill, lock and storage-failure behavior still need physical validation. See CI for current counts.
 - 22 dedicated synthetic wake checks cover partial reads, unchanged templates, speech/noise handling, reset and foreground handoff policy. These do not test physical microphones or accuracy.
 - 54 focused client gateway checks cover HTTPS origin binding, same-origin reuse, cross-origin or malformed endpoint rejection, and session clearing.
@@ -65,6 +65,8 @@ CI installs a development APK and a separately signed test APK on an API 30 and 
 2. Multilingual phrase entry and action review in Spanish, Hinglish, Hindi, Japanese and Arabic.
 3. Real Android Settings launches, Allow once, Always allow, shared-text isolation and individual grant revocation.
 4. Teaching a local Hindi routine with English and Spanish steps, rejecting unsupported edits, preserving a cancelled edit, editing and saving a valid step, recreating the Activity after a real Settings handoff, then checking the restored result card, confirming the step and stopping the routine, then reviewing reminder setup, replacement and cancel (including Android 13+ notification approval).
+
+[Opt-in process-death QA](OFFLINE-ROUTINES.md#opt-in-process-death-qa) exercises a real PID change only on a dedicated resettable emulator; it is not standard CI and has not executed an actual process kill yet.
 
 Run the suite against a dedicated emulator with `ANDROID_SERIAL=emulator-5554 bash scripts/emulator-smoke.sh`. The script resets Phonei app data on that emulator. Build-only validation uses `bash scripts/emulator-smoke.sh --build-only`. Physical microphone, recognition accuracy, wake, web and live AI provider checks require separate environments.
 
