@@ -10,9 +10,10 @@ compile(){
   else javac -source 8 -target 8 "$@"; fi
 }
 base=src/com/phonei/app
-compile -encoding UTF-8 -d "$out/tests" "$base"/{Command,LanguageEngine,PreferenceProfile,WakeFeatures,LocalLexicon,GlobalCommands,RouteBook,WorkflowSession,DeviceHandoff,ResearchPage,ActionApproval,RequestRouter,UiDesign,PageTrail}.java CommandTest.java SourceCheckTest.java
+compile -encoding UTF-8 -d "$out/tests" "$base"/{Command,LanguageEngine,PreferenceProfile,WakeFeatures,LocalLexicon,GlobalCommands,RouteBook,WorkflowSession,DeviceHandoff,ResearchPage,ActionApproval,RequestRouter,UiDesign,PageTrail}.java CommandTest.java SourceCheckTest.java tests/wake/WakeStreamTest.java
 java -cp "$out/tests" com.phonei.app.CommandTest
 java -cp "$out/tests" com.phonei.app.SourceCheckTest
+java -cp "$out/tests" com.phonei.app.WakeStreamTest
 if [ -n "${ANDROID_HOME:-}" ]; then
   jar="$ANDROID_HOME/platforms/android-36/android.jar"
   compile -encoding UTF-8 -classpath "$jar" -d "$out/classes" "$base"/*.java

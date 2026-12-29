@@ -2,6 +2,10 @@
 
 Voice-first, device-first Android assistant. The cloud gateway handles text intelligence and fixed UI localization only. The device owns execution, permissions, local history, learned routes, preferences, voice and web requests.
 
+## Get started
+
+[Phonei user onboarding and Android client setup](docs/GETTING-STARTED.md) · [Verification matrix](docs/TEST-MATRIX.md) · [Delivery roadmap](docs/ROADMAP.md)
+
 ## Android source and verification
 The approved orb/home design, separate device/research/automation workspaces, focused voice state, engine-first settings and adaptive layout tokens are now in source. Routing and intent creation are separate from screen composition. See [research, architecture and validation gates](docs/UX-ARCHITECTURE.md) and [interactive design reference](docs/design/phonei-ui-preview.html). The last distributed APK is v0.3 dev. CI prepares temporary emulator packages for the current source.
 
@@ -14,7 +18,7 @@ Verify source without packaging: `ANDROID_HOME=/path/to/sdk bash check.sh`. CI r
 - Deterministic English/Hindi/Hinglish commands and a small exact regional-language grammar: camera, calculator, settings, weather and cancel in supported Indian scripts. Alarm/timer, Wi-Fi/Bluetooth, display, sound, battery, Phonei notification, storage, date/time, data usage, search, HTTPS link, maps, dialer and SMS composer. All actions use native Android handoffs with review.
 - Global offline command modules match supported phrases in Spanish, French, German, Portuguese, Arabic, Indonesian and Japanese. Each covers settings, camera, calculator, Wi-Fi, weather, cancel, timers, search and map lookup in supported forms. Phonei can match commands in any module for each request. Teach additional local phrases under Action engine.
 - Teach phrases and 1–5 step offline routines; review every step and explicitly confirm its result. No automatic replay after restart. No AI-generated executable actions.
-- `read https://example.org` fetches one approved static public HTTPS text/HTML document on the phone network. Bounded plain-text preview; no scripts, login, cookies intentionally supplied by Phonei, resources or redirects. Public-host checks are best-effort; this is not a full browser, anti-bot workaround or authenticated browsing agent. Selected prefix can be prepared for AI analysis after separate user consent. Shared text and reader content never enter the action parser.
+- `read https://example.org` fetches one approved static public HTTPS text/HTML document on the phone network. Bounded plain-text preview; no scripts, login, cookies intentionally supplied by Phonei, resources or redirects. Public-host checks are best-effort; this is not a full browser, anti-bot workaround or authenticated browsing agent. A selected excerpt can be prepared for AI analysis after separate user consent. Shared text and reader content never enter the action parser.
 - Personal wake prototype: enroll three acoustic feature samples, then tap Hey Phonei for a bounded (60-second) foreground template detector. No raw audio retained. On match, supported on-device one-shot speech recognition opens a transcript for review. No speaker authentication, production accuracy, background/screen-off availability or physical-device verification claimed.
 - Authenticated HTTPS staging AI client and Python gateway with fast/main/analysis routing, fixed-catalog localization, input limits, in-memory quota/deduplication and mocked tests. Provider secrets stay server-side.
 
@@ -26,7 +30,7 @@ JDK 17/21, Android SDK 36, build-tools 36.0.0, ZIP, Python 3 and Bash. Run `bash
 Run `python3 scripts/ui_catalog.py` after edits to literal UI labels; `--check` verifies the committed catalog. Deploy the same version of assets/ui_catalog.json with backend/server.py.
 
 ## AI server
-See [backend setup](backend/README.md). Tests: `cd backend && python3 -m unittest -v`. Language packs require real provider support and calls; validated against fakes only. Default offline commands do not require a model. Public account-free access requires revocable sessions, durable quotas and abuse controls.
+See [backend setup](backend/README.md). Tests: `cd backend && python3 -m unittest -v`. Language packs require real provider support and calls; validated against fakes only. Default offline commands do not require a model. Private staging can opt into operator-issued revocable sessions and durable quotas. Public access still needs enrollment, cross-host limits, abuse controls and a verified deployment.
 
 ## Remaining release engineering
 [Verification matrix](docs/TEST-MATRIX.md) and [12-phase roadmap](docs/ROADMAP.md). Local model weights/runtime, reliable always-on keyword model, phone-side full browser research agent, opt-in collective training with privacy/poisoning controls, production hosting/session auth, OEM physical testing and release signing are pending. Batch development; no PR flood.

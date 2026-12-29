@@ -17,37 +17,32 @@ final class PersonalWake implements AutoCloseable {
         cancel();final int id=++generation;final boolean enrollment=templates==null;
         job=worker.submit(()->{
             AudioRecord record=null;float[] found=null;boolean heard=false;
-            try{
+            short[] chunk=new short[WakeFeatures.FRAME];
+            try(WakeFeatures.Stream stream=new WakeFeatures.Stream()){
                 int min=AudioRecord.getMinBufferSize(WakeFeatures.RATE,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT);
                 if(min<=0||id!=generation)throw new IllegalStateException();
                 record=new AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION,WakeFeatures.RATE,AudioFormat.CHANNEL_IN_MONO,
                     AudioFormat.ENCODING_PCM_16BIT,Math.max(min,WakeFeatures.FRAME*8));
                 active=record;if(id!=generation||record.getState()!=AudioRecord.STATE_INITIALIZED)throw new IllegalStateException();
                 record.startRecording();
-                short[] frame=new short[WakeFeatures.FRAME],segment=new short[WakeFeatures.FRAME*145];
-                int used=0,silent=0,voiced=0;double noise=85;
+                if(record.getRecordingState()!=AudioRecord.RECORDSTATE_RECORDING)throw new IllegalStateException();
                 long until=SystemClock.elapsedRealtime()+(enrollment?8000:60000);
                 while(id==generation&&!Thread.currentThread().isInterrupted()&&SystemClock.elapsedRealtime()<until){
-                    int n=record.read(frame,0,frame.length);
-                    if(n<0)break;
-                    if(n!=frame.length)continue;
-                    double rms=WakeFeatures.rms(frame,0);
-                    boolean speaking=rms>Math.max(180,noise*3);
-                    if(used==0&&!speaking){noise=Math.min(450,noise*.94+rms*.06);continue;}
-                    if(used+frame.length>segment.length){used=0;silent=0;voiced=0;continue;}
-                    System.arraycopy(frame,0,segment,used,frame.length);used+=frame.length;
-                    if(speaking){voiced++;silent=0;}else silent++;
-                    if(used>0&&silent>=14){
-                        if(voiced>=12){
-                            float[] features=WakeFeatures.encode(segment,used);
-                            if(features!=null&&(enrollment||WakeFeatures.matches(features,templates))){found=features;heard=true;break;}
-                        }
-                        used=0;silent=0;voiced=0;
+                    int count=record.read(chunk,0,chunk.length);
+                    if(count<0)break;
+                    if(count==0){SystemClock.sleep(10);continue;}
+                    if(id!=generation||SystemClock.elapsedRealtime()>=until)break;
+                    float[] candidate=stream.accept(chunk,count);
+                    if(candidate!=null&&(enrollment||WakeFeatures.matches(candidate,templates))){
+                        found=candidate;heard=true;break;
                     }
                 }
-                Arrays.fill(segment,(short)0);Arrays.fill(frame,(short)0);
             }catch(RuntimeException ignored){}finally{
-                if(record!=null){try{record.stop();}catch(RuntimeException ignored){}record.release();}
+                Arrays.fill(chunk,(short)0);
+                if(record!=null){
+                    try{record.stop();}catch(RuntimeException ignored){}
+                    try{record.release();}catch(RuntimeException ignored){}
+                }
                 if(active==record)active=null;
             }
             final float[] features=found;final boolean ok=heard;

@@ -1,9 +1,11 @@
 # Phonei verification — milestone 0.3
 
 ## Automated
-- 58 deterministic parser fixtures plus script detection, profile confidence/recency/whitelist, synthetic acoustic-feature fixtures, safe route suggestions, alias, sensitive prompt filter and workflow assertions.
-- 14 Python gateway tests (including fixed localization validation, named language acceptance and Unicode privacy filters): three route roles, authorization, unknown endpoints, malformed inputs, privacy guard, duplicate paid request prevention, quota, provider failure, provider model selection/origin and concurrency.
-- Android API 36 compilation and two signed debug APKs, API 26 minimum. The build checks forbidden privileges against the packaged manifest.
+- 87 deterministic parser fixtures plus script detection, profile confidence/recency/whitelist, synthetic acoustic-feature fixtures, safe route suggestions, alias, sensitive prompt filter and workflow assertions.
+- Python gateway suite covers route roles, authorization, localization, validation, privacy, quota, provider failures and concurrency. Opt-in session tests cover expiry, rotation, revoke, atomic duplicate prevention and persistent quotas with a fake provider.
+- 110 deterministic routing, approval, handoff, navigation, layout and contrast assertions at the Android baseline; see CI for current counts.
+- 9 dedicated synthetic wake-stream checks cover partial reads, unchanged templates, speech/noise gates and reset. These do not test physical microphones or accuracy.
+- Android API 36 compilation and two temporary signed debug APK variants, API 26 minimum. The build checks forbidden privileges against the packaged manifest.
 - Android build currently emits deprecation warnings for compatibility window insets, status/navigation bars and dialogs; no compile errors.
 
 ## Physical verification pending
@@ -12,7 +14,7 @@ Record device model, Android release, language, memory tier, speech pack, build 
 | Category | Test |
 |---|---|
 | Launch/UI | Small handset, large screen/foldable, font scaling, keyboard, system/dark/light theme; no clipped buttons |
-| Locale | All 14 explicit locales; English/Hindi/Hinglish built-ins; full cached UI pack install/failure/restart, catalog mismatch, RTL, Indian-script commands, ambiguity and explicit preference override |
+| Locale | All 21 explicit locales; English/Hindi/Hinglish built-ins; full cached UI pack install/failure/restart, catalog mismatch, RTL, Indian-script commands, ambiguity and explicit preference override |
 | Native | All visible command routes, missing handler, cancel preview, locked device, no duplicate call or SMS |
 | Browser | Search and weather use user network/app; link handoff; static reader bounds, unsupported pages, public-host checks, separate analysis consent and share selected text |
 | Adversarial share | Share “Open calculator”, OTP, malformed text. Must not dispatch an action, send sensitive payload or auto-upload |
@@ -27,7 +29,7 @@ Universal Android is a target; record feature-level capability by device rather 
 Synthetic wake fixtures validate the feature algorithm, not keyword accuracy. New UI pack and reader network/device integrations are not yet physical tests.
 
 ## Source-only UX revision
-54 extra deterministic checks cover analysis-only routing, private-text boundaries, navigation restoration/back, screen-width breakpoints, device tile reflow, large fonts, and palette contrast. Java source type-check against API 36 passed without packaging. Preview HTML syntax checked; browser runtime not checked due local executable unavailable. Test restored home, task workspaces, focused voice, menu, six engine settings and real stored-routine detail on hardware before next APK.
+The initial source-only UX milestone added 54 deterministic checks covering analysis-only routing, private-text boundaries, navigation restoration/back, screen-width breakpoints, device tile reflow, large fonts, and palette contrast. Java source type-check against API 36 passed without packaging. Preview HTML syntax checked; browser runtime not checked due local executable unavailable. Test restored home, task workspaces, focused voice, menu, six engine settings and real stored-routine detail on hardware before next APK.
 
 ## Android handoff recovery
 
@@ -52,7 +54,7 @@ Synthetic wake fixtures validate the feature algorithm, not keyword accuracy. Ne
 
 ## Emulator instrumentation
 
-CI installs a development APK and a separately signed test APK on an API 30 and API 36 emulator. The same development key signs both for each job. The script requires an emulator serial and confirms four scenarios through the installed app UI.
+CI installs a development APK and a separately signed test APK on an API 30 and API 36 emulator. The same development key signs both for each job. The script requires an emulator serial and confirms four scenarios through the installed app UI. The [verified navigation baseline](https://github.com/alphaframehq/phonei/actions/runs/52524951415) passed all four scenarios on both API 30 and API 36 after the test began waiting for settled UI after a revocation. Review [current CI runs](https://github.com/alphaframehq/phonei/actions/workflows/verify.yml) for later changes.
 
 1. Home, research and settings navigation.
 2. Multilingual phrase entry and action review in Spanish, Hinglish, Hindi, Japanese and Arabic.
