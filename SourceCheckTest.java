@@ -55,6 +55,23 @@ public final class SourceCheckTest {
             check(plan(shortcut,false,routes,true,false).route==RequestRouter.Route.ACTION_REVIEW,
                 "device shortcut reaches local review: "+shortcut);
         }
+        Set<Command.Kind> fixedPhone=new HashSet<>(ActionApproval.SCOPES);fixedPhone.add(Command.Kind.CAMERA);
+        for(Command.Kind kind:Command.Kind.values()){
+            Command fixed=PhoneShortcutPolicy.command(kind);
+            check((fixed!=null)==fixedPhone.contains(kind),"only fixed parameterless native Phone shortcuts: "+kind);
+            if(fixed!=null){
+                check(fixed.kind==kind&&fixed.value==0&&fixed.arg.isEmpty()&&fixed.body.isEmpty(),"exact typed shortcut with no user payload "+kind);
+                check(!ActionApproval.canRemember(fixed,false,false),"shortcut never uses saved scope "+kind);
+                check(DeviceHandoff.webAlternative(fixed,DeviceHandoff.Outcome.NO_HANDLER)==null,"shortcut has no web fallback "+kind);
+            }
+        }
+        check(PhoneShortcutPolicy.command(null)==null,"null shortcut rejected");
+        check(PhoneShortcutPolicy.ready(true,true,true,true,true,true,true),"all explicit Phone review guards present");
+        for(int missing=0;missing<7;missing++){
+            boolean[] guards={true,true,true,true,true,true,true};guards[missing]=false;
+            check(!PhoneShortcutPolicy.ready(guards[0],guards[1],guards[2],guards[3],guards[4],guards[5],guards[6]),
+                "Phone shortcut guard refuses missing boundary "+missing);
+        }
         RequestRouter.Decision wifi = plan("Open Wi-Fi settings",false,routes,true,false);
         check(wifi.directAction && ActionApproval.canRemember(wifi.command,true,false),"direct Wi-Fi can be approved");
         routes.put("network panel","Open Wi-Fi settings");

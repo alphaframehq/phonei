@@ -5,6 +5,8 @@ import android.app.Activity;
 import android.app.Instrumentation;
 import android.app.UiAutomation;
 import android.content.Intent;
+import android.content.Context;
+import android.content.SharedPreferences;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.view.accessibility.AccessibilityNodeInfo;
@@ -73,8 +75,8 @@ public final class PhoneiSmoke extends Instrumentation {
 
     private void setIntelligenceMode(String visibleLabel){
         tap("Settings");tapWithBackScroll("AI & offline");
-        tap("Intelligence mode");tap(visibleLabel);
-        expect("Offline skills");
+        tapWithBackScroll("Intelligence mode");tap(visibleLabel);
+        tapWithBackScroll("Offline skills");expect("Offline skills");tap("Close");
         tap("Back");tap("Back");expect("Send ↑");
     }
 
@@ -97,7 +99,35 @@ public final class PhoneiSmoke extends Instrumentation {
         if(find(ui.getRootInActiveWindow(),"Local suggestion",false)!=null)
             throw new AssertionError("Shared text entered local suggestion review");
         setIntelligenceMode("Smart Auto");
-        android.util.Log.i("PhoneiSmoke","Built-in offline arithmetic, conversion, fresh review and abstention assertions passed");
+        // Smart Auto must keep deterministic skills local even without a configured AI session.
+        send("calculate 5+6*2","Send ↑");expect("5+6*2 = 17");
+        send("how can I change the brightness","Send ↑");
+        expect("Local suggestion");
+        if(find(ui.getRootInActiveWindow(),"Ask AI instead",false)!=null)
+            throw new AssertionError("Cloud alternative shown without ready session");
+        tap("Review");expect("Open display settings");expect("Allow once");
+        if(find(ui.getRootInActiveWindow(),"Always allow",false)!=null)throw new AssertionError("Smart Auto suggestion borrowed saved approval");
+        tap("Cancel");expect("Send ↑");
+        verifyFutureOnlyHistory();
+        android.util.Log.i("PhoneiSmoke","Built-in offline and Smart Auto arithmetic, conversion, fresh review, abstention and future-only history assertions passed");
+    }
+
+    private void verifyFutureOnlyHistory(){
+        SharedPreferences prefs=getTargetContext().getSharedPreferences("phonei_private",Context.MODE_PRIVATE);
+        if(prefs.getBoolean("historyEnabled",false))throw new AssertionError("Expected history off on fresh fixture");
+        send("calculate 7+11","Send ↑");expect("7+11 = 18");
+        tap("Settings");tapWithBackScroll("Memory & learning");tapWithBackScroll("Keep chat history on this device");
+        if(!prefs.getBoolean("historyEnabled",false))throw new AssertionError("Explicit history enable was not confirmed");
+        if(prefs.getString("currentChat","").contains("7+11"))throw new AssertionError("Pre-opt-in conversation saved on toggle");
+        tap("Back");tap("Back");expect("Send ↑");expectContainingWithBackScroll("7+11 = 18");
+        send("calculate 9+13","Send ↑");expect("9+13 = 22");
+        String saved=prefs.getString("currentChat","");
+        if(!saved.contains("9+13")||saved.contains("7+11"))throw new AssertionError("History did not retain only post-opt-in messages");
+        tap("Settings");tapWithBackScroll("Memory & learning");tapWithBackScroll("Keep chat history on this device");
+        if(prefs.getBoolean("historyEnabled",false)||prefs.contains("history")||prefs.contains("currentChat"))
+            throw new AssertionError("Atomic history disable did not clear persisted records");
+        tap("Back");tap("Back");expect("Send ↑");expectContainingWithBackScroll("9+13 = 22");
+        tap("New chat");expect("Send ↑");
     }
 
     private void verifyApprovalsAndSharing() {
@@ -115,8 +145,14 @@ public final class PhoneiSmoke extends Instrumentation {
         send("phone settings kholo", "Send ↑");
         returnFromSettings();
 
+        verifyNativePhoneShortcut();
         launch("Open settings");
         expect("Analyze ↑");
+        tap("Phone");tapWithScroll("System settings");
+        expect("Finish or discard your shared analysis draft first.");
+        if(find(ui.getRootInActiveWindow(),"Allow once",false)!=null)
+            throw new AssertionError("Shared analysis draft entered Phone shortcut review");
+        waitPackage(PHONEI);tap("Chat");expect("Analyze ↑");
         send("Open settings", "Analyze ↑");
         expectContaining("AI is not connected yet");
         waitPackage(PHONEI);
@@ -135,6 +171,40 @@ public final class PhoneiSmoke extends Instrumentation {
         expect("Send ↑");
         verifyReview("Open settings", "Open system settings");
         pass("Real Settings handoff, allow once, saved scope, shared text isolation and revoke");
+    }
+
+    private void verifyNativePhoneShortcut(){
+        final String unsent="qa unsent phone draft";
+        setField(0,unsent);
+        tap("Phone");tapWithScroll("System settings");
+        expect("Open system settings");expect("Allow once");
+        if(find(ui.getRootInActiveWindow(),"Always allow",false)!=null||
+            find(ui.getRootInActiveWindow(),"Replace current draft?",false)!=null)
+            throw new AssertionError("Shortcut attempted saved scope or draft replacement");
+        tap("Cancel");expect("Cancelled.");waitPackage(PHONEI);expect("Control my phone");
+        // Background the real modal without choosing anything, then return. No stale
+        // approval may launch or preserve a confirmable modal after onPause.
+        tapWithBackScroll("System settings");expect("Allow once");
+        if(!ui.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME))throw new AssertionError("Could not background shortcut review");
+        long away=SystemClock.uptimeMillis()+UI_TIMEOUT_MS;boolean launcher=false;
+        while(SystemClock.uptimeMillis()<away){
+            AccessibilityNodeInfo n=ui.getRootInActiveWindow();
+            if(n!=null&&n.getPackageName()!=null&&!PHONEI.contentEquals(n.getPackageName())&&!SETTINGS.contentEquals(n.getPackageName())){launcher=true;break;}
+            SystemClock.sleep(150);
+        }
+        if(!launcher)throw new AssertionError("Shortcut review did not reach launcher");
+        launch(null);waitPackage(PHONEI);expect("Control my phone");
+        if(find(ui.getRootInActiveWindow(),"Allow once",false)!=null)throw new AssertionError("Stale shortcut review survived background");
+        tapWithBackScroll("System settings");expect("Allow once");
+        tap("Allow once");waitPackage(SETTINGS);
+        if(!ui.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK))throw new AssertionError("Native shortcut back rejected");
+        waitPackage(PHONEI);expect("Control my phone");
+        expect("Request handed to Android. Check the other app.");
+        tap("Chat");expect("Send ↑");List<AccessibilityNodeInfo> fields=new ArrayList<>();
+        collectFields(ui.getRootInActiveWindow(),fields);
+        if(fields.isEmpty()||!unsent.contentEquals(fields.get(0).getText()))throw new AssertionError("Native shortcut edited unsent draft");
+        setField(0,"");
+        android.util.Log.i("PhoneiSmoke","Fixed native shortcut reviewed despite saved scope; cancel, Settings handoff and draft intact");
     }
 
     private void verifyPersonalRoutine() {
@@ -169,7 +239,10 @@ public final class PhoneiSmoke extends Instrumentation {
         send("शुरू काम", "Send ↑");
         expectContaining("Your learned offline routine is ready.");
         tap("New chat");expect("Start a new chat?");tap("Keep current chat");
-        tap("Phone");expect("Quick controls");tap("Chat");
+        tap("Phone");expect("Quick controls");tapWithScroll("System settings");
+        expect("Finish or cancel your active routine first.");
+        if(find(ui.getRootInActiveWindow(),"Allow once",false)!=null)throw new AssertionError("Shortcut bypassed active routine");
+        waitPackage(PHONEI);tap("Chat");
         tapWithScroll("Review next step");
         expect("Open system settings");
         tap("Allow once");

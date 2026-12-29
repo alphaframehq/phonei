@@ -60,8 +60,22 @@ public final class DevProviderSmoke extends Instrumentation {
 
             stage="developer settings";
             tap("Settings");await("AI & language");
-            tapReachable("AI & offline");awaitContains("No AI endpoint configured");
-            tapReachable("Development API tester");await("Development API tester");
+            tapReachable("AI & offline");await("Local commands ready");
+            // A valid origin without a temporary installation token is not a connection.
+            tapReachable("Connect Phonei server");await("Development server");
+            AccessibilityNodeInfo originField=firstField(root());
+            if(!set(originField,"https://example.invalid"))throw new AssertionError("Could not enter synthetic gateway origin");
+            tap("Save");await("AI token missing");
+            tapReachable("Connection details");awaitContains("POST https://example.invalid/v1/ai/respond");
+            awaitContains("Status check not run");
+            tapReachable("Return to chat");await("Send ↑");setComposer("Explain rainbows");tap("Send ↑");
+            awaitContains("AI needs a valid temporary token.");
+            assertAbsent("Send to cloud AI?",350);assertAbsent("Send to development AI?",350);
+            tap("Connect AI");await("AI & offline");tapReachable("Connect Phonei server");await("Development server");
+            if(!set(firstField(root()),""))throw new AssertionError("Could not remove synthetic gateway origin");
+            tap("Save");await("Local commands ready");
+            tapReachable("Connection details");awaitContains("No AI endpoint configured");
+            tapReachable("Choose AI provider");await("Development API tester");
 
             stage="provider selection";
             // Spinner exposes its visible selection or its accessibility description.
@@ -84,14 +98,15 @@ public final class DevProviderSmoke extends Instrumentation {
             await("Enable this foreground AI session?");
             awaitContains(BASE+"/chat/completions");awaitContains(MODEL);
             tap("Continue");
-            await("AI & offline");
-            awaitContains("OpenAI-compatible");
+            await("AI & offline");await("Dev AI session configured");
+            tapReachable("Connection details");awaitContains("OpenAI-compatible");
             awaitContains("Model: "+MODEL);awaitContains("POST "+BASE+"/chat/completions");
             awaitContains("Model discovery not recorded");awaitContains("Generation test not recorded");
             if(contains(root(),KEY))throw new AssertionError("Credential appeared in connection profile");
             tap("Back");await("AI & language");tap("Back");await("Send ↑");
 
             stage="local action stays local";
+            setComposer("calculate 4+8");tap("Send ↑");awaitContains("4+8 = 12");assertAbsent("Send to development AI?",350);
             setComposer("Open calculator");tap("Send ↑");await("Allow once");
             assertAbsent("Send to development AI?",350);
             tap("Cancel");await("Send ↑");

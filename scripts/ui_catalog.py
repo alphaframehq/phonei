@@ -10,6 +10,21 @@ source = "\n".join(p.read_text(encoding="utf-8") for p in sorted((ROOT/"src/com/
 strings = sorted({json.loads(m.group(1)) for m in re.finditer(r'\b(?:tr|safety|translate\.label)\(\s*("(?:[^"\\]|\\.)*")\s*,\s*("(?:[^"\\]|\\.)*")\s*\)', source)})
 # Roman Hindi UI phrases use commonly understood technical vocabulary; other labels keep English.
 hinglish = {
+    "AI needs a valid temporary token. Tap Connect AI. Nothing was sent.": "AI ko valid temporary token chahiye. AI jodein dabayein. Kuch nahi bheja gaya.",
+    "Ask AI instead": "Iske bajay AI se poochhein",
+    "Authenticated catalog response (generation separate)": "Authenticated model list mili (generation alag hai)",
+    "Catalog complete for this query": "Is query ki model list poori hai",
+    "Catalog completeness unknown": "Model list poori hai ya nahi, pata nahi",
+    "Catalog result limited": "Model list limited hai",
+    "Choose AI provider": "AI provider chunein",
+    "Connect Phonei server": "Phonei server jodein",
+    "Connection details": "Connection ki details",
+    "Could not confirm local data change. Try again or clear app storage.": "Local data badlav confirm nahi hua. Phir koshish karein ya app storage mita dein.",
+    "Generation test completed (text untrusted)": "Generation test poora hua (text bharosemand nahi)",
+    "More catalog pages available": "Model list ke aur pages hain",
+
+    "Finish or discard your shared analysis draft first.": "Pehle shared analysis draft poora karein ya hata dein.",
+    "Finish the current operation first.": "Pehle abhi ka kaam poora karein.",
     "Hey, how can I help?": "Hey, kaise madad karun?", "Your personal AI agent": "Aapka personal AI agent",
     "Ready": "Tayyar", "Control my phone": "Mera phone control karo", "Research anything": "Kuch bhi research karo",
     "Automate my tasks": "Mere kaam automate karo", "Your data": "Aapka data", "Phonei engines": "Phonei engines",

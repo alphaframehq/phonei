@@ -21,7 +21,7 @@ CAPABILITY_OUTCOMES = {"CAPABILITY_NO_SERVICE", "CAPABILITY_LEGACY_UNKNOWN", "CA
                        "CAPABILITY_DOWNLOAD_PENDING", "CAPABILITY_DOWNLOADABLE", "CAPABILITY_ONLINE_ONLY",
                        "CAPABILITY_NOT_REPORTED", "CAPABILITY_UNKNOWN"}
 UX_SHOTS = {"home", "home-device-target", "device", "device-tools", "research", "research-dialog", "automation",
-            "settings", "settings-privacy", "approval", "ai-setup", "conversation-return"}
+            "settings", "settings-privacy", "approval", "ai-setup", "conversation-return", "phone-shortcut-approval"}
 VOICE_SHOTS = {"voice-unavailable", "trained-entry", "permission-dialog", "denied", "grant-no-auto-arm",
                "active", "stopped", "background-before", "resumed-no-rearm", "capture-unavailable", "background-retry-unavailable"}
 OUTCOMES = {"NOT_REQUESTED", "NO_ON_DEVICE_SERVICE", "DENIAL_VERIFIED",

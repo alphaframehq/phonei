@@ -107,17 +107,25 @@ public final class PhoneiUxSmoke extends Instrumentation {
         tap("Phone");await("Quick controls");
         checkpoint("device","Quick controls",false);
         checkpoint("device-tools","Calculator",false);
+        tapReachable("Calculator");await("Open calculator");
+        // The native shortcut goes straight to its one-time review, not the chat composer.
+        assertAbsent("Replace current draft?",500);assertAbsent("Always allow",500);
+        Rect shortcutWindow=new Rect();root().getBoundsInScreen(shortcutWindow);
+        noOverlap(new Rect[]{completeExpandedAction("Allow once",shortcutWindow),completeExpandedAction("Cancel",shortcutWindow)});
+        checkpoint("phone-shortcut-approval","Allow once",false);
+        tap("Cancel");await("Cancelled.");waitPackage(APP);
+        await("Control my phone");assertAbsent("Send ↑",500);
         backHome();
 
         tap("Research");await("Prepare search");
         checkpoint("research","Prepare search",false);
         tapReachable("Read a public page");await("Public HTTPS page");
         checkpoint("research-dialog","Public HTTPS page",false);
-        tap("Cancel");await("Prepare search");backHome();
+        tap("Cancel");requireReadableTarget("Prepare search");backHome();
 
         tap("Tasks");await("Teach a command");
         checkpoint("automation","Teach a command",false);
-        requireReachable("Manage learned routes");backHome();
+        requireReadableTarget("Manage learned routes");backHome();
 
         tap("Settings");await("AI & language");
         checkpoint("settings","AI & language",false);
@@ -129,8 +137,10 @@ public final class PhoneiUxSmoke extends Instrumentation {
         backHome();
 
         tap("Connect AI");await("AI & offline");await("Local commands ready");
-        checkpoint("ai-setup","Return to chat",false);
-        tapReachable("Development AI server");await("Development server");tap("Cancel");
+        Rect setupWindow=new Rect();root().getBoundsInScreen(setupWindow);
+        completeExpandedAction("Choose AI provider",setupWindow); // actual initial dev connect action, before any scroll
+        checkpoint("ai-setup","Choose AI provider",false);
+        tapReachable("Connect Phonei server");await("Development server");tap("Cancel");
         tapReachable("Return to chat");await("Send ↑");
         setField("Open calculator");
         if(expandedProfile())checkpoint("expanded-composer-draft","Send ↑",false);
@@ -142,7 +152,12 @@ public final class PhoneiUxSmoke extends Instrumentation {
         // reset the current chat or silently replace the unsubmitted composer.
         String[][] destinations={{"Phone","Quick controls"},{"Research","Prepare search"},{"Tasks","Teach a command"},{"Settings","AI & language"}};
         for(String[] destination:destinations){
-            tap(destination[0]);await(destination[1]);tap("Chat");await("Send ↑");
+            tap(destination[0]);await(destination[1]);
+            if("Phone".equals(destination[0])){
+                tapReachable("Calculator");await("Open calculator");assertAbsent("Replace current draft?",500);
+                tap("Cancel");await("Control my phone");
+            }
+            tap("Chat");await("Send ↑");
             if(!DRAFT.equals(fieldText()))throw new AssertionError("Chat draft changed after "+destination[0]);
             await("Cancelled.");
         }

@@ -69,7 +69,8 @@ final class DevProviderSession implements AutoCloseable {
                 if(reply.status!=200)error=DevProviderClient.error(reply.status);
                 else if(job.spec.list)page=DevProviderClient.parsePage(job.spec.target,job.cursor,reply.json,secret);
                 else answer=DevProviderClient.parseAnswer(job.spec.target,reply.json,secret);
-            }catch(IOException|RuntimeException e){error="Provider request unavailable or invalid response.";}
+            }catch(DevProviderClient.OutcomeException e){error=e.getMessage();}
+            catch(IOException|RuntimeException e){error="Provider request unavailable or invalid response. If sent, outcome may be uncertain; no automatic retry.";}
             finally{if(secret!=null)Arrays.fill(secret,'\0');}
             final DevProviderClient.Page resultPage=page;final String resultAnswer=answer,resultError=error;
             poster.accept(()->{

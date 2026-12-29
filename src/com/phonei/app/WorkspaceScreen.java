@@ -8,31 +8,35 @@ import android.widget.TextView;
 import android.widget.LinearLayout;
 import java.util.Map;
 
-/** Purpose-built device/research/routine views. Every example only creates a draft. */
+/** Purpose-built native workflows. Fixed Phone tiles open a one-time review; parameterized examples stay editable. */
 final class WorkspaceScreen {
     static boolean isWorkspace(String page){return page.equals("device")||page.equals("research")||page.equals("automate");}
     static void render(MainActivity a,String page){
         switch(page){
             case "device":
                 a.base(a.tr("Control my phone","मेरा फ़ोन नियंत्रित करें"),false);
+                a.phoneActionStatus=a.txt("",13,a.muted);
+                a.phoneActionStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+                a.phoneActionStatus.setVisibility(View.GONE);
+                a.root.addView(a.phoneActionStatus,a.root.indexOfChild(a.scroll),new LinearLayout.LayoutParams(-1,-2));
                 ScreenWidgets.group(a,a.content,a.tr("Quick controls","त्वरित नियंत्रण"));
                 ScreenWidgets.tiles(a,a.content,
-                    draft(a,"wifi",a.tr("Wi-Fi","वाई-फ़ाई"),a.tr("Open Android Wi-Fi settings","Android वाई-फ़ाई सेटिंग्स खोलें"),"Open Wi-Fi settings",UiDesign.Tone.DEVICE),
-                    draft(a,"bluetooth",a.tr("Bluetooth","ब्लूटूथ"),a.tr("Open Android Bluetooth settings","Android ब्लूटूथ सेटिंग्स खोलें"),"Open Bluetooth settings",UiDesign.Tone.DEVICE),
-                    draft(a,"☼",a.tr("Display","डिस्प्ले"),a.tr("Brightness and screen settings","चमक और स्क्रीन सेटिंग्स"),"Open display settings",UiDesign.Tone.DEVICE),
-                    draft(a,"♪",a.tr("Sound","आवाज़"),a.tr("Volume and sound settings","वॉल्यूम और आवाज़ सेटिंग्स"),"Open sound settings",UiDesign.Tone.DEVICE),
-                    draft(a,"▰",a.tr("Battery","बैटरी"),a.tr("Open battery settings","बैटरी सेटिंग्स खोलें"),"Open battery settings",UiDesign.Tone.DEVICE),
-                    draft(a,"⌑",a.tr("Storage","स्टोरेज"),a.tr("Open storage settings","स्टोरेज सेटिंग्स खोलें"),"Open storage settings",UiDesign.Tone.DEVICE),
-                    draft(a,"◷",a.tr("Date & time","तारीख और समय"),a.tr("Open date and time settings","समय सेटिंग्स खोलें"),"Open date and time settings",UiDesign.Tone.DEVICE),
-                    draft(a,"↗",a.tr("Data usage","डेटा उपयोग"),a.tr("Open data usage settings","डेटा सेटिंग्स खोलें"),"Open data usage settings",UiDesign.Tone.DEVICE),
-                    draft(a,"✳",a.tr("Phonei notifications","Phonei नोटिफिकेशन"),a.tr("Open Phonei notification settings","Phonei नोटिफिकेशन सेटिंग्स खोलें"),"Open notification settings",UiDesign.Tone.DEVICE),
-                    draft(a,"◇",a.tr("System settings","सिस्टम सेटिंग्स"),a.tr("Open system settings","सिस्टम सेटिंग्स खोलें"),"Open settings",UiDesign.Tone.DEVICE));
+                    shortcut(a,"wifi",a.tr("Wi-Fi","वाई-फ़ाई"),a.tr("Open Android Wi-Fi settings","Android वाई-फ़ाई सेटिंग्स खोलें"),Command.Kind.WIFI,UiDesign.Tone.DEVICE),
+                    shortcut(a,"bluetooth",a.tr("Bluetooth","ब्लूटूथ"),a.tr("Open Android Bluetooth settings","Android ब्लूटूथ सेटिंग्स खोलें"),Command.Kind.BLUETOOTH,UiDesign.Tone.DEVICE),
+                    shortcut(a,"☼",a.tr("Display","डिस्प्ले"),a.tr("Brightness and screen settings","चमक और स्क्रीन सेटिंग्स"),Command.Kind.DISPLAY,UiDesign.Tone.DEVICE),
+                    shortcut(a,"♪",a.tr("Sound","आवाज़"),a.tr("Volume and sound settings","वॉल्यूम और आवाज़ सेटिंग्स"),Command.Kind.SOUND,UiDesign.Tone.DEVICE),
+                    shortcut(a,"▰",a.tr("Battery","बैटरी"),a.tr("Open battery settings","बैटरी सेटिंग्स खोलें"),Command.Kind.BATTERY,UiDesign.Tone.DEVICE),
+                    shortcut(a,"⌑",a.tr("Storage","स्टोरेज"),a.tr("Open storage settings","स्टोरेज सेटिंग्स खोलें"),Command.Kind.STORAGE,UiDesign.Tone.DEVICE),
+                    shortcut(a,"◷",a.tr("Date & time","तारीख और समय"),a.tr("Open date and time settings","समय सेटिंग्स खोलें"),Command.Kind.DATE_TIME,UiDesign.Tone.DEVICE),
+                    shortcut(a,"↗",a.tr("Data usage","डेटा उपयोग"),a.tr("Open data usage settings","डेटा सेटिंग्स खोलें"),Command.Kind.DATA_USAGE,UiDesign.Tone.DEVICE),
+                    shortcut(a,"✳",a.tr("Phonei notifications","Phonei नोटिफिकेशन"),a.tr("Open Phonei notification settings","Phonei नोटिफिकेशन सेटिंग्स खोलें"),Command.Kind.NOTIFICATIONS,UiDesign.Tone.DEVICE),
+                    shortcut(a,"◇",a.tr("System settings","सिस्टम सेटिंग्स"),a.tr("Open system settings","सिस्टम सेटिंग्स खोलें"),Command.Kind.SETTINGS,UiDesign.Tone.DEVICE));
                 ScreenWidgets.group(a,a.content,a.tr("Tools","उपकरण"));
                 ScreenWidgets.tiles(a,a.content,
                     draft(a,"◷",a.tr("Alarm","अलार्म"),a.tr("Edit a sample alarm time","अलार्म का समय बदलें"),"Set an alarm for 7 AM",UiDesign.Tone.DEVICE),
                     draft(a,"◴",a.tr("Timer","टाइमर"),a.tr("Edit a sample duration","समय बदलें"),"Set a timer for 5 minutes",UiDesign.Tone.DEVICE),
-                    draft(a,"▦",a.tr("Calculator","कैलकुलेटर"),a.tr("Open calculator","कैलकुलेटर खोलें"),"Open calculator",UiDesign.Tone.DEVICE),
-                    draft(a,"◎",a.tr("Camera","कैमरा"),a.tr("Open camera","कैमरा खोलें"),"Open camera",UiDesign.Tone.DEVICE));
+                    shortcut(a,"▦",a.tr("Calculator","कैलकुलेटर"),a.tr("Open calculator","कैलकुलेटर खोलें"),Command.Kind.CALCULATOR,UiDesign.Tone.DEVICE),
+                    shortcut(a,"◎",a.tr("Camera","कैमरा"),a.tr("Open camera","कैमरा खोलें"),Command.Kind.CAMERA,UiDesign.Tone.DEVICE));
                 break;
             case "research":
                 a.base(a.tr("Research anything","कुछ भी खोजें"),false);
@@ -119,6 +123,10 @@ final class WorkspaceScreen {
                 a.fullButton(a.content,a.tr("Manage learned routes","सीखी रूटीन प्रबंधित करें"),false,v->a.go("actions"));
                 break;
         }
+    }
+    private static ScreenWidgets.Card shortcut(MainActivity a,String icon,String title,String description,Command.Kind kind,UiDesign.Tone tone){
+        final View owner=a.root;
+        return new ScreenWidgets.Card(icon,title,description,tone,()->a.reviewPhoneShortcut(kind,owner));
     }
     private static ScreenWidgets.Card draft(MainActivity a,String icon,String title,String description,String command,UiDesign.Tone tone){
         return new ScreenWidgets.Card(icon,title,description,tone,()->a.prepareDraft(command));

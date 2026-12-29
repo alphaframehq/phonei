@@ -61,7 +61,14 @@ public final class ResearchAccessibilityTest {
         check(qa.contains("if(\"device-tools\".equals(name))requireReadableTarget(label)")&&qa.contains("bounds.bottom<=viewport.bottom-margin")&&qa.contains("bounds.top>=viewport.top+margin"),"actual device-tools checkpoint requires whole readable action bounds");
         check(qa.contains("ACTION_SHOW_ON_SCREEN")&&qa.contains("AccessibilityNodeInfo target=requireReadableTarget(label)")&&qa.contains("target.performAction(AccessibilityNodeInfo.ACTION_CLICK)"),"scrollable action revealed before fresh click");
         check(qa.contains("checkpoint(\"home-device-target\",\"Phone\",false)")&&qa.contains("tap(\"Phone\");await(\"Quick controls\")"),"actual Home target checkpoint and destination assertion retained");
+        int shortcutStart=activity.indexOf("void reviewPhoneShortcut("),shortcutEnd=activity.indexOf("void review(Command command)",shortcutStart);
+        check(shortcutStart>=0&&shortcutEnd>shortcutStart,"native Phone shortcut entry exists");
+        String shortcut=activity.substring(shortcutStart,shortcutEnd);
+        check(shortcut.contains("PhoneShortcutPolicy.command(kind)")&&shortcut.contains("DeviceActionFactory.create(command"),"typed fixed shortcut and existing native factory");
+        check(shortcut.contains("if(activeDialog!=d||!phoneShortcutReady(owner))return;")&&shortcut.indexOf("activeDialog=null;")<shortcut.indexOf("launchDeviceIntent(action.intent)"),"one-use current view/dialog gate before native handoff");
+        check(!shortcut.contains("prepareDraft(")&&!shortcut.contains("Command.parse(")&&!shortcut.contains("cloudPrompt(")&&!shortcut.contains("requestPermissions(")&&!shortcut.contains("allowAction(")&&!shortcut.contains("hasActionApproval(")&&!shortcut.contains("append("),"no fake chat, permission, saved scope or network detour");
         String workspace=read("src/com/phonei/app/WorkspaceScreen.java");
+        check(workspace.contains("reviewPhoneShortcut(kind,owner)")&&workspace.contains("Command.Kind.CALCULATOR")&&workspace.contains("Command.Kind.CAMERA")&&workspace.contains("Set an alarm for 7 AM")&&workspace.contains("Set a timer for 5 minutes"),"real tiles use direct typed review while parameterized samples stay editable");
         check(workspace.contains("persistentResearchPrompt(a.availableWidth()")&&
             workspace.contains("promptLabel.setLabelFor(search.getId())"),"wrapped accessible prompt wired to research field");
         check(workspace.contains("new EditText(builder.getContext())")&&workspace.contains("field.setTextColor(a.fg)")&&

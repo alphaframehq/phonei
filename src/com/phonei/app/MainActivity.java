@@ -41,14 +41,16 @@ public class MainActivity extends Activity {
     View normalComposerControls;
     LinearLayout headerChrome;
     Button voiceStop,connectAi,useAiInChat;
-    TextView aiStatus,aiDetail;
-    enum EndpointTest { NOT_RUN, RETURNED_TEXT, FAILED }
+    TextView aiStatus,aiDetail,phoneActionStatus;
+    enum EndpointTest { NOT_RUN, COMPLETE_TEXT, FAILED }
     private DevProviderSession.Review devEvidenceReview;
-    private boolean devCatalogObserved;
+    private DevProviderClient.DiscoveryEvidence devCatalogEvidence;
+    private DevProviderClient.PageState devCatalogState;
     private EndpointTest devEndpointTest=EndpointTest.NOT_RUN;
     private enum GatewayCheck { NOT_RUN, ACTIVE_SNAPSHOT, REAUTHENTICATE, UNAVAILABLE }
     private GatewayCheck gatewayCheck=GatewayCheck.NOT_RUN;
     private java.time.Instant gatewayExpiry;
+    private long gatewayRevision;
     Button send,mic;
     SpeechRecognizer speech;
     TextToSpeech tts;
@@ -90,6 +92,7 @@ public class MainActivity extends Activity {
     }
     final PageTrail navigation=new PageTrail();
     JSONArray messages=new JSONArray();
+    final HistoryBoundary historyBoundary=new HistoryBoundary();
     AlertDialog activeDialog;
     Dialog menuDrawer;
     String draft="";
@@ -212,7 +215,7 @@ public class MainActivity extends Activity {
     void base(String title,boolean home){
         colors();
         LinearLayout shell=vertical();shell.setGravity(Gravity.CENTER_HORIZONTAL);shell.setBackgroundColor(bg);
-        headerChrome=null;aiStatus=null;aiDetail=null;useAiInChat=null;
+        headerChrome=null;aiStatus=null;aiDetail=null;phoneActionStatus=null;useAiInChat=null;
         root=vertical();root.setBackgroundColor(bg);root.setLayoutDirection((uiLanguage().equals("ur")||uiLanguage().equals("ar"))&&uiPack.installed(uiLanguage())?View.LAYOUT_DIRECTION_RTL:View.LAYOUT_DIRECTION_LTR);
         int gutter=dp(UiDesign.horizontalGutter(availableWidth()));
         root.setPadding(gutter,dp(10),gutter,dp(10));
@@ -433,8 +436,16 @@ public class MainActivity extends Activity {
         else if(WorkspaceScreen.isWorkspace(target))WorkspaceScreen.render(this,target);
         else section(target);
     }
+    private JSONArray historyForStorage(){
+        JSONArray eligible=new JSONArray();
+        for(int i=historyBoundary.startIndex(messages.length());i<messages.length();i++)eligible.put(messages.opt(i));
+        return eligible;
+    }
     void persist(){
-        if(store.bool("historyEnabled",false))store.set("currentChat",messages.toString());
+        if(store.bool("historyEnabled",false))store.set("currentChat",historyForStorage().toString());
+    }
+    private void privacyChangeFailed(){
+        Toast.makeText(this,tr("Could not confirm local data change. Try again or clear app storage.","लोकल डेटा बदलाव की पुष्टि नहीं हुई। फिर कोशिश करें या ऐप स्टोरेज मिटाएँ।"),Toast.LENGTH_LONG).show();
     }
     void newChat(){
         if(teaching!=null){Toast.makeText(this,tr("Finish or discard teaching first.","पहले सिखाना पूरा करें या हटाएँ।"),Toast.LENGTH_LONG).show();return;}
@@ -457,8 +468,8 @@ public class MainActivity extends Activity {
         finishNewChat();
     }
     private void finishNewChat(){
-        if(messages.length()>0)store.saveChat(messages);
-        messages=new JSONArray();persist();draft="";sharedDraft=false;researchSource="";go("home");
+        store.saveChat(historyForStorage());
+        messages=new JSONArray();historyBoundary.reset();persist();draft="";sharedDraft=false;researchSource="";go("home");
     }
     AlertDialog.Builder dialogBuilder(){return new AlertDialog.Builder(this,design.dark?AlertDialog.THEME_DEVICE_DEFAULT_DARK:AlertDialog.THEME_DEVICE_DEFAULT_LIGHT);}
     void menu(){
@@ -490,9 +501,15 @@ public class MainActivity extends Activity {
         return GatewaySession.originOf(origin)!=null&&!gatewaySession.tokenFor(origin).isEmpty();
     }
     private boolean gatewayExpiryPassed(){return gatewayExpiry!=null&&!java.time.Instant.now().isBefore(gatewayExpiry);}
-    boolean connectionNeedsSetup(){return !offlineMode()&&(!configuredAiSession()||
-        (!configuredDevSession()&&(gatewayExpiryPassed()||gatewayCheck==GatewayCheck.REAUTHENTICATE)));}
-    private boolean configuredAiSession(){return configuredDevSession()||configuredGatewaySession();}
+    private RequestRouter.CloudState cloudState(boolean offline){
+        String endpoint=store.str("server","");
+        boolean origin=GatewaySession.originOf(endpoint)!=null;
+        boolean validToken=configuredGatewaySession()&&!gatewayExpiryPassed()&&gatewayCheck!=GatewayCheck.REAUTHENTICATE;
+        return RequestRouter.cloudState(offline,origin,validToken,configuredDevSession());
+    }
+    private RequestRouter.CloudState cloudState(){return cloudState(offlineMode());}
+    boolean connectionNeedsSetup(){RequestRouter.CloudState state=cloudState();return state==RequestRouter.CloudState.NEEDS_SETUP||state==RequestRouter.CloudState.NEEDS_CREDENTIAL;}
+    private boolean configuredAiSession(){return cloudState(false).ready();}
     String modeStatus(){
         if(offlineMode())return tr("Offline mode","ऑफ़लाइन मोड");
         if(configuredDevSession())return tr("Dev AI session configured","डेवलपमेंट AI सेशन सेट है");
@@ -504,13 +521,23 @@ public class MainActivity extends Activity {
         if(GatewaySession.originOf(store.str("server",""))!=null)return tr("AI token missing","AI टोकन बाकी है");
         return tr("Local commands ready","लोकल कमांड तैयार");
     }
-    void clearDevEndpointEvidence(){devEvidenceReview=null;devCatalogObserved=false;devEndpointTest=EndpointTest.NOT_RUN;}
-    void noteDevEndpointEvidence(boolean catalog,EndpointTest test){
+    void clearDevEndpointEvidence(){devEvidenceReview=null;devCatalogEvidence=null;devCatalogState=null;devEndpointTest=EndpointTest.NOT_RUN;}
+    void noteDevEndpointEvidence(DevProviderClient.DiscoveryEvidence evidence,DevProviderClient.PageState state,EndpointTest test){
         // Bind only nonsecret observations to the exact enabled session generation.
-        devEvidenceReview=devProviderSession.review();devCatalogObserved=catalog;devEndpointTest=test;
+        devEvidenceReview=devProviderSession.review();devCatalogEvidence=evidence;devCatalogState=state;devEndpointTest=test;
+    }
+    String catalogEvidenceLabel(DevProviderClient.DiscoveryEvidence evidence,DevProviderClient.PageState state){
+        if(evidence==null)return tr("Model discovery not recorded","मॉडल सूची जाँच दर्ज नहीं है");
+        String discovered=evidence==DevProviderClient.DiscoveryEvidence.AUTHENTICATED_CATALOG?
+            tr("Authenticated catalog response (generation separate)","प्रमाणित मॉडल सूची मिली (जनरेशन अलग है)"):
+            tr("Model list fetched (not authentication proof)","मॉडल सूची मिली (पहचान का प्रमाण नहीं)");
+        if(state==null||state==DevProviderClient.PageState.UNKNOWN)return discovered+"\n"+tr("Catalog completeness unknown","मॉडल सूची पूरी है या नहीं, पता नहीं");
+        if(state==DevProviderClient.PageState.LIMITED)return discovered+"\n"+tr("Catalog result limited","मॉडल सूची सीमित है");
+        if(state==DevProviderClient.PageState.NEXT_AVAILABLE)return discovered+"\n"+tr("More catalog pages available","मॉडल सूची के और पेज उपलब्ध हैं");
+        return discovered+"\n"+tr("Catalog complete for this query","इस अनुरोध की मॉडल सूची पूरी है");
     }
     private void resetGatewayObservation(java.time.Instant expiry){
-        gatewayCheck=GatewayCheck.NOT_RUN;gatewayExpiry=expiry;
+        gatewayCheck=GatewayCheck.NOT_RUN;gatewayExpiry=expiry;gatewayRevision++;
     }
     private String connectionDetail(){
         DevProviderSession.Review active=devProviderEnabled()?devProviderSession.review():null;
@@ -519,9 +546,8 @@ public class MainActivity extends Activity {
             String endpoint=devProviderSession.redactDraft(active.target.endpoint(active.model));
             String list=devProviderSession.redactDraft(active.target.listEndpoint());
             String model=devProviderSession.redactDraft(active.model);
-            String discovered=same&&devCatalogObserved?tr("Model list fetched (not authentication proof)","मॉडल सूची मिली (पहचान का प्रमाण नहीं)")
-                :tr("Model discovery not recorded","मॉडल सूची जाँच दर्ज नहीं है");
-            String tested=same&&devEndpointTest==EndpointTest.RETURNED_TEXT?tr("Generation test returned text (untrusted)","जनरेशन परीक्षण में टेक्स्ट मिला (अविश्वसनीय)")
+            String discovered=catalogEvidenceLabel(same?devCatalogEvidence:null,same?devCatalogState:null);
+            String tested=same&&devEndpointTest==EndpointTest.COMPLETE_TEXT?tr("Generation test completed (text untrusted)","जनरेशन परीक्षण पूरा हुआ (टेक्स्ट अविश्वसनीय)")
                 :same&&devEndpointTest==EndpointTest.FAILED?tr("Generation test failed","जनरेशन परीक्षण विफल")
                 :tr("Generation test not recorded","जनरेशन परीक्षण दर्ज नहीं है");
             return active.target.provider.label+"\n"+tr("Model","मॉडल")+": "+model+"\nGET "+list+"\nPOST "+endpoint+"\n"+discovered+"\n"+tested;
@@ -728,7 +754,7 @@ public class MainActivity extends Activity {
     }
     void append(String role,String message){
         try{
-            if(messages.length()>=80){JSONArray next=new JSONArray();for(int i=2;i<messages.length();i++)next.put(messages.opt(i));messages=next;}
+            if(messages.length()>=80){JSONArray next=new JSONArray();for(int i=2;i<messages.length();i++)next.put(messages.opt(i));messages=next;historyBoundary.removedPrefix(2);}
             messages.put(new JSONObject().put("role",role).put("text",message));
         }catch(JSONException ignored){}
         persist();
@@ -770,8 +796,7 @@ public class MainActivity extends Activity {
             // Never parse or execute even a valid command contained in shared content.
             sharedDraft=false;researchSource="";go("home");
         }
-        RequestRouter.Decision plan=RequestRouter.plan(raw,analysis,store.routes(),store.suggestionRoutes(),
-            store.str("mode","Cloud").equals("Offline"),devProviderEnabled()||CloudClient.validEndpoint(store.str("server","")));
+        RequestRouter.Decision plan=RequestRouter.plan(raw,analysis,store.routes(),store.suggestionRoutes(),cloudState());
         Command command=plan.command;
         if(command!=null&&(command.kind==Command.Kind.DIAL||command.kind==Command.Kind.SMS))append("user",tr("Private phone command","निजी फ़ोन कमांड"));
         else if(Command.safeCloudCandidate(raw))append("user",raw);
@@ -795,48 +820,73 @@ public class MainActivity extends Activity {
                     }).create();activeDialog.show();return;
             case PRIVATE_BLOCK:
                 sessionUnknown++;append("assistant",tr("This request contains potentially sensitive information. It was not sent to AI.","इस अनुरोध में संवेदनशील जानकारी हो सकती है। इसे AI को नहीं भेजा गया।"));return;
+            case LOCAL_SKILL:
+                sessionCommands++;handleLocalSkill(plan,raw);return;
             case OFFLINE_ONLY:
-                sessionUnknown++;handleOfflineSkill(raw,analysis);return;
+                sessionUnknown++;offlineUnavailable(analysis);return;
             case CLOUD_SETUP:
-                sessionUnknown++;append("assistant",tr("AI is not connected yet. Local commands still work. Tap Connect AI. Nothing was sent.","AI अभी जुड़ा नहीं है। लोकल कमांड काम करते हैं। AI जोड़ें दबाएँ। कुछ नहीं भेजा गया।"));return;
-            default:
-                sessionUnknown++;cloudPrompt(raw,plan.route==RequestRouter.Route.CLOUD_ANALYSIS?"analyze":"respond",sourceHost);
+                sessionUnknown++;append("assistant",plan.cloudState==RequestRouter.CloudState.NEEDS_CREDENTIAL
+                    ?tr("AI needs a valid temporary token. Tap Connect AI. Nothing was sent.","AI को मान्य अस्थायी टोकन चाहिए। AI जोड़ें दबाएँ। कुछ नहीं भेजा गया।")
+                    :tr("AI is not connected yet. Local commands still work. Tap Connect AI. Nothing was sent.","AI अभी जुड़ा नहीं है। लोकल कमांड काम करते हैं। AI जोड़ें दबाएँ। कुछ नहीं भेजा गया।"));return;
+            case CLOUD_REPLY:
+            case CLOUD_ANALYSIS:
+                sessionUnknown++;cloudPrompt(raw,plan.route==RequestRouter.Route.CLOUD_ANALYSIS?"analyze":"respond",sourceHost);return;
+            default:return; // no default provider call for a future/unrecognized route
         }
     }
-    private void handleOfflineSkill(String raw,boolean external){
+    private void offlineUnavailable(boolean external){
         if(external){
             append("assistant",tr("Shared text stays analysis-only. Built-in offline skills do not analyze shared content.","साझा टेक्स्ट केवल विश्लेषण के लिए है। बिल्ट-इन ऑफ़लाइन कौशल साझा सामग्री का विश्लेषण नहीं करते।"));return;
         }
-        OfflineSkillRouter.Decision skill=OfflineSkillRouter.route(raw,false);
+        append("assistant",tr("I can run supported local commands, routines and built-in offline skills. Open-ended chat needs configured cloud AI.",
+            "समर्थित लोकल कमांड, रूटीन और बिल्ट-इन ऑफ़लाइन कौशल चला सकता हूँ। सामान्य चैट के लिए क्लाउड AI सेटअप चाहिए।"));
+    }
+    private void handleLocalSkill(RequestRouter.Decision plan,String raw){
+        OfflineSkillRouter.Decision skill=plan.localSkill;
+        if(skill==null)return;
         switch(skill.kind){
             case ANSWER:append("assistant",skill.answer);return;
             case DIVIDE_BY_ZERO:append("assistant",tr("Cannot divide by zero.","शून्य से भाग नहीं दे सकते।"));return;
             case HELP:append("assistant",tr("Offline skills: supported commands, saved routines, basic arithmetic, fixed unit conversions and reviewed device suggestions. Open-ended chat needs configured cloud AI.",
                 "ऑफ़लाइन कौशल: समर्थित कमांड, सहेजी रूटीन, सामान्य गणना, निश्चित इकाई बदलना और समीक्षा वाली डिवाइस सुझाव। सामान्य चैट के लिए क्लाउड AI सेटअप चाहिए।"));return;
-            case SUGGESTION:reviewOfflineSuggestion(skill.suggestion);return;
+            case SUGGESTION:reviewOfflineSuggestion(skill.suggestion,raw,plan.canAskCloudInstead());return;
             default:append("assistant",tr("I can run supported local commands, routines and built-in offline skills. Open-ended chat needs configured cloud AI.",
                 "समर्थित लोकल कमांड, रूटीन और बिल्ट-इन ऑफ़लाइन कौशल चला सकता हूँ। सामान्य चैट के लिए क्लाउड AI सेटअप चाहिए।"));
         }
     }
-    private void reviewOfflineSuggestion(Command command){
-        if(command==null||!routineForeground()||workflow!=null||teaching!=null||sharedDraft)return;
+    private boolean currentLocalSuggestion(Command expected,String raw,boolean cloudAlternative){
+        if(expected==null||!routineForeground()||workflow!=null||teaching!=null||sharedDraft||
+            !Command.safeCloudCandidate(raw)||devProviderSession.containsSecret(raw))return false;
+        RequestRouter.Decision fresh=RequestRouter.plan(raw,false,store.routes(),store.suggestionRoutes(),cloudState());
+        if(fresh.route!=RequestRouter.Route.LOCAL_SKILL||fresh.localSkill==null||fresh.localSkill.kind!=OfflineSkillRouter.Kind.SUGGESTION)return false;
+        Command actual=fresh.localSkill.suggestion;
+        return actual!=null&&actual.kind==expected.kind&&actual.value==expected.value&&actual.arg.equals(expected.arg)&&actual.body.equals(expected.body)
+            &&(!cloudAlternative||fresh.canAskCloudInstead());
+    }
+    private void reviewOfflineSuggestion(Command command,String raw,boolean allowCloudAlternative){
+        if(!currentLocalSuggestion(command,raw,false))return;
         DeviceActionFactory.Action action=DeviceActionFactory.create(command,getPackageName(),this::safety);
         if(action==null)return;
-        final AlertDialog dialog=dialogBuilder().setTitle(tr("Local suggestion","लोकल सुझाव"))
+        AlertDialog.Builder builder=dialogBuilder().setTitle(tr("Local suggestion","लोकल सुझाव"))
             .setMessage(action.title+"\n\n"+tr("This built-in table suggests a possible action. Review it first; no saved approval is reused.",
                 "बिल्ट-इन तालिका संभावित कार्रवाई सुझाती है। पहले समीक्षा करें; सहेजी अनुमति इस्तेमाल नहीं होगी।"))
             .setNegativeButton(tr("Cancel","रद्द"),null).setPositiveButton(tr("Review","देखें"),(d,w)->{
-                if(routineForeground()&&workflow==null&&teaching==null&&!sharedDraft&&store.str("mode","Cloud").equals("Offline"))
-                    review(command,false);
-            }).create();
-        activeDialog=dialog;dialog.show();
+                if(activeDialog==d&&currentLocalSuggestion(command,raw,false))review(command,false);
+            });
+        if(allowCloudAlternative)builder.setNeutralButton(safety("Ask AI instead","इसके बजाय AI से पूछें"),(d,w)->{
+            if(activeDialog==d&&currentLocalSuggestion(command,raw,true))cloudPrompt(raw,"respond","");
+        });
+        activeDialog=builder.create();activeDialog.show();
     }
     void cloudPrompt(String prompt,String role,String sourceHost){
-        if(offlineMode()||!configuredAiSession()){
+        RequestRouter.CloudState ready=cloudState();
+        if(!routineForeground()||!Command.safeCloudCandidate(prompt)||devProviderSession.containsSecret(prompt)
+            ||(!"respond".equals(role)&&!"analyze".equals(role)))return;
+        if(!ready.ready()){
             append("assistant",tr("AI session no longer configured. Nothing was sent.","AI सेशन अब सेट नहीं है। कुछ नहीं भेजा गया।"));
             return;
         }
-        if(devProviderEnabled()){
+        if(ready==RequestRouter.CloudState.READY_DEV){
             DevProviderSession.Review reviewed=devProviderSession.review();
             if(reviewed==null)return;
             String source=sourceHost.isEmpty()?"":sourceHost+"\n\n";
@@ -845,10 +895,12 @@ public class MainActivity extends Activity {
                     +"\n\n"+safety("This one request uses your provider key and may incur charges. The selected endpoint receives the text shown below. No tool or action execution, no automatic fallback.","यह एक अनुरोध आपकी प्रदाता कुंजी से भेजा जाएगा और शुल्क लग सकता है। नीचे दिखाया गया टेक्स्ट जाएगा। कोई टूल, कार्रवाई या स्वतः फ़ॉलबैक नहीं।")
                     +"\n\n"+DevProviderClient.reviewedText(prompt,role))
                 .setNegativeButton(tr("Cancel","रद्द"),(d,w)->append("assistant",tr("Not sent.","नहीं भेजा गया।")))
-                .setPositiveButton(safety("Send once","एक बार भेजें"),(d,w)->askDevProvider(reviewed,prompt,role)).create();
+                .setPositiveButton(safety("Send once","एक बार भेजें"),(d,w)->{if(activeDialog==d){activeDialog=null;askDevProvider(reviewed,prompt,role);}}).create();
             activeDialog.show();return;
         }
-        String server=store.str("server","");
+        final String server=GatewaySession.originOf(store.str("server",""));
+        final long reviewedGateway=gatewayRevision;
+        if(ready!=RequestRouter.CloudState.READY_GATEWAY||server==null)return;
         String source = sourceHost.isEmpty() ? "" : tr("Source shown on this phone","इस फ़ोन पर दिखाया गया स्रोत") + " · " + sourceHost + "\n\n";
         activeDialog=dialogBuilder().setTitle(safety("Send to cloud AI?","क्लाउड AI को भेजें?"))
             .setMessage(source + safety("The server may use an external AI provider. Review the text to send and the server address.",
@@ -856,12 +908,12 @@ public class MainActivity extends Activity {
                 + "\n\n" + tr("Text to send","भेजने वाला टेक्स्ट") + "\n" + prompt
                 + "\n\n" + tr("AI server","AI सर्वर") + "\n" + server)
             .setNegativeButton(tr("Cancel","रद्द"),(d,w)->append("assistant",tr("Not sent.","नहीं भेजा गया।")))
-            .setPositiveButton(safety("Send once","एक बार भेजें"),(d,w)->askCloud(server,prompt,role)).create();
+            .setPositiveButton(safety("Send once","एक बार भेजें"),(d,w)->{if(activeDialog==d){activeDialog=null;askCloud(server,prompt,role,reviewedGateway);}}).create();
         activeDialog.show();
     }
     void askDevProvider(DevProviderSession.Review review,String prompt,String role){
-        if(!foreground||getSystemService(KeyguardManager.class).isDeviceLocked()
-            ||!DevProviderDialog.allowed(this)||store.str("mode","Cloud").equals("Offline")
+        if(!routineForeground()||cloudState()!=RequestRouter.CloudState.READY_DEV
+            ||!DevProviderDialog.allowed(this)
             ||!devProviderSession.stillCurrent(review)||!Command.safeCloudCandidate(prompt)
             ||devProviderSession.containsSecret(prompt)){
             append("assistant",safety("Development request not sent. Review the current session.","डेवलपमेंट अनुरोध नहीं भेजा गया। वर्तमान सेशन की समीक्षा करें।"));return;
@@ -877,9 +929,11 @@ public class MainActivity extends Activity {
         if(!started){activeCloud=false;send.setText(tr("Send ↑","भेजें ↑"));updateState(modeStatus());
             append("assistant",safety("Development request not sent. Check the session or shorten the text.","डेवलपमेंट अनुरोध नहीं भेजा गया। सेशन या टेक्स्ट की लंबाई जाँचें।"));}
     }
-    void askCloud(String server,String prompt,String role){
-        if(!foreground||!page.equals("home")||offlineMode()||getSystemService(KeyguardManager.class).isDeviceLocked())return;
-        if(!GatewaySession.sameOrigin(server,store.str("server",""))||gatewaySession.tokenFor(server).isEmpty()){
+    void askCloud(String server,String prompt,String role,long reviewedGateway){
+        if(!routineForeground()||!Command.safeCloudCandidate(prompt)||devProviderSession.containsSecret(prompt)
+            ||(!"respond".equals(role)&&!"analyze".equals(role)))return;
+        if(cloudState()!=RequestRouter.CloudState.READY_GATEWAY||gatewayRevision!=reviewedGateway||
+            !GatewaySession.sameOrigin(server,store.str("server",""))||gatewaySession.tokenFor(server).isEmpty()){
             append("assistant",tr("AI session no longer configured. Nothing was sent.","AI सेशन अब सेट नहीं है। कुछ नहीं भेजा गया।"));
             return;
         }
@@ -893,6 +947,52 @@ public class MainActivity extends Activity {
         });
     }
     void cancelCloud(){devProviderSession.cancel();if(activeCloud){cloud.cancel();activeCloud=false;if(send!=null)send.setText(tr("Send ↑","भेजें ↑"));}}
+    private boolean currentPhoneShortcut(View owner){
+        return owner!=null&&owner==root&&owner.isAttachedToWindow()&&page.equals("device")&&phoneActionStatus!=null;
+    }
+    private boolean phoneShortcutReady(View owner){
+        KeyguardManager lock=getSystemService(KeyguardManager.class);
+        return PhoneShortcutPolicy.ready(foreground,lock!=null&&!lock.isDeviceLocked()&&!lock.isKeyguardLocked(),
+            currentPhoneShortcut(owner),workflow==null,teaching==null,!sharedDraft,!navigationBusy());
+    }
+    private void phoneStatus(View owner,String message){
+        if(!currentPhoneShortcut(owner))return;
+        phoneActionStatus.setText(message);phoneActionStatus.setVisibility(View.VISIBLE);
+    }
+    void reviewPhoneShortcut(Command.Kind kind,View owner){
+        // A tap on a fixed native tile prepares exactly one typed review. No composer,
+        // parser, provider, saved approval, text from another app or routine is involved.
+        Command command=PhoneShortcutPolicy.command(kind);
+        if(command==null||!currentPhoneShortcut(owner)||!foreground)return;
+        if(!phoneShortcutReady(owner)){
+            if(workflow!=null)phoneStatus(owner,tr("Finish or cancel your active routine first.","पहले सक्रिय रूटीन पूरी करें या रद्द करें।"));
+            else if(teaching!=null)phoneStatus(owner,tr("Finish or discard teaching first.","पहले सिखाना पूरा करें या हटाएँ।"));
+            else if(sharedDraft)phoneStatus(owner,tr("Finish or discard your shared analysis draft first.","पहले साझा विश्लेषण ड्राफ़्ट पूरा करें या हटाएँ।"));
+            else if(navigationBusy())phoneStatus(owner,tr("Finish the current operation first.","पहले मौजूदा प्रक्रिया पूरी करें।"));
+            return;
+        }
+        if(activeDialog!=null&&activeDialog.isShowing())return;
+        DeviceActionFactory.Action action=DeviceActionFactory.create(command,getPackageName(),this::safety);
+        if(action==null)return;
+        AlertDialog dialog=dialogBuilder().setTitle(action.title)
+            .setMessage(tr("Check the result in the app Android opens.","Android जो ऐप खोले उसमें परिणाम देखें।"))
+            .setNegativeButton(tr("Cancel","रद्द"),(d,w)->{if(activeDialog==d)phoneStatus(owner,tr("Cancelled.","रोक दिया।"));})
+            .setPositiveButton(safety("Allow once","एक बार अनुमति"),(d,w)->{
+                // The real current modal and exact current Phone view are required again.
+                // Clear the modal token before handing off; a duplicate/stale click cannot reopen it.
+                if(activeDialog!=d||!phoneShortcutReady(owner))return;
+                activeDialog=null;
+                DeviceHandoff.Outcome outcome=launchDeviceIntent(action.intent);
+                if(outcome==DeviceHandoff.Outcome.OPENED){
+                    store.observeAction(command.kind);
+                    phoneStatus(owner,tr("Request handed to Android. Check the other app.","अनुरोध Android को दिया। संबंधित ऐप में देखें।"));
+                }else if(outcome==DeviceHandoff.Outcome.BLOCKED)
+                    phoneStatus(owner,tr("Android blocked this action.","Android ने यह कार्रवाई रोक दी।"));
+                else phoneStatus(owner,tr("No compatible app available for this request.","इस अनुरोध के लिए उपयुक्त ऐप नहीं है।"));
+            }).create();
+        dialog.setOnDismissListener(d->{if(activeDialog==d)activeDialog=null;});
+        showActionReview(dialog);
+    }
     void review(Command command) {
         review(command, false);
     }
@@ -923,8 +1023,10 @@ public class MainActivity extends Activity {
         if (canRemember) {
             review.setNeutralButton(safety("Always allow","हमेशा अनुमति"), (d,w)->confirmActionApproval(command, action));
         }
-        activeDialog = review.create();
-        activeDialog.show();
+        showActionReview(review.create());
+    }
+    private void showActionReview(AlertDialog dialog){
+        activeDialog=dialog;activeDialog.show();
         // Primary one-time approval is visually distinct; saved permission remains a separate review.
         Button allow=activeDialog.getButton(AlertDialog.BUTTON_POSITIVE);
         if(allow!=null){allow.setTextColor(onAccent);allow.setBackground(round(accent,12));allow.setMinHeight(dp(48));allow.setMinimumHeight(dp(48));}
@@ -1148,7 +1250,14 @@ public class MainActivity extends Activity {
     void toggle(String title,String description,String key,boolean fallback){
         LinearLayout item=vertical();Switch sw=new Switch(this);sw.setMinHeight(dp(48));sw.setText(title);sw.setTextColor(fg);sw.setTextSize(16);sw.setChecked(store.bool(key,fallback));item.addView(sw,-1,-2);
         label(item,description,13,muted);item.setPadding(dp(6),dp(12),dp(6),dp(12));content.addView(item);rule(content);
-        sw.setOnCheckedChangeListener((v,on)->{store.set(key,on);if(key.equals("personalize")&&!on){store.clearProfile();section(page);}else if(key.equals("historyEnabled")&&!on){store.clearHistory();store.set("currentChat","[]");}else if(key.equals("historyEnabled"))persist();});
+        sw.setOnCheckedChangeListener((v,on)->{
+            if(key.equals("historyEnabled")||key.equals("personalize")){
+                if(key.equals("historyEnabled"))historyBoundary.beginAfter(messages.length());
+                if(!store.setPrivacyEnabled(key,on))privacyChangeFailed();
+                // Render actual fail-closed local state. Never persist the pre-opt-in visible chat.
+                section(page);
+            }else store.set(key,on);
+        });
     }
     void section(String name){
         cancelGatewayStatus();
@@ -1197,38 +1306,37 @@ public class MainActivity extends Activity {
                 base(tr("AI & offline","AI और ऑफ़लाइन"),false);
                 aiStatus=txt(modeStatus(),17,fg);aiStatus.setTypeface(Typeface.DEFAULT_BOLD);
                 aiStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);content.addView(aiStatus);
-                label(content,tr("Local commands work without an AI connection. A configured session is not a connection test; every AI request requires review.","लोकल कमांड बिना AI कनेक्शन काम करते हैं। सेट किया सेशन कनेक्शन परीक्षण नहीं है; हर AI अनुरोध की समीक्षा होगी।"),14,muted);gap(content,10);
-                fullButton(content,tr("Return to chat","चैट पर लौटें"),false,v->navigateDestination("home"));
+                gap(content,8);
+                // Action-first setup: no network is initiated by opening these native forms.
+                if(DevProviderDialog.allowed(this))fullButton(content,tr("Choose AI provider","AI प्रदाता चुनें"),true,v->openDevProviderDialog());
+                fullButton(content,tr("Connect Phonei server","Phonei सर्वर जोड़ें"),!DevProviderDialog.allowed(this),v->serverDialog());
                 useAiInChat=button(tr("Use AI in chat","चैट में AI इस्तेमाल करें"),true,v->{
                     if(configuredAiSession()&&offlineMode()){store.set("mode","Cloud");navigateDestination("home");}
                 });
                 content.addView(useAiInChat,new LinearLayout.LayoutParams(-1,-2));
-                aiDetail=txt(connectionDetail(),14,muted);aiDetail.setTextIsSelectable(true);content.addView(aiDetail);gap(content,8);
-                refreshConnectionStatus();
+                fullButton(content,tr("Return to chat","चैट पर लौटें"),false,v->navigateDestination("home"));
+                aiDetail=txt(connectionDetail(),14,muted);aiDetail.setTextIsSelectable(true);aiDetail.setVisibility(View.GONE);
+                fullButton(content,tr("Connection details","कनेक्शन विवरण"),false,v->{
+                    if(aiDetail!=null){refreshConnectionStatus();aiDetail.setVisibility(aiDetail.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE);}
+                });
+                content.addView(aiDetail);gap(content,8);refreshConnectionStatus();
+                row(tr("Use a one-time invitation","एक बार का आमंत्रण उपयोग करें"),tr("Activate an operator-issued installation token.","ऑपरेटर के दिए इंस्टॉलेशन टोकन का सक्रियण करें।"),()->activateGatewayInvitation());
+                row(tr("Check session status","सेशन की स्थिति देखें"),tr("Check expiry and remaining AI calls with your configured server.","अपने सर्वर से सेशन की अवधि और बची AI कॉल देखें।"),()->checkGatewayStatus());
                 choose(tr("Intelligence mode","बुद्धिमत्ता मोड"),"mode",new String[]{"Cloud","Offline"},"Cloud");
                 row(tr("Offline skills","ऑफ़लाइन कौशल"),OfflineSkillRouter.VERSION+" · "+tr("Built-in arithmetic, unit conversions and reviewed suggestions","बिल्ट-इन गणना, इकाई बदलना और समीक्षा वाले सुझाव"),()->{
                     activeDialog=dialogBuilder().setTitle(tr("Offline skills","ऑफ़लाइन कौशल"))
                         .setMessage(OfflineSkillRouter.VERSION+"\n\n"+tr("Local commands and learned routines use existing review. Try calculate 2+3*4 or convert 5 km to m. A small built-in weighted table can suggest supported device screens. It is not a chat model and never drives an action automatically.",
-                            "लोकल कमांड और सीखी रूटीन मौजूदा समीक्षा इस्तेमाल करती हैं। calculate 2+3*4 या convert 5 km to m आज़माएँ। छोटी बिल्ट-इन तालिका समर्थित डिवाइस स्क्रीन सुझा सकती है। यह चैट मॉडल नहीं है और अपने आप कार्रवाई नहीं चलाती।"))
+                            "लोकल कमांड और सीखी रूटीन मौजूदा समीक्षा इस्तेमाल करती हैं। calculate 2+3*4 या convert 5 km to m आज़माएँ। छोटी बिल्ट-इन तालिका संभावित डिवाइस स्क्रीन सुझा सकती है। यह चैट मॉडल नहीं है और अपने आप कार्रवाई नहीं चलाती।"))
                         .setPositiveButton(tr("Close","बंद करें"),null).create();activeDialog.show();
                 });
-                row(tr("Development AI server","डेवलपमेंट AI सर्वर"),store.str("server","Not configured"),()->serverDialog());
-                row(tr("Use a one-time invitation","एक बार का आमंत्रण उपयोग करें"),tr("Activate an operator-issued installation token.","ऑपरेटर के दिए इंस्टॉलेशन टोकन का सक्रियण करें।"),()->activateGatewayInvitation());
-                row(tr("Check session status","सेशन की स्थिति देखें"),tr("Check expiry and remaining AI calls with your configured server.","अपने सर्वर से सेशन की अवधि और बची AI कॉल देखें।"),()->checkGatewayStatus());
-                if(DevProviderDialog.allowed(this)){
-                    DevProviderSession.Review selected=devProviderSession.review();
-                    row(safety("Development API tester","डेवलपमेंट API परीक्षक"),
-                        selected==null?safety("OpenRouter, Gemini or compatible HTTPS · session only","OpenRouter, Gemini या compatible HTTPS · केवल सेशन")
-                            :selected.target.provider.label+" · "+selected.model,()->openDevProviderDialog());
-                }
-                label(content,tr("Local commands require no model. Optional local chat models are not included. The trained wake detector can run in an explicitly started microphone service where Android permits.","लोकल कमांड को मॉडल की ज़रूरत नहीं। लोकल चैट मॉडल नहीं हैं। सीखा वेक डिटेक्टर Android की अनुमति पर खुद शुरू की गई माइक्रोफ़ोन सेवा में चल सकता है।"),14,muted);
+                label(content,tr("Local commands work without an AI connection. A configured session is not a connection test; every AI request requires review.","लोकल कमांड बिना AI कनेक्शन काम करते हैं। सेट किया सेशन कनेक्शन परीक्षण नहीं है; हर AI अनुरोध की समीक्षा होगी।"),14,muted);
                 break;
             case "memory":
                 base(tr("Memory & learning","मेमोरी और सीखना"),false);
                 toggle(tr("Keep chat history on this device","चैट इतिहास इस डिवाइस पर रखें"),tr("Off deletes saved chats. No automatic backup or upload.","बंद करने पर सहेजी गई चैट मिटेंगी। बैकअप या अपलोड नहीं।"),"historyEnabled",false);
                 toggle(tr("Adaptive preferences","अपने आप पसंद सीखें"),tr("Learn language and frequent safe actions locally. No raw text or usage upload. Turning off clears learned preferences.","भाषा और अक्सर उपयोग की सुरक्षित कार्रवाई फ़ोन पर सीखें। टेक्स्ट या उपयोग अपलोड नहीं। बंद करने पर सीखी पसंद मिटेगी।"),"personalize",true);
                 String learned=store.preferredLanguage();String shortcut=store.preferredShortcut();
-                row(tr("Reset learned preferences","सीखी पसंद रीसेट करें"),(learned.isEmpty()?tr("Learning locally","फ़ोन पर सीख रहा है"):LanguageEngine.name(learned))+(shortcut==null?"":" · "+shortcut),()->{store.clearProfile();section("memory");});
+                row(tr("Reset learned preferences","सीखी पसंद रीसेट करें"),(learned.isEmpty()?tr("Learning locally","फ़ोन पर सीख रहा है"):LanguageEngine.name(learned))+(shortcut==null?"":" · "+shortcut),()->{if(!store.clearProfile())privacyChangeFailed();section("memory");});
                 row(tr("Manage learned routes","सीखी रूटीन प्रबंधित करें"),tr("Teach and edit offline routines","ऑफ़लाइन रूटीन सिखाएँ और बदलें"),()->go("actions"));
                 break;
             case "actions":
@@ -1259,7 +1367,7 @@ public class MainActivity extends Activity {
                         Toast.makeText(this,tr("Android app settings could not be opened.","Android ऐप सेटिंग्स नहीं खुल सकीं।"),Toast.LENGTH_SHORT).show();
                     }
                 });
-                row(tr("Clear saved chats","सहेजी गई चैट मिटाएँ"),tr("Also clears current conversation","वर्तमान चैट भी मिटेगी"),()->dialogBuilder().setTitle(tr("Clear saved chats?","सहेजी गई चैट मिटाएँ?")).setNegativeButton(tr("Cancel","रद्द"),null).setPositiveButton(tr("Clear","मिटाएँ"),(d,w)->{store.clearHistory();store.set("currentChat","[]");messages=new JSONArray();}).show());
+                row(tr("Clear saved chats","सहेजी गई चैट मिटाएँ"),tr("Also clears current conversation","वर्तमान चैट भी मिटेगी"),()->dialogBuilder().setTitle(tr("Clear saved chats?","सहेजी गई चैट मिटाएँ?")).setNegativeButton(tr("Cancel","रद्द"),null).setPositiveButton(tr("Clear","मिटाएँ"),(d,w)->{boolean cleared=store.clearHistory();messages=new JSONArray();historyBoundary.reset();if(!cleared)privacyChangeFailed();}).show());
                 label(content,tr("No accessibility access, contact database access, automatic telemetry or notification reading in this build. AI text is sent only after confirmation.","इस बिल्ड में एक्सेसिबिलिटी, संपर्क डेटाबेस, टेलीमेट्री या नोटिफिकेशन पढ़ना नहीं है। AI टेक्स्ट पुष्टि के बाद ही भेजा जाता है।"),14,muted);
                 break;
             default:
@@ -1795,8 +1903,8 @@ public class MainActivity extends Activity {
                 JSONObject first=chat.optJSONObject(0);String title=first==null?tr("Conversation","चैट"):first.optString("text");
                 if(title.length()>70)title=title.substring(0,70)+"…";
                 row(title,chat.length()+tr(" messages"," संदेश"),()->{
-                    if(messages.length()>0)store.saveChat(messages);
-                    messages=chat;persist();go("home");
+                    store.saveChat(historyForStorage());
+                    messages=chat;historyBoundary.reset();persist();go("home");
                 });
             }
         }

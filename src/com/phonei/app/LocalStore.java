@@ -7,11 +7,47 @@ import java.util.*;
 final class LocalStore {
     final SharedPreferences prefs;
     private final Context context;
-    LocalStore(Context c){context=c.getApplicationContext();prefs=context.getSharedPreferences("phonei_private",Context.MODE_PRIVATE);}
-    boolean bool(String k,boolean d){return prefs.getBoolean(k,d);}
-    String str(String k,String d){return prefs.getString(k,d);}
-    void set(String k,boolean b){prefs.edit().putBoolean(k,b).apply();}
-    void set(String k,String v){prefs.edit().putString(k,v).apply();}
+    // One process-wide privacy gate also covers additional LocalStore instances
+    // used by assistant/voice entry. A failed write is never treated as success.
+    private static final PrivacyPreferencePolicy PRIVACY=new PrivacyPreferencePolicy();
+    private final PrivacyPreferencePolicy.Storage privacyStorage=new PrivacyPreferencePolicy.Storage(){
+        public Object flag(String key){
+            if(!prefs.contains(key))return null;
+            try{return prefs.getBoolean(key,false);}
+            catch(ClassCastException invalid){return ""; /* corrupt flag, not consent */}
+        }
+        public boolean contains(String key){return prefs.contains(key);}
+        public boolean commit(String flag,Boolean value,Set<String> remove){
+            SharedPreferences.Editor editor=prefs.edit();
+            if(flag!=null)editor.putBoolean(flag,Boolean.TRUE.equals(value));
+            for(String key:remove)editor.remove(key);
+            return editor.commit();
+        }
+    };
+    LocalStore(Context c){
+        context=c.getApplicationContext();prefs=context.getSharedPreferences("phonei_private",Context.MODE_PRIVATE);
+        PRIVACY.cleanupDisabled(privacyStorage);
+    }
+    boolean bool(String k,boolean d){
+        return PrivacyPreferencePolicy.protectedToggle(k)?PRIVACY.enabled(privacyStorage,k):prefs.getBoolean(k,d);
+    }
+    String str(String k,String d){
+        if(PrivacyPreferencePolicy.groupForData(k)==null)return prefs.getString(k,d);
+        synchronized(PRIVACY){
+            if(!PRIVACY.canAccess(privacyStorage,k))return d;
+            try{return prefs.getString(k,d);}catch(ClassCastException invalid){return d;}
+        }
+    }
+    boolean setPrivacyEnabled(String key,boolean enabled){return PRIVACY.setEnabled(privacyStorage,key,enabled);}
+    void set(String k,boolean b){
+        if(PrivacyPreferencePolicy.protectedToggle(k))setPrivacyEnabled(k,b);
+        else prefs.edit().putBoolean(k,b).apply();
+    }
+    void set(String k,String v){
+        synchronized(PRIVACY){
+            if(PRIVACY.canAccess(privacyStorage,k))prefs.edit().putString(k,v).apply();
+        }
+    }
     boolean hasActionApproval(Command.Kind kind) {
         return ActionApproval.SCOPES.contains(kind) && bool(ActionApproval.preferenceKey(kind), false);
     }
@@ -27,17 +63,21 @@ final class LocalStore {
         editor.apply();
     }
     void observeLanguage(String code){
-        if(bool("personalize",true))set("profileLanguages",PreferenceProfile.add(str("profileLanguages",""),code,PreferenceProfile.LANGUAGES));
+        synchronized(PRIVACY){
+            if(bool("personalize",true))set("profileLanguages",PreferenceProfile.add(str("profileLanguages",""),code,PreferenceProfile.LANGUAGES));
+        }
     }
     void observeAction(Command.Kind kind){
-        if(bool("personalize",true))set("profileActions",PreferenceProfile.add(str("profileActions",""),kind.name(),PreferenceProfile.SHORTCUTS.keySet()));
+        synchronized(PRIVACY){
+            if(bool("personalize",true))set("profileActions",PreferenceProfile.add(str("profileActions",""),kind.name(),PreferenceProfile.SHORTCUTS.keySet()));
+        }
     }
     String preferredLanguage(){return bool("personalize",true)?PreferenceProfile.winner(str("profileLanguages",""),PreferenceProfile.LANGUAGES):"";}
     String preferredShortcut(){
         String winner=bool("personalize",true)?PreferenceProfile.winner(str("profileActions",""),PreferenceProfile.SHORTCUTS.keySet()):"";
         return PreferenceProfile.SHORTCUTS.get(winner);
     }
-    void clearProfile(){prefs.edit().remove("profileLanguages").remove("profileActions").remove("routineFeedback").apply();}
+    boolean clearProfile(){return PRIVACY.clear(privacyStorage,PrivacyPreferencePolicy.LEARNING);}
     JSONObject feedback(){try{return new JSONObject(str("routineFeedback","{}"));}catch(JSONException e){return new JSONObject();}}
     void observeRoutine(String name,boolean success){
         String key=Command.normalize(name);if(!bool("personalize",true)||!routes().containsKey(key))return;
@@ -346,14 +386,16 @@ final class LocalStore {
         if(saved)AndroidRoutineReminder.cancel(context,expected);
         return saved;
     }
-    JSONArray history(){try{return new JSONArray(str("history","[]"));}catch(JSONException ex){return new JSONArray();}}
+    JSONArray history(){if(!bool("historyEnabled",false))return new JSONArray();try{return new JSONArray(str("history","[]"));}catch(JSONException ex){return new JSONArray();}}
     void saveChat(JSONArray messages){
-        if(!bool("historyEnabled",false)||messages.length()==0)return;
-        JSONArray old=history(), next=new JSONArray();
-        // Private storage, max ten chats; no upload or backup.
-        next.put(messages);
-        for(int i=0;i<Math.min(old.length(),9);i++)next.put(old.opt(i));
-        set("history",next.toString());
+        synchronized(PRIVACY){
+            if(!bool("historyEnabled",false)||messages.length()==0)return;
+            JSONArray old=history(), next=new JSONArray();
+            // Private storage, max ten chats; no upload or backup.
+            next.put(messages);
+            for(int i=0;i<Math.min(old.length(),9);i++)next.put(old.opt(i));
+            set("history",next.toString());
+        }
     }
-    void clearHistory(){prefs.edit().remove("history").apply();}
+    boolean clearHistory(){return PRIVACY.clear(privacyStorage,PrivacyPreferencePolicy.HISTORY);}
 }
