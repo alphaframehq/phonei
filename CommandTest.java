@@ -18,6 +18,37 @@ public class CommandTest {
         check("Alarm 23:59","ALARM:1439");
         check("Start a timer for 5 minutes","TIMER:5");
         check("१० मिनट का टाइमर लगाओ","TIMER:10");
+        String[] englishMinutes={"one","two","three","four","five","six","seven","eight","nine","ten"};
+        String[] hindiMinutes={"एक","दो","तीन","चार","पाँच","छह","सात","आठ","नौ","दस"};
+        String[] hinglishMinutes={"ek","do","teen","chaar","paanch","chhah","saat","aath","nau","das"};
+        for(int i=0;i<englishMinutes.length;i++){
+            String expected="TIMER:"+(i+1);
+            check("set a timer for "+englishMinutes[i]+" minutes",expected);
+            check(hindiMinutes[i]+" मिनट का टाइमर लगाओ",expected);
+            check(hinglishMinutes[i]+" minute ka timer lagao",expected);
+        }
+        check("five-minute timer","TIMER:5");
+        check("timer one minute","TIMER:1");
+        check("start timer for six mins","TIMER:6");
+        check("पांच मिनट का टाइमर लगाएं","TIMER:5");
+        check("chhe minutes timer lagao","TIMER:6");
+        check("dus minute ka timer","TIMER:10");
+        for(String invalid:new String[]{
+            "five minutes","do minute timer","timer zero minutes","timer minus five minutes",
+            "timer -one minutes","one hundred minute timer","timer eleven minutes","one second timer",
+            "don't set a timer for five minutes","set a timer for five minutes and open camera",
+            "set timer for five minutes; cancel","cancel five minute timer","alarm five am",
+            "दो सेकंड का टाइमर लगाओ","एक मिनट का टाइमर मत लगाओ","शून्य मिनट का टाइमर लगाओ",
+            "minus paanch minute ka timer lagao","paanch minute ka timer mat lagao",
+            "temporizador de cinco minutos","五分のタイマー","৫ মিনিটের টাইমার সেট করুন"})
+            check(invalid,"UNKNOWN:0");
+        if(!Command.parse("Search for five minute timer").arg.equals("five minute timer")
+            || !Command.parse("SMS 9876543210: पाँच मिनट का टाइमर लगाओ").body.equals("पाँच मिनट का टाइमर लगाओ"))
+            throw new AssertionError("spoken timer terms may not change search or SMS payloads");
+        RequestRouter.Decision spokenPlan=RequestRouter.plan("paanch minute ka timer lagao",false,
+            java.util.Collections.emptyMap(),java.util.Collections.emptyMap(),true,false);
+        if(spokenPlan.route!=RequestRouter.Route.ACTION_REVIEW||spokenPlan.command.value!=5)
+            throw new AssertionError("spoken timer still requires reviewed device routing");
         check("calculator kholo","CALCULATOR:0");
         check("Open Wi-Fi settings","WIFI:0");
         check("cancel karo","CANCEL:0");

@@ -25,3 +25,9 @@ Create and edit routines on the phone. Saving only changes the local definition.
 Run the repository's source verification with **bash check.sh**. New deterministic assertions cover normalized duplicates, rejecting unsupported steps, mixed-language updates, offline review without reusable approval, stale edits, and the 100-phrase cap. The editor uses Phonei's local storage and the same validation as Teach. Android's [offline-first architecture guide](https://developer.android.com/topic/architecture/data-layer/offline-first) explains the local source-of-truth approach.
 
 The Android emulator smoke suite exercises teaching, cancelling an edit, rejecting an unsafe edit, saving a valid change, and observing the new step in chat before allowing it. On a physical test device, also try reordering steps, reopening the app after saving, and editing with larger type or an RTL locale. Background triggers and automatic recovery are not part of this update.
+
+## Recovery checkpoint foundation
+
+The local checkpoint codec is not wired into the app yet. A running routine still stops when Phonei is recreated. The versioned record contains opaque run and route IDs, the current local route revision, a step number, and either **review required** or **outcome unknown**. It contains no command text, saved approval, result data, or permission grant.
+
+Before wiring recovery into the Android flow, persist the **outcome unknown** marker before any external handoff. After reopening, an uncertain step must ask the person to check the other app or stop, never replay automatically. Restoring a marker requires the same current route ID and revision and a valid step number; changing or deleting the route invalidates it. No resume action should execute until Phonei is foregrounded and unlocked, and per-action review and result confirmation still apply. Check recreation before review, after launch, and after confirmation on Android before enabling recovery.

@@ -1,12 +1,13 @@
 # Phonei verification — milestone 0.3
 
 ## Automated
-- 124 deterministic parser fixtures plus script detection, profile confidence/recency/whitelist, synthetic acoustic-feature fixtures, safe route suggestions, alias, sensitive prompt filter and workflow assertions.
+- 181 deterministic parser fixtures plus script detection, profile confidence/recency/whitelist, synthetic acoustic-feature fixtures, safe route suggestions, alias, sensitive prompt filter and workflow assertions.
 - Python gateway suite covers route roles, authorization, localization, validation, privacy, quota, provider failures and concurrency. Opt-in session tests cover expiry, rotation, revoke, atomic duplicate prevention and persistent quotas with a fake provider.
-- 125 deterministic source assertions cover routing, approvals, handoffs, navigation, layout, contrast and routine editing. See CI for current counts.
+- Deterministic source assertions cover routing, approvals, handoffs, navigation, layout, contrast, routine editing and the versioned recovery checkpoint codec (codec-only; Android recovery pending). See CI for current counts.
 - 22 dedicated synthetic wake checks cover partial reads, unchanged templates, speech/noise handling, reset and foreground handoff policy. These do not test physical microphones or accuracy.
 - 54 focused client gateway checks cover HTTPS origin binding, same-origin reuse, cross-origin or malformed endpoint rejection, and session clearing.
 - 30 focused reader representation checks cover exact content types, supported charsets and Unicode, byte-order marks, conflicting headers and unexpected content encoding. Live public HTTPS behavior is separate.
+- 49 synthetic reader IP-address policy checks verify rejection of disallowed, empty and mixed DNS candidates without network activity; the subsequent connection-address enforcement gate is still pending.
 - Android API 36 compilation and two temporary signed debug APK variants, API 26 minimum. The build checks forbidden privileges against the packaged manifest.
 - Android build currently emits deprecation warnings for compatibility window insets, status/navigation bars and dialogs; no compile errors.
 
@@ -56,7 +57,7 @@ The initial source-only UX milestone added 54 deterministic checks covering anal
 
 ## Emulator instrumentation
 
-CI installs a development APK and a separately signed test APK on an API 30 and API 36 emulator. The same development key signs both for each job. The script requires an emulator serial and confirms four scenarios through the installed app UI. The [verified navigation baseline](https://github.com/alphaframehq/phonei/actions/runs/52524951415) passed all four scenarios on both API 30 and API 36 after the test began waiting for settled UI after a revocation. Review [current CI runs](https://github.com/alphaframehq/phonei/actions/workflows/verify.yml) for later changes.
+CI installs a development APK and a separately signed test APK on an API 30 and API 36 emulator. The same development key signs both for each job. The script requires an emulator serial and confirms four scenarios through the installed app UI. The [verified navigation baseline](https://github.com/alphaframehq/phonei/actions/runs/52524951415) passed all four scenarios on both API 30 and API 36 after the test began waiting for settled UI after a revocation. The [first consolidated batch](https://github.com/alphaframehq/phonei/actions/runs/52526475474) also passed all five jobs, including the expanded routine editor on both emulator APIs. Review [current CI runs](https://github.com/alphaframehq/phonei/actions/workflows/verify.yml) for later changes.
 
 1. Home, research and settings navigation.
 2. Multilingual phrase entry and action review in Spanish, Hinglish, Hindi, Japanese and Arabic.

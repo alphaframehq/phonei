@@ -34,13 +34,10 @@ final class PhoneReader implements AutoCloseable {
             try{
                 if(!Command.safeWebUrl(address))throw new IOException();
                 URL url=new URL(address);
-                // Only normal publicly resolved hostnames; never send credentials or local-network requests.
+                // Defense-in-depth precheck only: HttpsURLConnection may resolve again.
                 if(!url.getHost().contains(".")||url.getHost().matches("[0-9.]+"))throw new IOException();
-                for(InetAddress ip:InetAddress.getAllByName(url.getHost())){
-                    byte[] raw=ip.getAddress();int a=raw[0]&255,b=raw[1]&255;
-                    if(ip.isAnyLocalAddress()||ip.isLoopbackAddress()||ip.isLinkLocalAddress()||ip.isSiteLocalAddress()||ip.isMulticastAddress()
-                       ||raw.length==16&&(a&254)==252||raw.length==4&&(a==0||a==100&&(b&192)==64||a==169&&b==254||a>=224))throw new IOException();
-                }
+                if(!ResearchAddressPolicy.allPublicCandidates(InetAddress.getAllByName(url.getHost())))
+                    throw new IOException();
                 conn=(HttpsURLConnection)url.openConnection(Proxy.NO_PROXY);active=conn;
                 if(id!=generation)throw new IOException();
                 conn.setInstanceFollowRedirects(false);conn.setConnectTimeout(10000);conn.setReadTimeout(12000);
