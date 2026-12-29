@@ -24,7 +24,7 @@ The earlier implementation-prompt document remains historical research. Privileg
 ## Current integration checkpoint
 
 - The [navigation fix](https://github.com/alphaframehq/phonei/commit/dea0b8e242f7717f03cbdf3192fd2d101b3b707e) passed [all jobs](https://github.com/alphaframehq/phonei/actions/runs/52524951415), including four installed-app flows on both API 30 and API 36.
-- The current batch adds foreground wake audio-read handling and opt-in installation sessions. These do not imply physical microphone verification, live provider readiness or an APK release. See [onboarding and client setup](GETTING-STARTED.md), the [wake verification note](FOREGROUND-WAKE.md) and [private session setup](../backend/README.md#revocable-installation-sessions-opt-in-staging).
+- The current batch adds foreground wake audio-read handling, opt-in installation sessions and [strict reader decoding](RESEARCH-READER.md). These do not imply physical microphone verification, live provider readiness or an APK release. See [onboarding and client setup](GETTING-STARTED.md), the [wake verification note](FOREGROUND-WAKE.md) and [private session setup](../backend/README.md#revocable-installation-sessions-opt-in-staging).
 
 ## Upcoming delivery sequence
 
