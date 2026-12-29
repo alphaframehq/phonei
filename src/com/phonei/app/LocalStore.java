@@ -6,7 +6,8 @@ import java.util.*;
 
 final class LocalStore {
     final SharedPreferences prefs;
-    LocalStore(Context c){prefs=c.getSharedPreferences("phonei_private",Context.MODE_PRIVATE);}
+    private final Context context;
+    LocalStore(Context c){context=c.getApplicationContext();prefs=context.getSharedPreferences("phonei_private",Context.MODE_PRIVATE);}
     boolean bool(String k,boolean d){return prefs.getBoolean(k,d);}
     String str(String k,String d){return prefs.getString(k,d);}
     void set(String k,boolean b){prefs.edit().putBoolean(k,b).apply();}
@@ -60,7 +61,7 @@ final class LocalStore {
         }catch(JSONException ignored){}
         return result;
     }
-    private boolean routineStorageFailed;
+    private static boolean routineStorageFailed;
     private JSONObject routineMeta(){
         try{return new JSONObject(str("routineMeta","{}"));}catch(JSONException e){return new JSONObject();}
     }
@@ -95,7 +96,10 @@ final class LocalStore {
             SharedPreferences.Editor editor=prefs.edit().putString("routes",new JSONObject(records).toString())
                 .putString("routineFeedback",stats.toString()).putString("routineMeta",meta.toString());
             invalidateMarker(editor,previous,oldTarget);
-            if(!routineCommit(editor))return RouteBook.WriteResult.STORAGE_ERROR;
+            RoutineReminder obsolete=invalidateReminder(editor,previous);
+            boolean saved=routineCommit(editor);
+            if(obsolete!=null)AndroidRoutineReminder.cancel(context,obsolete);
+            if(!saved)return RouteBook.WriteResult.STORAGE_ERROR;
         }
         return result;
     }
@@ -107,7 +111,10 @@ final class LocalStore {
         SharedPreferences.Editor editor=prefs.edit().putString("routes",new JSONObject(records).toString())
             .putString("routineFeedback",stats.toString()).putString("routineMeta",metadata.toString());
         invalidateMarker(editor,previous,oldTarget);
-        return routineCommit(editor);
+        RoutineReminder obsolete=invalidateReminder(editor,previous);
+        boolean saved=routineCommit(editor);
+        if(obsolete!=null)AndroidRoutineReminder.cancel(context,obsolete);
+        return saved;
     }
     static final class Recovery {
         final String name;final List<Command> steps;final WorkflowSession.Checkpoint checkpoint;
@@ -155,6 +162,70 @@ final class LocalStore {
         SharedPreferences.Editor editor=prefs.edit();
         if(after==null)editor.remove("routineCheckpoint");else editor.putString("routineCheckpoint",after.encode());
         return routineCommit(editor);
+    }
+    // Receiver and Activity both run on the app's main thread. Route and reminder mutations
+    // share one synchronous, atomic preferences transaction and no background writers.
+    private RoutineReminder invalidateReminder(SharedPreferences.Editor editor,JSONObject previous){
+        UUID id=routeId(previous);
+        RoutineReminder old= id==null?null:RoutineReminder.restore(str("routineReminder",""),id,previous.optLong("revision",0));
+        if(old!=null)editor.remove("routineReminder");
+        return old;
+    }
+    static final class SavedReminder {
+        final String name;final RoutineReminder reminder;
+        SavedReminder(String name,RoutineReminder reminder){this.name=name;this.reminder=reminder;}
+    }
+    SavedReminder savedReminder(){
+        if(routineStorageFailed)return null;
+        String wire=str("routineReminder","");
+        if(wire.isEmpty())return null;
+        JSONObject metadata=routineMeta();
+        for(Map.Entry<String,String> record:routes().entrySet()){
+            JSONObject info=metadata.optJSONObject(record.getKey());UUID id=routeId(info);
+            if(id==null)continue;
+            RoutineReminder reminder=RoutineReminder.restore(wire,id,info.optLong("revision",0));
+            if(reminder!=null)return new SavedReminder(record.getKey(),reminder);
+        }
+        // A deleted/revised route or invalid record cannot be delivered.
+        routineCommit(prefs.edit().remove("routineReminder"));
+        return null;
+    }
+    private static boolean pendingReminder(RoutineReminder r){
+        return r!=null&&(r.state==RoutineReminder.State.ARMED||r.state==RoutineReminder.State.CLAIMED);
+    }
+    RoutineReminder armReminder(String name,String expectedWire,long due,long now,boolean notificationsEnabled){
+        if(routineStorageFailed||!notificationsEnabled)return null;
+        String key=Command.normalize(name);
+        if(!routes().containsKey(key))return null;
+        SavedReminder existing=savedReminder();
+        if(routineStorageFailed)return null;
+        RoutineReminder old=existing==null?null:existing.reminder;
+        if(!Objects.equals(expectedWire,old==null?null:old.encode())
+                ||(pendingReminder(old)&&!existing.name.equals(key)))return null;
+        JSONObject meta=routineMeta(),info=meta.optJSONObject(key);UUID id=routeId(info);
+        if(id==null||info.optLong("revision",0)<1){
+            info=newRouteMeta(null);id=routeId(info);
+            try{meta.put(key,info);}catch(JSONException e){return null;}
+        }
+        RoutineReminder next=RoutineReminder.arm(old!=null&&existing.name.equals(key)?old.reminderId:UUID.randomUUID(),
+            id,info.optLong("revision"),UUID.randomUUID(),due,now,notificationsEnabled);
+        if(next==null)return null;
+        boolean saved=routineCommit(prefs.edit().putString("routineMeta",meta.toString()).putString("routineReminder",next.encode()));
+        if(old!=null)AndroidRoutineReminder.cancel(context,old);
+        return saved?next:null;
+    }
+    boolean replaceReminder(RoutineReminder expected,RoutineReminder next){
+        if(!RoutineReminder.validReplacement(expected,next)||routineStorageFailed
+                ||!expected.encode().equals(str("routineReminder","")))return false;
+        SavedReminder current=savedReminder();
+        if(current==null||!current.reminder.encode().equals(expected.encode()))return false;
+        return routineCommit(prefs.edit().putString("routineReminder",next.encode()));
+    }
+    boolean cancelReminder(RoutineReminder expected){
+        boolean saved=replaceReminder(expected,expected.cancel());
+        // Best-effort OS cancellation also on storage failure; do not report success unless saved.
+        AndroidRoutineReminder.cancel(context,expected);
+        return saved;
     }
     JSONArray history(){try{return new JSONArray(str("history","[]"));}catch(JSONException ex){return new JSONArray();}}
     void saveChat(JSONArray messages){

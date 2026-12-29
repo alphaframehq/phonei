@@ -164,6 +164,99 @@ persistence, atomic duplicates, quotas, rotation, revocation, expiry and
 storage failure, with a fake provider. A real HTTPS deployment, live Android
 session onboarding and billed provider behavior have not been verified.
 
+## Dynamic service/provider pool foundation (policy only)
+
+`backend/service_pool.py` is an independent, **not wired to runtime** pure policy
+module. A strict version-1 data-only configuration contains schema_version,
+positive revision, bounded max_health_age_seconds and bounded entries. Each
+entry has a unique stable ID, registered adapter ID, registered capability IDs,
+explicit tenant IDs, required permission IDs, allowed data classes, local/network
+transport, explicit paid/enabled flags, priority, global and per-tenant daily
+limits and concurrency ceiling. IDs are lower-case stable names; unknown fields,
+adapter/capability IDs, wildcard/empty tenant scopes, duplicate IDs, incompatible
+data classes and invalid limits/versions reject the manifest. The trusted code-side
+adapter registry also fixes each adapter's real capability set, network/local and
+paid classification, minimum permissions and maximum data classes: a manifest
+cannot widen that envelope, disguise a paid network service as free/local, or
+remove required permissions. No endpoint URLs,
+API keys, executable plugins or arbitrary parameters are accepted by this schema.
+Signed provenance and version activation are future control-plane responsibilities.
+
+The pure router receives a trusted backend request (request ID, expected policy
+revision, capability, tenant, data class and permissions, local/network policy,
+explicit authorized network and paid entry IDs, and optional pinned entry) plus
+trusted health/usage snapshots. Only enabled, authorized, capable, health-ready
+and fresh entries below their global/tenant/inflight limits are eligible.
+Missing, unknown, stale, future-dated or circuit-open state fails closed. Offline
+policy cannot select network entries, and local-private data cannot leave the
+local boundary. Lower numeric priority wins; tied best candidates are explicitly
+ambiguous until policy or an eligible exact pin disambiguates them. A denied
+pin is not silently replaced. Configuration order never determines selection.
+
+Prior dispatched, completed, failed or uncertain attempts are not selected again;
+this deliberately avoids implicit paid retry/fallback (even a failed-before-
+dispatch operation needs a fresh authorized decision). The module returns a
+candidate, **not** execution authority, health probes, an idempotency guarantee,
+or a quota reservation. All state is simulated in unit tests. Future integration
+must load a verified manifest, derive scope/consent from authenticated policy
+(not user/model fields), verify health and quota state from a shared transactional
+store immediately before atomic authorization/reservation, record durable attempt
+state/request ID and enforce rate/deadline limits. A changed provider/privacy/
+cost scope or config revision requires a separately approved new route. Ambiguous
+or exhausted selection must be redacted appropriately for the caller; no cross-
+tenant adapter metadata leakage. The existing gateway provider path is unchanged.
+
+References: [Google SRE on cascading failures](https://sre.google/sre-book/addressing-cascading-failures/),
+[least privilege](https://csrc.nist.gov/glossary/term/least_privilege) and
+[OWASP authorization](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html).
+Use local `python3 -m unittest -v` for deterministic policy fixtures; no provider,
+network request, deployment or UI change is involved.
+
+## Dynamic patcher foundation (preview only)
+
+`backend/config_patcher.py` prepares a versioned **data-only** pool-policy
+candidate against the validated current manifest; it is not an activation
+endpoint, signer, filesystem editor, deployment tool or runtime patcher.
+
+Proposal version 1 requires a unique canonical v4 proposal_id, expected_revision,
+expected_sha256 of the normalized canonical current manifest, exact matching
+rollback_reference (revision and digest), and a bounded list of distinct
+existing-entry operations. Canonical ASCII JSON with sorted map keys and
+normalized ID lists yields a stable SHA-256 integrity reference independent
+of input ordering. Old revision, mismatched digest/rollback reference, duplicate
+entry edits, no-op, wrong types and unknown fields fail closed. Candidate revision
+is exactly current revision + 1.
+
+Allowlisted edits are narrow: disable an existing entry (never re-enable),
+change explicit priority, restrict existing tenant/capability/data-class
+sets, add (never remove) required permission checks, and decrease quota/
+concurrency caps. The trusted adapter registry and complete v1 manifest schema
+are revalidated after every proposed patch. No new adapter, capability grant,
+endpoint, API key, paid/network reclassification, privilege expansion, arbitrary
+code, shell or executable manifest field is permitted. A priority edit is only
+a new proposal, not authority to switch providers or spend.
+
+The caller must supply authoritative actor ID, server-derived granted scopes,
+permitted entry IDs and every affected tenant ID. The module computes
+`pool.patch.prepare` plus separate per-field scopes (`pool.disable`,
+`pool.priority`, `pool.scope.restrict`, `pool.permissions.require`,
+`pool.quota.decrease`) rather than trusting proposal-declared permissions.
+Shared entries require scope over all their existing tenants even when a patch
+would narrow them. No partial edits occur if any check fails.
+
+The result holds only immutable canonical candidate JSON, sorted dry-run
+before/after changes, computed scopes, affected tenant IDs, actor/proposal/time,
+base and candidate revision/digest, and rollback reference as frozen audit
+metadata. A hash is **not a signature**, and this event is **not a durable or
+tamper-proof audit log**. The backend currently neither stores nor applies
+candidate manifests. Future integration must enforce operator re-authentication
+and exact approval, verify expected revision again at commit, sign/verify
+artifacts, maintain durable append-only audit, validate compatibility, canary
+and roll back only under separately authorized GitHub-controlled policy/release
+gates. Rolling back to an older reference cannot bypass widening protections or
+re-enable a revoked capability. The existing provider/session routes are unchanged;
+no public patch API, admin UI or provider/deployment work is introduced.
+
 ## Provider protocol profiles (explicit operator choice)
 
 All model slots use the same approved HTTPS provider base (include the API

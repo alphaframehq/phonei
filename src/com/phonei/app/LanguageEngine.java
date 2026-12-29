@@ -35,8 +35,13 @@ final class LanguageEngine {
         String preferred=canonical(fallback);
         String sample=Command.commandText(raw);
         if(sample.isEmpty())return preferred;
-        GlobalCommands.Match command=GlobalCommands.match(Command.normalizeText(sample), sample);
+        String normalized=Command.normalizeText(sample);
+        GlobalCommands.Match command=GlobalCommands.match(normalized, sample);
         if(command!=null)return command.languageFor(preferred);
+        String localEvidence=LocalLexicon.languageFor(normalized,preferred);
+        // Exact lexicon evidence may guide the language only if the original request
+        // is a recognized command, not if normalization concealed an invalid input.
+        if(localEvidence!=null&&Command.parse(raw).kind!=Command.Kind.UNKNOWN)return localEvidence;
 
         String[] codes={"Hindi","bn","gu","ta","te","kn","ml","pa","ur","or","ja"};
         int[] counts=new int[codes.length];int latin=0,kana=0,han=0;

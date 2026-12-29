@@ -9,7 +9,7 @@ import zlib
 
 UX = {"compact-light", "compact-dark-large-font", "expanded-light", "expanded-dark-large-font"}
 VOICE = {"voice-deny", "voice-once"}
-UX_SHOTS = {"home", "device", "device-tools", "research", "research-dialog", "automation",
+UX_SHOTS = {"home", "home-device-target", "device", "device-tools", "research", "research-dialog", "automation",
             "settings", "settings-privacy", "approval"}
 VOICE_SHOTS = {"voice-unavailable", "trained-entry", "permission-dialog", "denied", "grant-no-auto-arm",
                "active", "stopped", "resumed-no-rearm", "capture-unavailable"}

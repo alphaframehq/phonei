@@ -11,7 +11,7 @@ compile(){
   else javac -source 8 -target 8 "$@"; fi
 }
 reader_cp=$(python3 scripts/reader-deps.py prepare "$out/reader-deps")
-compile -encoding UTF-8 -classpath "$reader_cp" -d "$out/tests" src/com/phonei/app/Command.java src/com/phonei/app/LanguageEngine.java src/com/phonei/app/PreferenceProfile.java src/com/phonei/app/WakeFeatures.java src/com/phonei/app/WakeLaunchPolicy.java src/com/phonei/app/SpeechSession.java src/com/phonei/app/OfflineSpeechCapabilities.java src/com/phonei/app/LocalLexicon.java src/com/phonei/app/GlobalCommands.java src/com/phonei/app/RouteBook.java src/com/phonei/app/WorkflowSession.java src/com/phonei/app/RoutineReminder.java src/com/phonei/app/DeviceHandoff.java src/com/phonei/app/ResearchPage.java src/com/phonei/app/ResearchResponse.java src/com/phonei/app/ResearchAddressPolicy.java src/com/phonei/app/ResearchTransport.java src/com/phonei/app/GatewaySession.java src/com/phonei/app/ActionApproval.java src/com/phonei/app/RequestRouter.java src/com/phonei/app/UiDesign.java src/com/phonei/app/PageTrail.java CommandTest.java SourceCheckTest.java GatewaySessionTest.java tests/wake/WakeStreamTest.java tests/wake/SpeechSessionTest.java tests/wake/OfflineSpeechCapabilitiesTest.java tests/reader/ResearchResponseTest.java tests/reader/ResearchAddressPolicyTest.java tests/reader/ResearchTransportTest.java
+compile -encoding UTF-8 -classpath "$reader_cp" -d "$out/tests" src/com/phonei/app/Command.java src/com/phonei/app/LanguageEngine.java src/com/phonei/app/PreferenceProfile.java src/com/phonei/app/WakeFeatures.java src/com/phonei/app/WakeLaunchPolicy.java src/com/phonei/app/SpeechSession.java src/com/phonei/app/OfflineSpeechCapabilities.java src/com/phonei/app/SpeechCapabilityQuery.java src/com/phonei/app/InputPresentationPolicy.java src/com/phonei/app/LocalLexicon.java src/com/phonei/app/GlobalCommands.java src/com/phonei/app/RouteBook.java src/com/phonei/app/WorkflowSession.java src/com/phonei/app/RoutineReminder.java src/com/phonei/app/DeviceHandoff.java src/com/phonei/app/ResearchPage.java src/com/phonei/app/ResearchResponse.java src/com/phonei/app/ResearchAddressPolicy.java src/com/phonei/app/ResearchTransport.java src/com/phonei/app/GatewaySession.java src/com/phonei/app/ActionApproval.java src/com/phonei/app/RequestRouter.java src/com/phonei/app/UiDesign.java src/com/phonei/app/PageTrail.java CommandTest.java SourceCheckTest.java GatewaySessionTest.java tests/wake/WakeStreamTest.java tests/wake/SpeechSessionTest.java tests/wake/OfflineSpeechCapabilitiesTest.java tests/wake/SpeechCapabilityQueryTest.java tests/ux/ResearchAccessibilityTest.java tests/reader/ResearchResponseTest.java tests/reader/ResearchAddressPolicyTest.java tests/reader/ResearchTransportTest.java
 java -cp "$out/tests" com.phonei.app.CommandTest
 java -cp "$out/tests" com.phonei.app.SourceCheckTest
 java -cp "$out/tests" com.phonei.app.WakeStreamTest
@@ -20,6 +20,8 @@ java -cp "$out/tests" com.phonei.app.ResearchAddressPolicyTest
 java -cp "$out/tests" com.phonei.app.GatewaySessionTest
 java -cp "$out/tests" com.phonei.app.SpeechSessionTest
 java -cp "$out/tests" com.phonei.app.OfflineSpeechCapabilitiesTest
+java -cp "$out/tests" com.phonei.app.SpeechCapabilityQueryTest
+java -cp "$out/tests" com.phonei.app.ResearchAccessibilityTest
 java -cp "$out/tests:$reader_cp" com.phonei.app.ResearchTransportTest
 compile -encoding UTF-8 -classpath "$jar:$reader_cp" -d "$out/classes" src/com/phonei/app/*.java
 mkdir -p "$out/dex"
@@ -38,8 +40,12 @@ for variant in play direct; do
  "$tools/apksigner" verify "build/$variant.apk"
  # Verify the packaged privilege boundary for both current development variants.
  permissions=$("$tools/aapt" dump permissions "build/$variant.apk")
- if printf '%s\n' "$permissions" | grep -Eq 'BIND_ACCESSIBILITY_SERVICE|WRITE_SECURE_SETTINGS|REQUEST_INSTALL_PACKAGES|QUERY_ALL_PACKAGES|SYSTEM_ALERT_WINDOW|READ_SMS|SEND_SMS|CALL_PHONE|READ_CONTACTS|BIND_NOTIFICATION_LISTENER_SERVICE'; then
+ if printf '%s\n' "$permissions" | grep -Eq 'BIND_ACCESSIBILITY_SERVICE|WRITE_SECURE_SETTINGS|REQUEST_INSTALL_PACKAGES|QUERY_ALL_PACKAGES|SYSTEM_ALERT_WINDOW|READ_SMS|SEND_SMS|CALL_PHONE|READ_CONTACTS|BIND_NOTIFICATION_LISTENER_SERVICE|SCHEDULE_EXACT_ALARM|USE_EXACT_ALARM|USE_FULL_SCREEN_INTENT'; then
    echo "Unexpected privileged permission in $variant" >&2; exit 1
  fi
+ printf '%s\n' "$permissions" | grep -Fq 'android.permission.POST_NOTIFICATIONS'
+ receiver=$("$tools/aapt" dump xmltree "build/$variant.apk" AndroidManifest.xml | grep -A1 'A: android:name.*com.phonei.app.RoutineReminderReceiver')
+ printf '%s\n' "$receiver" | grep -Eq 'A: android:exported.*0x0$'
  "$tools/aapt" dump badging "build/$variant.apk" | grep -E "package:|launchable-activity|uses-permission:"
 done
+python3 tests/reader/verify_reader_packaging.py --apk build/play.apk --apk build/direct.apk --deps "$out/reader-deps/jars"

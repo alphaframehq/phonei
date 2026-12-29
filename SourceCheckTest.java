@@ -284,6 +284,10 @@ public final class SourceCheckTest {
         RoutineReminder posted=claimed.recordPost(generation,true);
         check(posted.state==RoutineReminder.State.POST_REQUESTED&&!posted.canPost(generation,route,1,due,true)
             &&posted.recordPost(generation,true)==posted,"posted status is terminal and not confirmed visible");
+        check(RoutineReminder.validReplacement(armed,claimed)&&RoutineReminder.validReplacement(claimed,posted)
+            &&!RoutineReminder.validReplacement(armed,posted)&&!RoutineReminder.validReplacement(armed,restored)
+            &&!RoutineReminder.validReplacement(restored,posted),
+            "durable CAS permits only a live claim and completion, never inferred delivery");
         check(claimed.recordPost(generation,false).state==RoutineReminder.State.SUPPRESSED
             &&claimed.recordPost(newer,true)==claimed,"failed or stale post completion is harmless");
         RoutineReminder cancelled=claimed.cancel();

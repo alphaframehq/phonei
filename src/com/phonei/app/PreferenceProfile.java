@@ -18,7 +18,22 @@ final class PreferenceProfile {
             int n=e.getValue();
             if(n>score){second=score;score=n;best=e.getKey();}else if(n>second)second=n;
         }
-        return score>=3&&score*3>=list.size()*2&&score-second>=2?best:"";
+        if(score<3||score*3<list.size()*2||score-second<2)return "";
+        // Three consecutive accepted observations of a different label indicate
+        // a recent correction. Withdraw stale personalization, but do not promote
+        // the alternative until it satisfies the normal confidence threshold.
+        int streak=0;
+        String last="";
+        // Do not revive the stale winner when another new language/action follows
+        // the correction streak. A fresh observation of the old winner can confirm it.
+        for(int i=list.size()-1;i>=0;i--){
+            String observed=list.get(i);
+            if(observed.equals(best))break;
+            streak=observed.equals(last)?streak+1:1;
+            last=observed;
+            if(streak>=3)return "";
+        }
+        return best;
     }
     private static List<String> clean(String old,Set<String> allowed){
         List<String> list=new ArrayList<>();

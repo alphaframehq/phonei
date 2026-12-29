@@ -30,6 +30,8 @@ The earlier implementation-prompt document remains historical research. Privileg
 
 - Third wave stages [explicit upstream provider protocol profiles](../backend/README.md#provider-protocol-profiles-explicit-operator-choice) and a [notification-only reminder model](OFFLINE-ROUTINES.md#notification-only-reminder-foundation-not-yet-available-in-the-app). The wave also adds authenticated read-only session status and disabled-by-default operator-managed staging invites, explicit-stop one-shot voice lifecycle guards, offline speech capability model, learned alias hardening, language preference refinements, fixed ES/FR/PT number-word timer patterns and the pinned direct reader transport. Real Android HTTPS, physical microphone tests, live provider calls and admin hosting remain pending. No actual notification scheduling is included.
 
+- Fourth wave stages broader native locale phrases, reversible local preference correction model, German/Indonesian word timers, pure service-pool/patch preview policy, a reader packaging inventory + separately controlled installed-app QA, explicit offline voice language checks, screenshot-driven contrast/large-font fixes, and notification-only Android reminder setup. No background command execution or automatic voice downloads. Pure modules do not mean runtime provider pool or automatic configuration patching, and no live reader fixture has been run yet.
+
 ## Upcoming delivery sequence
 
 | Batch | Work and acceptance criteria |
