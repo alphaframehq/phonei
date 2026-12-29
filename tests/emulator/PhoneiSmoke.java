@@ -7,6 +7,7 @@ import android.app.UiAutomation;
 import android.content.Intent;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.view.accessibility.AccessibilityNodeInfo;
@@ -757,12 +758,20 @@ public final class PhoneiSmoke extends Instrumentation {
     private static AccessibilityNodeInfo find(AccessibilityNodeInfo node, String label, boolean partial) {
         if (node == null) return null;
         if (node.isVisibleToUser() && (matches(node.getText(), label, partial)
-                || matches(node.getContentDescription(), label, partial))) return node;
+                || matches(node.getContentDescription(), label, partial)
+                || matchesLegacySwitch(node, label))) return node;
         for (int i = 0; i < node.getChildCount(); i++) {
             AccessibilityNodeInfo child = find(node.getChild(i), label, partial);
             if (child != null) return child;
         }
         return null;
+    }
+
+    private static boolean matchesLegacySwitch(AccessibilityNodeInfo node, String label) {
+        // Oreo appends the native Switch state to its accessible label.
+        return Build.VERSION.SDK_INT <= Build.VERSION_CODES.O_MR1 && node.isCheckable()
+            && "android.widget.Switch".contentEquals(String.valueOf(node.getClassName()))
+            && matches(node.getText(), label + (node.isChecked() ? " ON" : " OFF"), false);
     }
 
     private static boolean matches(CharSequence value, String label, boolean partial) {
