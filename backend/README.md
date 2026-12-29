@@ -212,6 +212,51 @@ References: [Google SRE on cascading failures](https://sre.google/sre-book/addre
 Use local `python3 -m unittest -v` for deterministic policy fixtures; no provider,
 network request, deployment or UI change is involved.
 
+## Dynamic patcher foundation (preview only)
+
+`backend/config_patcher.py` prepares a versioned **data-only** pool-policy
+candidate against the validated current manifest; it is not an activation
+endpoint, signer, filesystem editor, deployment tool or runtime patcher.
+
+Proposal version 1 requires a unique canonical v4 proposal_id, expected_revision,
+expected_sha256 of the normalized canonical current manifest, exact matching
+rollback_reference (revision and digest), and a bounded list of distinct
+existing-entry operations. Canonical ASCII JSON with sorted map keys and
+normalized ID lists yields a stable SHA-256 integrity reference independent
+of input ordering. Old revision, mismatched digest/rollback reference, duplicate
+entry edits, no-op, wrong types and unknown fields fail closed. Candidate revision
+is exactly current revision + 1.
+
+Allowlisted edits are narrow: disable an existing entry (never re-enable),
+change explicit priority, restrict existing tenant/capability/data-class
+sets, add (never remove) required permission checks, and decrease quota/
+concurrency caps. The trusted adapter registry and complete v1 manifest schema
+are revalidated after every proposed patch. No new adapter, capability grant,
+endpoint, API key, paid/network reclassification, privilege expansion, arbitrary
+code, shell or executable manifest field is permitted. A priority edit is only
+a new proposal, not authority to switch providers or spend.
+
+The caller must supply authoritative actor ID, server-derived granted scopes,
+permitted entry IDs and every affected tenant ID. The module computes
+`pool.patch.prepare` plus separate per-field scopes (`pool.disable`,
+`pool.priority`, `pool.scope.restrict`, `pool.permissions.require`,
+`pool.quota.decrease`) rather than trusting proposal-declared permissions.
+Shared entries require scope over all their existing tenants even when a patch
+would narrow them. No partial edits occur if any check fails.
+
+The result holds only immutable canonical candidate JSON, sorted dry-run
+before/after changes, computed scopes, affected tenant IDs, actor/proposal/time,
+base and candidate revision/digest, and rollback reference as frozen audit
+metadata. A hash is **not a signature**, and this event is **not a durable or
+tamper-proof audit log**. The backend currently neither stores nor applies
+candidate manifests. Future integration must enforce operator re-authentication
+and exact approval, verify expected revision again at commit, sign/verify
+artifacts, maintain durable append-only audit, validate compatibility, canary
+and roll back only under separately authorized GitHub-controlled policy/release
+gates. Rolling back to an older reference cannot bypass widening protections or
+re-enable a revoked capability. The existing provider/session routes are unchanged;
+no public patch API, admin UI or provider/deployment work is introduced.
+
 ## Provider protocol profiles (explicit operator choice)
 
 All model slots use the same approved HTTPS provider base (include the API
