@@ -82,6 +82,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - label: API 26 (minimum supported)
+            image: '26'
           - label: API 30
             image: '30'
           - label: API 36

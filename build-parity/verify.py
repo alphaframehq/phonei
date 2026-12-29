@@ -73,6 +73,21 @@ def one(node,tag):
     children=[n for n in node["children"] if n["tag"]==tag]
     require(len(children)==1,"missing/duplicate "+tag)
     return children[0]
+def verify_speech_queries(root):
+    """Limit package visibility to the two speech-service intent actions."""
+    queries=one(root,"queries")
+    intents=queries["children"]
+    require(not queries["attrs"] and len(intents)==2,"speech query count/attributes changed")
+    actions=[]
+    for intent in intents:
+        require(intent["tag"]=="intent" and not intent["attrs"] and len(intent["children"])==1,
+                "unexpected speech query shape")
+        action=one(intent,"action")
+        require(set(action["attrs"])=={"android:name"} and not action["children"],
+                "unexpected speech query action shape")
+        actions.append(value(action,"android:name"))
+    require(set(actions)=={"android.speech.RecognitionService","android.intent.action.TTS_SERVICE"},
+            "speech query actions changed")
 def verify_manifest(root, variant, code, version, debug=False):
     package=IDS[variant]+(".dev" if debug else "")
     require(root["tag"]=="manifest" and value(root,"package")==package,"package mismatch")
@@ -86,10 +101,7 @@ def verify_manifest(root, variant, code, version, debug=False):
             and value(sdk,"android:targetSdkVersion")=="(type 0x10)0x24","SDK mismatch")
     perms=[value(n,"android:name") for n in root["children"] if n["tag"]=="uses-permission"]
     require(len(perms)==len(PERMISSIONS) and set(perms)==PERMISSIONS,"permission allowlist mismatch")
-    queries=one(root,"queries")
-    query_intent=one(queries,"intent")
-    require(len(queries["children"])==1 and len(query_intent["children"])==1
-            and value(one(query_intent,"action"),"android:name")=="android.speech.RecognitionService","package visibility changed")
+    verify_speech_queries(root)
     mic=one(root,"uses-feature")
     require(value(mic,"android:name")=="android.hardware.microphone" and is_false(mic,"android:required"),"hardware feature changed")
     app=one(root,"application")
