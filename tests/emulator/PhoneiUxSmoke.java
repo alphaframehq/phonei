@@ -39,6 +39,8 @@ public final class PhoneiUxSmoke extends Instrumentation {
     private UiAutomation ui;
     private String profile;
     private int screenshots;
+    private boolean navDiagnostic;
+    private long launchElapsedAt;
     private String voiceOutcome="NOT_REQUESTED";
 
     @Override public void onCreate(Bundle arguments){
@@ -58,6 +60,9 @@ public final class PhoneiUxSmoke extends Instrumentation {
             profile=args==null?"":args.getString("profile","");
             boolean voice=profile.equals("voice-deny")||profile.equals("voice-once");
             boolean capability=profile.equals("voice-capability");
+            navDiagnostic=args!=null&&"true".equals(args.getString("nav_diagnostic","false"));
+            if(navDiagnostic&&(!profile.equals("compact-dark-large-font")||Build.VERSION.SDK_INT<35))
+                throw new AssertionError("Navigation diagnostic requires compact dark API35+ emulator");
             if(!voice&&!capability&&!profile.equals("compact-light")&&!profile.equals("compact-dark-large-font")&&
                 !profile.equals("expanded-light")&&!profile.equals("expanded-dark-large-font"))
                 throw new AssertionError("Unknown QA profile");
@@ -70,6 +75,7 @@ public final class PhoneiUxSmoke extends Instrumentation {
             if(capability)fixture.putString("voiceLang","English");
             if(!fixture.commit())throw new AssertionError("Could not seed test-only fixture");
             shell("mkdir -p "+DIR);
+            launchElapsedAt=SystemClock.elapsedRealtime();
             launch();
             await("Send ↑");
             if(capability)verifyCapabilityCheck();else if(voice)verifyVoice();else verifyUx();
@@ -85,6 +91,7 @@ public final class PhoneiUxSmoke extends Instrumentation {
         verifyConfiguration();
         targetBounds("Send ↑");
         checkpoint("home","Send ↑",false);
+        if(navDiagnostic)verifySettledHomeNavigation();
         checkpoint("home-device-target","Control my phone",false);
         tapReachable("Control my phone");await("Quick controls");
         checkpoint("device","Quick controls",false);
@@ -114,6 +121,21 @@ public final class PhoneiUxSmoke extends Instrumentation {
         tap("Send ↑");await("Allow once");
         checkpoint("approval","Allow once",false);
         tap("Cancel");await("Send ↑");waitPackage(APP);
+    }
+
+    /** Diagnostic only: retain original early screenshot; compare a second untouched Home. */
+    private void verifySettledHomeNavigation() throws Exception{
+        long earlyElapsed=SystemClock.elapsedRealtime()-launchElapsedAt;
+        // No app action, tap, scroll, permission, forced appearance change or window rebuild.
+        // SystemUI gesture-bar adaptation is asynchronous and separate from accessibility idle.
+        SystemClock.sleep(1500);
+        waitPackage(APP);await("Send ↑");
+        checkpoint("home-nav-settled","Send ↑",false);
+        JSONObject data=new JSONObject().put("profile",profile).put("sdk",Build.VERSION.SDK_INT)
+            .put("earlyCaptureCompleteMs",earlyElapsed)
+            .put("settledCaptureCompleteMs",SystemClock.elapsedRealtime()-launchElapsedAt)
+            .put("minimumUntouchedWaitMs",1500);
+        evidence("PHONEI_QA_NAV_DIAGNOSTIC "+data);
     }
 
     private void verifyConfiguration() throws Exception{
