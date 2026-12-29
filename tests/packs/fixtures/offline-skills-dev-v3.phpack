@@ -1,0 +1,13 @@
+PHONEI-PACK-1
+key=dev-fixture-p256-v2
+type=offline-skill-index
+id=phonei-offline-skills
+version=3
+schema=1
+device=android
+minSdk=26
+maxSdk=99
+bytes=51
+sha256=79e3f10a3990ecf4d283cb914c05a8c25fd1fc6c7848b71da914e0bab433268e
+payload=RElTUExBWQlzY3JlZW4gbHVtaW5hbmNlCTcKV0lGSQl3aXJlbGVzcyBuZXR3b3JrCTYK
+signature=MEUCIQD/5iLdYJnax8XngEvvF2Kxc2IWgGKG2xejP2CniZXf6QIgUma1dKK9t3JHaJChVLA2agfLsg2CrshzCP5wBY6prUM=

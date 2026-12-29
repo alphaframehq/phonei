@@ -17,6 +17,8 @@ final class OfflinePackVerifier {
     static final String TYPE="offline-skill-index",ID="phonei-offline-skills",DEV_KEY_ID="dev-fixture-p256-v1";
     // Synthetic fixture public anchor only. Its ephemeral signing key was never serialized.
     private static final String DEV_PUBLIC="MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEzR8JZhL18oUrAHvm4JGtqk5Q4m6WN//QXtJb9GE+iqEaUsb9qmCYzRhFV75qR+4tYwjQIwMBjU6IVJno6NmIjQ==";
+    private static final String DEV_PUBLIC_V2="MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE1+w88YhT95pcUJzIPwWHbqu9yE0mxe4y4bS+QgjzgJmMcAv0hf+MFCliQkNxGbI//y9N+iY2jjC3X8xXVU0pSg==";
+    private static final String DEV_KEY_ID_V2="dev-fixture-p256-v2";
     private static final BigInteger P256_ORDER=new BigInteger("FFFFFFFF00000000FFFFFFFFFFFFFFFFBCE6FAADA7179E84F3B9CAC2FC632551",16);
     private static final Set<String> TARGETS=Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
         "WIFI","BLUETOOTH","DISPLAY","SOUND","BATTERY","STORAGE","NOTIFICATIONS","CALCULATOR","SETTINGS")));
@@ -30,13 +32,15 @@ final class OfflinePackVerifier {
         // a key supplied in a document, or any synthetic anchor in a release build.
         if(!devTrustEnabled(pkg,debuggable))return id->null;
         try{
-            final PublicKey key=KeyFactory.getInstance("EC").generatePublic(new X509EncodedKeySpec(Base64.getDecoder().decode(DEV_PUBLIC)));
-            return id->DEV_KEY_ID.equals(id)?key:null;
+            KeyFactory factory=KeyFactory.getInstance("EC");
+            final PublicKey key=factory.generatePublic(new X509EncodedKeySpec(Base64.getDecoder().decode(DEV_PUBLIC)));
+            final PublicKey second=factory.generatePublic(new X509EncodedKeySpec(Base64.getDecoder().decode(DEV_PUBLIC_V2)));
+            return id->DEV_KEY_ID.equals(id)?key:DEV_KEY_ID_V2.equals(id)?second:null;
         }catch(GeneralSecurityException|IllegalArgumentException e){return id->null;}
     }
     static final class Feature {
         final String target,phrase;final int weight;
-        Feature(String target,String phrase,int weight){this.target=target;this.phrase=phrase;this.weight=weight;}
+        private Feature(String target,String phrase,int weight){this.target=target;this.phrase=phrase;this.weight=weight;}
     }
     static final class Pack {
         final String type,id,key,sha256;final int version,schema,minSdk,maxSdk,payloadBytes;
@@ -125,7 +129,7 @@ final class OfflinePackVerifier {
             String[] fields=rows[i].split("\\t",-1);
             if(fields.length!=3||!TARGETS.contains(fields[0]))throw invalid();
             String phrase=fields[1];
-            if(phrase.codePointCount(0,phrase.length())>40||!PHRASE.matcher(phrase).matches()
+            if(phrase.codePointCount(0,phrase.length())>40||!PHRASE.matcher(phrase).matches()||!supportedWords(phrase)
                 ||!Normalizer.isNormalized(phrase,Normalizer.Form.NFC)||!phrase.toLowerCase(Locale.ROOT).equals(phrase)
                 ||!phrases.add(phrase))throw invalid();
             // Only narrow, parameter-free settings suggestion categories and
@@ -136,6 +140,24 @@ final class OfflinePackVerifier {
             previous=order;result.add(new Feature(fields[0],phrase,weight));
         }
         return result;
+    }
+    // v1 is deliberately aligned with the host EN/Hindi/Hinglish table.
+    // Do not introduce an unreviewed script or confusable mixed-script token.
+    static boolean supportedWords(String words){
+        Character.UnicodeScript current=null;
+        for(int i=0;i<words.length();){
+            int cp=words.codePointAt(i);i+=Character.charCount(cp);
+            if(cp==' '){current=null;continue;}
+            Character.UnicodeScript script=Character.UnicodeScript.of(cp);
+            int type=Character.getType(cp);
+            boolean mark=type==Character.NON_SPACING_MARK||type==Character.COMBINING_SPACING_MARK||type==Character.ENCLOSING_MARK;
+            if(mark&&script==Character.UnicodeScript.INHERITED&&current!=null)continue;
+            if(script!=Character.UnicodeScript.LATIN&&script!=Character.UnicodeScript.DEVANAGARI)return false;
+            if(current!=null&&current!=script)return false;
+            if(current==null&&mark)return false;
+            current=script;
+        }
+        return true;
     }
     static String hex(byte[] array){
         StringBuilder out=new StringBuilder(array.length*2);

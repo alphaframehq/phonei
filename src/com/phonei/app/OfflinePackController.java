@@ -13,6 +13,8 @@ import android.os.ParcelFileDescriptor;
 import android.util.AtomicFile;
 import java.io.*;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
 import java.util.concurrent.*;
 
 /** Explicit single-document SAF import; only verified data is cached, never activated. */
@@ -22,6 +24,7 @@ final class OfflinePackController implements AutoCloseable {
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     private final Handler main=new Handler(Looper.getMainLooper());
     private OfflinePackManager manager;
+    private volatile List<OfflinePackVerifier.Feature> active=Collections.emptyList();
     private AlertDialog dialog;
     private boolean awaitingPicker,closed;
     private long generation;
@@ -44,13 +47,31 @@ final class OfflinePackController implements AutoCloseable {
         return manager;
     }
     private void dismiss(){if(dialog!=null){dialog.dismiss();dialog=null;}}
+    private void clearActive(){active=Collections.emptyList();}
+    private void loadActive(OfflinePackManager.Status status){
+        active=foreground()&&trusted()&&status!=null&&status.active&&status.current!=null
+            ?status.current.features:Collections.emptyList();
+    }
+    /** Already reverified data snapshot; only the offline host router may use it. */
+    List<OfflinePackVerifier.Feature> activeFeatures(){return foreground()&&trusted()?active:Collections.emptyList();}
+    OfflineSkillRouter.Decision route(String raw,boolean external){return OfflineSkillRouter.route(raw,external,activeFeatures());}
+    private void refreshActive(){
+        if(!foreground()||!trusted()){clearActive();return;}
+        final long ticket=generation;
+        worker.execute(()->{
+            OfflinePackManager.Status status=null;
+            try{status=manager().status();}catch(IOException|RuntimeException ignored){}
+            OfflinePackManager.Status result=status;
+            activity.runOnUiThread(()->{if(foreground()&&ticket==generation)loadActive(result);});
+        });
+    }
     void show(){
         if(!foreground())return;
         cancelRead();pending=null;pendingNotice=null;dismiss();final long ticket=++generation;
         // A production anchor is not provisioned and this build never trusts a
         // development fixture key without BOTH exact package and debuggable flag.
         if(!trusted()){
-            dialog=activity.dialogBuilder().setTitle(t("Offline pack manager","ऑफ़लाइन पैक प्रबंधक"))
+            clearActive();dialog=activity.dialogBuilder().setTitle(t("Offline pack manager","ऑफ़लाइन पैक प्रबंधक"))
                 .setMessage(t("Production signing trust is not provisioned. Import is unavailable. Built-in offline features are unchanged; no imported model is active.",
                     "प्रोडक्शन हस्ताक्षर की विश्वसनीय कुंजी उपलब्ध नहीं है। इम्पोर्ट उपलब्ध नहीं है। बिल्ट-इन ऑफ़लाइन फ़ीचर नहीं बदले हैं; कोई इम्पोर्ट किया मॉडल सक्रिय नहीं है।"))
                 .setNegativeButton(t("Close","बंद करें"),null).create();dialog.show();return;
@@ -65,23 +86,32 @@ final class OfflinePackController implements AutoCloseable {
     private void showStatus(OfflinePackManager.Status status,String notice){
         if(!foreground())return;
         dismiss();
-        String text=(notice==null?"":notice+"\n\n")+t("Development fixture trust only. Signed data can be verified and cached; imported packs are NOT active. Built-in offline features remain unchanged.",
-            "केवल डेवलपमेंट परीक्षण कुंजी विश्वसनीय है। हस्ताक्षरित डेटा जाँचकर रखा जा सकता है; इम्पोर्ट पैक सक्रिय नहीं है। बिल्ट-इन ऑफ़लाइन फ़ीचर नहीं बदलेंगे।");
-        AlertDialog.Builder builder=activity.dialogBuilder().setTitle(t("Offline pack manager","ऑफ़लाइन पैक प्रबंधक"));
+        loadActive(status);
+        String text=(notice==null?"":notice+"\n\n")+t("Development fixture trust only. A verified pack can supplement built-in offline settings suggestions only after explicit activation. Never an automatic action or chat model.",
+            "केवल डेवलपमेंट परीक्षण कुंजी विश्वसनीय है। स्पष्ट सक्रियण के बाद ही सत्यापित पैक बिल्ट-इन ऑफ़लाइन सेटिंग सुझावों में मदद करेगा। स्वतः कार्रवाई या चैट मॉडल नहीं।");
+        android.widget.LinearLayout content=activity.vertical();
+        content.setPadding(activity.dp(18),activity.dp(8),activity.dp(18),activity.dp(12));
         if(status==null){
-            text+="\n\n"+t("Pack storage could not be verified. No import or rollback will be attempted.","पैक स्टोरेज की पुष्टि नहीं हुई। इम्पोर्ट या रोलबैक नहीं होगा।");
+            text+="\n\n"+t("Pack storage could not be verified. No import, activation or rollback will be attempted.","पैक स्टोरेज की पुष्टि नहीं हुई। इम्पोर्ट, सक्रियण या रोलबैक नहीं होगा।");
         }else{
             text+="\n\n"+(status.current==null?t("No verified pack cached.","कोई सत्यापित पैक कैश नहीं है।"):
-                t("Verified cached pack","सत्यापित कैश पैक")+": "+status.current.id+" · v"+status.current.version
+                (status.active?t("Active verified skill data","सक्रिय सत्यापित कौशल डेटा"):t("Verified cached pack · not active","सत्यापित कैश पैक · सक्रिय नहीं"))+": "+status.current.id+" · v"+status.current.version
                     +" · "+status.current.features.size()+" "+t("data rows","डेटा पंक्तियाँ"));
             text+="\n"+t("Highest accepted version","अधिकतम स्वीकृत संस्करण")+": "+status.highWater;
-            if(status.previous!=null){
-                text+="\n"+t("Previous verified version","पिछला सत्यापित संस्करण")+": "+status.previous.version;
-                builder.setNeutralButton(t("Roll back previous","पिछला संस्करण लौटाएँ"),(d,w)->reviewRollback(status));
-            }
-            builder.setPositiveButton(t("Choose signed pack","हस्ताक्षरित पैक चुनें"),(d,w)->choose());
+            if(status.previous!=null)text+="\n"+t("Previous verified version","पिछला सत्यापित संस्करण")+": "+status.previous.version;
         }
-        dialog=builder.setMessage(text).setNegativeButton(t("Close","बंद करें"),null).create();dialog.show();
+        activity.label(content,text,14,activity.fg);
+        if(status!=null){
+            activity.fullButton(content,t("Choose signed pack","हस्ताक्षरित पैक चुनें"),true,v->choose());
+            if(status.current!=null){
+                if(status.active)activity.fullButton(content,t("Deactivate signed suggestions","हस्ताक्षरित सुझाव बंद करें"),false,v->deactivate());
+                else activity.fullButton(content,t("Activate verified suggestions","सत्यापित सुझाव सक्रिय करें"),false,v->reviewActivation(status.current));
+            }
+            if(status.previous!=null)activity.fullButton(content,t("Roll back previous","पिछला संस्करण लौटाएँ"),false,v->reviewRollback(status));
+        }
+        android.widget.ScrollView scroll=new android.widget.ScrollView(activity);scroll.addView(content);
+        dialog=activity.dialogBuilder().setTitle(t("Offline pack manager","ऑफ़लाइन पैक प्रबंधक"))
+            .setView(scroll).setNegativeButton(t("Close","बंद करें"),null).create();dialog.show();
     }
     private void choose(){
         if(!foreground()||!trusted()||awaitingPicker)return;
@@ -136,6 +166,7 @@ final class OfflinePackController implements AutoCloseable {
     }
     void resume(){
         if(!foreground())return;
+        refreshActive();
         if(pending!=null){
             OfflinePackVerifier.Pack pack=pending;pending=null;reviewInstall(pack);
         }else if(pendingNotice!=null){
@@ -161,7 +192,7 @@ final class OfflinePackController implements AutoCloseable {
     }
     private void install(OfflinePackVerifier.Pack pack){
         if(!foreground()||!trusted())return;
-        final long ticket=++generation;
+        clearActive();final long ticket=++generation;
         worker.execute(()->{
             OfflinePackManager.Status status=null;
             try{status=manager().install(pack);}catch(IOException|RuntimeException ignored){}
@@ -175,13 +206,13 @@ final class OfflinePackController implements AutoCloseable {
         if(!foreground()||!trusted()||expected.previous==null||expected.current==null)return;
         dismiss();dialog=activity.dialogBuilder().setTitle(t("Roll back verified cache?","सत्यापित कैश वापस करें?"))
             .setMessage("v"+expected.current.version+" → v"+expected.previous.version+"\n\n"
-                +t("Restore only the previously verified package. Highest accepted version remains unchanged. Neither version is active.",
-                    "केवल पिछला सत्यापित पैक लौटाएँ। अधिकतम स्वीकृत संस्करण नहीं बदलेगा। कोई संस्करण सक्रिय नहीं है।"))
+                +t("Restore only the previously verified package. Highest accepted version remains unchanged. The restored version will be inactive until separately reviewed and activated.",
+                    "केवल पिछला सत्यापित पैक लौटाएँ। अधिकतम स्वीकृत संस्करण नहीं बदलेगा। लौटाया संस्करण अलग समीक्षा और सक्रियण तक सक्रिय नहीं होगा।"))
             .setNegativeButton(t("Cancel","रद्द"),null).setPositiveButton(t("Roll back","वापस करें"),(d,w)->rollback(expected)).create();dialog.show();
     }
     private void rollback(OfflinePackManager.Status expected){
         if(!foreground()||!trusted())return;
-        final long ticket=++generation;
+        clearActive();final long ticket=++generation;
         worker.execute(()->{
             OfflinePackManager.Status status=null;
             try{status=manager().rollback(expected.current.version,expected.previous.version);}catch(IOException|RuntimeException ignored){}
@@ -190,8 +221,38 @@ final class OfflinePackController implements AutoCloseable {
                 t("Rollback not completed.","रोलबैक पूरा नहीं हुआ।"):t("Previous verified cache restored. Not active.","पिछला सत्यापित कैश लौटाया। सक्रिय नहीं है।"));});
         });
     }
+    private void reviewActivation(OfflinePackVerifier.Pack pack){
+        if(!foreground()||!trusted()||pack==null)return;
+        dismiss();dialog=activity.dialogBuilder().setTitle(t("Activate this verified skill data?","यह सत्यापित कौशल डेटा सक्रिय करें?"))
+            .setMessage(pack.id+" · v"+pack.version+"\nSHA-256 "+pack.sha256+"\n\n"+
+                t("This synthetic development pack can add evidence only for existing reviewed offline settings suggestions. Exact commands, privacy, negation, ambiguity and permissions stay unchanged. No automatic action. Updating or rolling back turns it off.",
+                    "यह डेवलपमेंट परीक्षण पैक केवल मौजूदा समीक्षा वाले ऑफ़लाइन सेटिंग सुझावों में मदद कर सकता है। सटीक कमांड, गोपनीयता, नकार, अस्पष्टता और अनुमतियाँ नहीं बदलेंगी। स्वतः कार्रवाई नहीं। अपडेट या रोलबैक इसे बंद करेगा।"))
+            .setNegativeButton(t("Cancel","रद्द"),null).setPositiveButton(t("Activate suggestions","सुझाव सक्रिय करें"),(d,w)->activate(pack)).create();dialog.show();
+    }
+    private void activate(OfflinePackVerifier.Pack pack){
+        if(!foreground()||!trusted())return;
+        clearActive();final long ticket=++generation;
+        worker.execute(()->{
+            OfflinePackManager.Status status=null;
+            try{status=manager().activate(pack.version,pack.sha256);}catch(IOException|RuntimeException ignored){}
+            OfflinePackManager.Status result=status;
+            activity.runOnUiThread(()->{if(foreground()&&ticket==generation)showStatus(result,result==null?
+                t("Activation not completed.","सक्रियण पूरा नहीं हुआ।"):t("Verified offline suggestion data enabled. Fresh review still required.","सत्यापित ऑफ़लाइन सुझाव डेटा सक्रिय है। नई समीक्षा अभी भी ज़रूरी है।"));});
+        });
+    }
+    private void deactivate(){
+        if(!foreground()||!trusted())return;
+        dismiss();clearActive();final long ticket=++generation;
+        worker.execute(()->{
+            OfflinePackManager.Status status=null;
+            try{status=manager().deactivate();}catch(IOException|RuntimeException ignored){}
+            OfflinePackManager.Status result=status;
+            activity.runOnUiThread(()->{if(foreground()&&ticket==generation)showStatus(result,result==null?
+                t("Deactivation could not be saved. Current in-memory data is off.","बंद करने की स्थिति सहेजी नहीं गई। इस समय मेमोरी का डेटा बंद है।"):t("Signed suggestions disabled. Built-in skills unchanged.","हस्ताक्षरित सुझाव बंद। बिल्ट-इन कौशल नहीं बदले।"));});
+        });
+    }
     void pause(){
-        generation++;dismiss();cancelRead();pending=null;pendingNotice=null;
+        generation++;clearActive();dismiss();cancelRead();pending=null;pendingNotice=null;
         // A system picker started by the explicit button may return after pause.
         // No unconfirmed import is retained across activity recreation.
     }

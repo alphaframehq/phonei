@@ -433,12 +433,42 @@ public class MainActivity extends Activity {
             case PRIVATE_BLOCK:
                 sessionUnknown++;append("assistant",tr("This request contains potentially sensitive information. It was not sent to AI.","इस अनुरोध में संवेदनशील जानकारी हो सकती है। इसे AI को नहीं भेजा गया।"));return;
             case OFFLINE_ONLY:
-                sessionUnknown++;append("assistant",tr("I can run local commands and your taught routes. Offline chat models are not installed in this build.","मैं लोकल कमांड और आपके सिखाए रास्ते चला सकता हूँ। इस बिल्ड में ऑफ़लाइन चैट मॉडल नहीं है।"));return;
+                sessionUnknown++;handleOfflineSkill(raw,analysis);return;
             case CLOUD_SETUP:
                 sessionUnknown++;append("assistant",tr("Cloud AI is not configured yet. Local commands work now. Configure the development server in Settings → Intelligence router.","क्लाउड AI का सेटअप बाकी है। लोकल कमांड चल रहे हैं। सेटिंग्स में सर्वर कॉन्फ़िगर करें।"));return;
             default:
                 sessionUnknown++;cloudPrompt(raw,plan.route==RequestRouter.Route.CLOUD_ANALYSIS?"analyze":"respond",sourceHost);
         }
+    }
+    private void handleOfflineSkill(String raw,boolean external){
+        if(external){
+            append("assistant",tr("Shared text stays analysis-only. Built-in offline skills do not analyze shared content.","साझा टेक्स्ट केवल विश्लेषण के लिए है। बिल्ट-इन ऑफ़लाइन कौशल साझा सामग्री का विश्लेषण नहीं करते।"));return;
+        }
+        OfflineSkillRouter.Decision skill=offlinePacks.route(raw,false);
+        switch(skill.kind){
+            case ANSWER:append("assistant",skill.answer);return;
+            case DIVIDE_BY_ZERO:append("assistant",tr("Cannot divide by zero.","शून्य से भाग नहीं दे सकते।"));return;
+            case HELP:append("assistant",tr("Offline skills: supported commands, saved routines, basic arithmetic, fixed unit conversions and reviewed device suggestions. Open-ended chat needs configured cloud AI.",
+                "ऑफ़लाइन कौशल: समर्थित कमांड, सहेजी रूटीन, सामान्य गणना, निश्चित इकाई बदलना और समीक्षा वाली डिवाइस सुझाव। सामान्य चैट के लिए क्लाउड AI सेटअप चाहिए।"));return;
+            case SUGGESTION:reviewOfflineSuggestion(skill.suggestion,skill.signedEvidence);return;
+            default:append("assistant",tr("I can run supported local commands, routines and built-in offline skills. Open-ended chat needs configured cloud AI.",
+                "समर्थित लोकल कमांड, रूटीन और बिल्ट-इन ऑफ़लाइन कौशल चला सकता हूँ। सामान्य चैट के लिए क्लाउड AI सेटअप चाहिए।"));
+        }
+    }
+    private void reviewOfflineSuggestion(Command command,boolean signedEvidence){
+        if(command==null||!foreground||!page.equals("home")||getSystemService(KeyguardManager.class).isDeviceLocked()||workflow!=null||sharedDraft)return;
+        DeviceActionFactory.Action action=DeviceActionFactory.create(command,getPackageName(),this::safety);
+        if(action==null)return;
+        final AlertDialog dialog=dialogBuilder().setTitle(tr("Local suggestion","लोकल सुझाव"))
+            .setMessage(action.title+"\n\n"+(signedEvidence?tr("Verified signed skill data suggests a possible action. Review it first; no saved approval is reused.",
+                "सत्यापित हस्ताक्षरित कौशल डेटा संभावित कार्रवाई सुझाता है। पहले समीक्षा करें; सहेजी अनुमति इस्तेमाल नहीं होगी।"):tr("This built-in table suggests a possible action. Review it first; no saved approval is reused.",
+                "बिल्ट-इन तालिका संभावित कार्रवाई सुझाती है। पहले समीक्षा करें; सहेजी अनुमति इस्तेमाल नहीं होगी।")))
+            .setNegativeButton(tr("Cancel","रद्द"),null).setPositiveButton(tr("Review","देखें"),(d,w)->{
+                if(foreground&&page.equals("home")&&!getSystemService(KeyguardManager.class).isDeviceLocked()&&workflow==null&&!sharedDraft&&store.str("mode","Cloud").equals("Offline")
+                    &&(!signedEvidence||!offlinePacks.activeFeatures().isEmpty()))
+                    review(command,false);
+            }).create();
+        activeDialog=dialog;dialog.show();
     }
     void cloudPrompt(String prompt,String role,String sourceHost){
         if(devProviderEnabled()){
@@ -745,7 +775,7 @@ public class MainActivity extends Activity {
                 base(tr("Intelligence router","इंटेलिजेंस राउटर"),false);
                 choose(tr("Intelligence mode","बुद्धिमत्ता मोड"),"mode",new String[]{"Cloud","Offline"},"Cloud");
                 row(safety("Offline pack manager","ऑफ़लाइन पैक प्रबंधक"),
-                    safety("Verify signed data cache and previous trusted version; not active","हस्ताक्षरित डेटा कैश और पिछले सत्यापित संस्करण की जाँच; सक्रिय नहीं"),
+                    safety("Verify signed skill data, activate suggestions or roll back","हस्ताक्षरित कौशल डेटा जाँचें, सुझाव सक्रिय करें या वापस करें"),
                     ()->offlinePacks.show());
                 row(tr("Development AI server","डेवलपमेंट AI सर्वर"),store.str("server","Not configured"),()->serverDialog());
                 if(DevProviderDialog.allowed(this)){

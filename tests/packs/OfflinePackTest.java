@@ -116,7 +116,7 @@ public final class OfflinePackTest {
             "WIFI\twifi2\t6\n","WIFI\twifi;camera\t6\n","WIFI\twifi\u200b\t6\n","WIFI\twi\u202efi\t6\n",
             "WIFI\twireless\t6\targument\n","WIFI\twifi\t6","WIFI\twifi\t6\n\n",
             "WIFI\twifi\t6\nWIFI\twifi\t7\n","WIFI\twifi\t6\nDISPLAY\tbrightness\t6\n",
-            "DISPLAY\twifi\t6\nWIFI\twifi\t6\n","WIFI\tcafe\u0301\t6\n","WIFI\t../wifi\t6\n",
+            "DISPLAY\twifi\t6\nWIFI\twifi\t6\n","WIFI\tcafe\u0301\t6\n","WIFI\t../wifi\t6\n","WIFI\t漢字\t6\n","WIFI\twiफाई\t6\n",
             "WIFI\tabcdefghijklmnopqrstuvwxyzabcdefghijklmno\t6\n"})reject(()->verified.verify(signed(keys,1,rows)));
         Memory nextStore=new Memory();OfflinePackManager nextManager=new OfflinePackManager(verified,nextStore);
         byte[] v1=signed(keys,1,"WIFI\twifi\t6\n"),v2=signed(keys,2,"WIFI\twireless network\t6\n"),v3=signed(keys,3,"WIFI\twifi network\t7\n");
@@ -126,6 +126,46 @@ public final class OfflinePackTest {
         yes(nextManager.rollback(3,2).highWater==3);
         reject(()->nextManager.install(verified.verify(v3)));
         yes(nextManager.status().current.version==2);
+        // Fresh installation is always inactive. Activation is bound to exact current version/digest.
+        yes(!nextManager.status().active);
+        reject(()->nextManager.activate(3,verified.verify(v3).sha256));
+        reject(()->nextManager.activate(2,verified.verify(v3).sha256));
+        yes(nextManager.activate(2,verified.verify(v2).sha256).active);
+        yes(new OfflinePackManager(verified,nextStore).status().active);
+        yes(!nextManager.deactivate().active&&nextManager.status().highWater==3);
+        activationChecks(dev);
+        migrationChecks(dev);
+
         System.out.println(checks+" signed offline pack verification, atomic cache and rollback checks passed; no live model or network");
+    }
+    static void activationChecks(OfflinePackVerifier dev)throws Exception{
+        Memory storage=new Memory();OfflinePackManager m=new OfflinePackManager(dev,storage);
+        OfflinePackVerifier.Pack one=m.preview(fixture(1));m.install(one);
+        yes(!m.status().active);yes(m.activate(1,one.sha256).active);
+        OfflinePackVerifier.Pack two=m.preview(fixture(2));m.install(two);
+        yes(!m.status().active&&m.status().previous.version==1);
+        yes(m.activate(2,two.sha256).active);
+        OfflinePackVerifier.Pack three=m.preview(fixture(3));m.install(three);
+        yes(three.version==3&&!m.status().active&&m.status().highWater==3);
+        reject(()->m.activate(2,two.sha256));reject(()->m.activate(3,two.sha256));
+        storage.fail=true;reject(()->m.activate(3,three.sha256));storage.fail=false;
+        yes(!m.status().active);
+        yes(m.activate(3,three.sha256).active);
+        yes(new OfflinePackManager(dev,storage).status().active);
+        OfflinePackManager.Status restored=m.rollback(3,2);
+        yes(!restored.active&&restored.current.version==2&&restored.highWater==3);
+        reject(()->m.activate(3,three.sha256));reject(()->m.install(three));
+        yes(m.activate(2,two.sha256).active&&!m.deactivate().active);
+    }
+    static void migrationChecks(OfflinePackVerifier dev)throws Exception{
+        // The previously shipped cache-only binary state is restored inactive.
+        byte[] bytes=fixture(1);ByteArrayOutputStream buffer=new ByteArrayOutputStream();
+        try(DataOutputStream out=new DataOutputStream(buffer)){
+            out.writeInt(0x50485031);out.writeInt(7);out.writeInt(bytes.length);out.write(bytes);out.writeInt(0);
+        }
+        Memory storage=new Memory();storage.state=buffer.toByteArray();OfflinePackManager manager=new OfflinePackManager(dev,storage);
+        yes(!manager.status().active&&manager.status().highWater==7&&manager.status().current.version==1);
+        yes(manager.activate(1,dev.verify(bytes).sha256).active&&manager.status().highWater==7);
+        reject(()->manager.preview(fixture(3)));
     }
 }
