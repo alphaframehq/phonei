@@ -167,89 +167,86 @@ public final class PhoneiSmoke extends Instrumentation {
 
     /** UI only: verify explicit setup and cancellation, not timed delivery. */
     private void verifyReminderUi(){
-        tapWithScroll("Routine reminder");
-        expect("Remind in 15 minutes");
-        tapWithScroll("Remind in 15 minutes");
+        String route="शुरू काम",control="Routine reminder, "+route;
+        openReminderDialog(control,route);
+        long firstStart=System.currentTimeMillis();
+        tapReminderChoice("Remind in 15 minutes");
 
         if(android.os.Build.VERSION.SDK_INT>=33){
             expect("Allow reminder notifications?");
             tap("Allow notifications");
             tapAny("Don't allow","Don’t allow");
             waitPackage(PHONEI);
-            tapWithScroll("Routine reminder");
-            expect("Remind in 15 minutes");
-            if(find(ui.getRootInActiveWindow(),"Cancel reminder",false)!=null)
-                throw new AssertionError("Permission denial armed a reminder");
-            tapWithScroll("Remind in 15 minutes");
+            openReminderDialog(control,route);
+            assertReminderNotActive(route,"Permission denial armed a reminder");
+            tapReminderChoice("Remind in 15 minutes");
             expect("Allow reminder notifications?");
             tap("Allow notifications");
             tap("Allow");
             waitPackage(PHONEI);
-            tapWithScroll("Routine reminder");
-            expect("Remind in 15 minutes");
-            if(find(ui.getRootInActiveWindow(),"Cancel reminder",false)!=null)
-                throw new AssertionError("Notification permission alone armed a reminder");
-            tapWithScroll("Remind in 15 minutes");
+            openReminderDialog(control,route);
+            assertReminderNotActive(route,"Notification permission alone armed a reminder");
+            firstStart=System.currentTimeMillis();
+            tapReminderChoice("Remind in 15 minutes");
         }
         waitPackage(PHONEI);
-        tapWithScroll("Routine reminder");
-        String first=waitNode("Saved reminder:",true).getText().toString();
+        openReminderDialog(control,route);
+        String first=readReminderDue(route,firstStart,15*60*1000L);
         expect("Cancel reminder");
-        tapWithScroll("Remind in 1 hour");
+        long replacementStart=System.currentTimeMillis();
+        tapReminderChoice("Remind in 1 hour");
         waitPackage(PHONEI);
-        tapWithScroll("Routine reminder");
-        String second=waitNode("Saved reminder:",true).getText().toString();
-        if(first.equals(second))throw new AssertionError("Replacement did not change reminder time");
-        tapWithScroll("Cancel reminder");
-        waitPackage(PHONEI);
-        tapWithScroll("Routine reminder");
-        expect("Reminder cancelled.");
-        if(find(ui.getRootInActiveWindow(),"Cancel reminder",false)!=null)
-            throw new AssertionError("Cancelled reminder still presented as active");
-        tap("Close");
+        openReminderDialog(control,route);
+        String replacement=readReminderDue(route,replacementStart,60*60*1000L);
+        if(first.equals(replacement))throw new AssertionError("Replacement did not change reminder time: "+first);
+        tapReminderChoice("Cancel reminder");
+        openReminderDialog(control,route);
+        expectReminderText(route,"Reminder cancelled.",false);
+        assertReminderNotActive(route,"Cancelled reminder still presented as active");
+        closeReminderDialog();
         waitPackage(PHONEI);
         android.util.Log.i("PhoneiSmoke","Reminder UI assertions passed (no delivery claim)");
     }
 
     /** Two schedules, no implicit eviction, nominal overlap refusal and independent cancel. */
     private void verifyMultipleReminderUi(){
-        String firstControl="Routine reminder, शुरू काम",secondName="qa quiet focus";
+        String firstName="शुरू काम",firstControl="Routine reminder, "+firstName,secondName="qa quiet focus";
         String secondControl="Routine reminder, "+secondName;
-        tapWithBackScroll(firstControl);
-        tapWithScroll("Remind in 15 minutes");
-        tapWithScroll(firstControl);
-        String firstDue=waitNode("Saved reminder:",true).getText().toString();
-        tap("Close");
+        openReminderDialog(firstControl,firstName);
+        long firstStart=System.currentTimeMillis();
+        tapReminderChoice("Remind in 15 minutes");
+        openReminderDialog(firstControl,firstName);
+        String firstDue=readReminderDue(firstName,firstStart,15*60*1000L);
+        closeReminderDialog();
 
         tapWithBackScroll("Teach a command");
         setField(0,secondName);
         setField(1,"Open calculator");
         tap("Save");
-        tapWithScroll(secondControl);
-        tapWithScroll("Remind in 15 minutes"); // Known nominal overlap with first.
+        openReminderDialog(secondControl,secondName);
+        tapReminderChoice("Remind in 15 minutes"); // Known nominal overlap with first.
         waitPackage(PHONEI);
-        tapWithScroll(secondControl);
-        expect("Remind in 15 minutes");
-        if(find(ui.getRootInActiveWindow(),"Cancel reminder",false)!=null)
-            throw new AssertionError("Overlapping second reminder was scheduled");
-        tapWithScroll("Remind in 1 hour");
+        openReminderDialog(secondControl,secondName);
+        assertReminderNotActive(secondName,"Overlapping second reminder was scheduled");
+        long secondStart=System.currentTimeMillis();
+        tapReminderChoice("Remind in 1 hour");
         waitPackage(PHONEI);
 
-        tapWithScroll(secondControl);
-        String secondDue=waitNode("Saved reminder:",true).getText().toString();
-        if(firstDue.equals(secondDue))throw new AssertionError("Independent due times were not stored");
-        tapWithScroll("Cancel reminder");
-        tapWithScroll(secondControl);
-        expect("Reminder cancelled.");
-        tap("Close");
+        openReminderDialog(secondControl,secondName);
+        String secondDue=readReminderDue(secondName,secondStart,60*60*1000L);
+        if(firstDue.equals(secondDue))throw new AssertionError("Independent due times were not stored: "+firstDue);
+        tapReminderChoice("Cancel reminder");
+        openReminderDialog(secondControl,secondName);
+        expectReminderText(secondName,"Reminder cancelled.",false);
+        closeReminderDialog();
 
-        tapWithBackScroll(firstControl);
-        String retained=waitNode("Saved reminder:",true).getText().toString();
-        if(!firstDue.equals(retained))throw new AssertionError("Cancelling second reminder changed the first");
-        tapWithScroll("Cancel reminder");
-        tapWithScroll(firstControl);
-        expect("Reminder cancelled.");
-        tap("Close");
+        openReminderDialog(firstControl,firstName);
+        String retained=expectReminderText(firstName,"Saved reminder:",true).getText().toString();
+        if(!firstDue.equals(retained))throw new AssertionError("Cancelling second reminder changed the first: "+firstDue+" -> "+retained);
+        tapReminderChoice("Cancel reminder");
+        openReminderDialog(firstControl,firstName);
+        expectReminderText(firstName,"Reminder cancelled.",false);
+        closeReminderDialog();
         waitPackage(PHONEI);
         android.util.Log.i("PhoneiSmoke","Independent reminders and overlap/cancel assertions passed (no timed delivery claim)");
     }
@@ -257,16 +254,14 @@ public final class PhoneiSmoke extends Instrumentation {
     private void verifyCancelledRemindersAfterRecreation(){
         tap("New chat");
         tap("Automate my tasks");
-        tapWithScroll("Routine reminder, शुरू काम");
-        expect("Reminder cancelled.");
-        if(find(ui.getRootInActiveWindow(),"Cancel reminder",false)!=null)
-            throw new AssertionError("First cancelled reminder appeared active after recreation");
-        tap("Close");
-        tapWithScroll("Routine reminder, qa quiet focus");
-        expect("Reminder cancelled.");
-        if(find(ui.getRootInActiveWindow(),"Cancel reminder",false)!=null)
-            throw new AssertionError("Second cancelled reminder appeared active after recreation");
-        tap("Close");
+        openReminderDialog("Routine reminder, शुरू काम","शुरू काम");
+        expectReminderText("शुरू काम","Reminder cancelled.",false);
+        assertReminderNotActive("शुरू काम","First cancelled reminder appeared active after recreation");
+        closeReminderDialog();
+        openReminderDialog("Routine reminder, qa quiet focus","qa quiet focus");
+        expectReminderText("qa quiet focus","Reminder cancelled.",false);
+        assertReminderNotActive("qa quiet focus","Second cancelled reminder appeared active after recreation");
+        closeReminderDialog();
         waitPackage(PHONEI);
     }
 
@@ -339,6 +334,67 @@ public final class PhoneiSmoke extends Instrumentation {
         if(find(ui.getRootInActiveWindow(),"Action worked · record step",false)!=null)
             throw new AssertionError("Teaching was replayed on second recreation");
         android.util.Log.i("PhoneiSmoke","Teach by doing assertions passed (no timer/alarm execution)");
+    }
+
+    /** Observe one settled dialog root: never read timing from the underlying route card. */
+    private boolean reminderModal(AccessibilityNodeInfo root,String route){
+        return root!=null&&root.getPackageName()!=null&&PHONEI.contentEquals(root.getPackageName())
+            &&find(root,"Routine reminder",false)!=null&&find(root,route,false)!=null
+            &&find(root,"Close",false)!=null&&find(root,"Remind in 15 minutes",false)!=null;
+    }
+    private void openReminderDialog(String control,String route){
+        waitReminderClosed();
+        tapWithBackScroll(control);
+        long deadline=SystemClock.uptimeMillis()+UI_TIMEOUT_MS;
+        while(SystemClock.uptimeMillis()<deadline){
+            if(reminderModal(ui.getRootInActiveWindow(),route))return;
+            SystemClock.sleep(180);
+        }
+        throw new AssertionError("Expected settled reminder dialog for "+route);
+    }
+    private void waitReminderClosed(){
+        long deadline=SystemClock.uptimeMillis()+UI_TIMEOUT_MS;
+        while(SystemClock.uptimeMillis()<deadline){
+            AccessibilityNodeInfo root=ui.getRootInActiveWindow();
+            if(find(root,"Close",false)==null&&find(root,"Remind in 15 minutes",false)==null)return;
+            SystemClock.sleep(180);
+        }
+        throw new AssertionError("Previous reminder dialog did not close");
+    }
+    private void closeReminderDialog(){tap("Close");waitReminderClosed();}
+    private void tapReminderChoice(String choice){tapWithScroll(choice);waitReminderClosed();}
+    private AccessibilityNodeInfo expectReminderText(String route,String label,boolean partial){
+        long deadline=SystemClock.uptimeMillis()+UI_TIMEOUT_MS;
+        while(SystemClock.uptimeMillis()<deadline){
+            AccessibilityNodeInfo root=ui.getRootInActiveWindow();
+            if(reminderModal(root,route)){
+                AccessibilityNodeInfo node=find(root,label,partial);
+                if(node!=null)return node;
+            }
+            SystemClock.sleep(180);
+        }
+        throw new AssertionError("Expected "+label+" inside reminder dialog for "+route);
+    }
+    private void assertReminderNotActive(String route,String message){
+        AccessibilityNodeInfo root=ui.getRootInActiveWindow();
+        if(!reminderModal(root,route)||find(root,"Cancel reminder",false)!=null
+                ||find(root,"Saved reminder:",true)!=null)throw new AssertionError(message+" ("+route+")");
+    }
+    private String readReminderDue(String route,long requestStart,long delay){
+        String displayed=expectReminderText(route,"Saved reminder:",true).getText().toString();
+        String prefix="Saved reminder: ";int separator=displayed.indexOf(" · ");
+        if(!displayed.startsWith(prefix)||separator<=prefix.length())throw new AssertionError("Unreadable due label: "+displayed);
+        String date=displayed.substring(prefix.length(),separator);
+        java.text.DateFormat parser=java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT,java.text.DateFormat.SHORT);
+        parser.setLenient(false);
+        java.text.ParsePosition position=new java.text.ParsePosition(0);
+        java.util.Date due=parser.parse(date,position);
+        long latest=System.currentTimeMillis()+delay+60000L;
+        long earliest=requestStart+delay-60000L; // SHORT format truncates seconds.
+        if(due==null||position.getIndex()!=date.length()||due.getTime()<earliest||due.getTime()>latest)
+            throw new AssertionError("Wrong due for "+route+" expected delay "+delay+"ms: "+displayed
+                +" range "+earliest+".."+latest);
+        return displayed;
     }
 
     private void tapAny(String... labels){
