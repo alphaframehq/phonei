@@ -100,8 +100,11 @@ public final class PhoneiSmoke extends Instrumentation {
         tap("Revoke");
         expect("No saved action approvals.");
         tap("Back");
+        expect("Android app permissions");
         tap("Back");
+        expect("Phonei engines");
         tap("Back");
+        expect("Send ↑");
         verifyReview("Open settings", "Open system settings");
         pass("Real Settings handoff, allow once, saved scope, shared text isolation and revoke");
     }
@@ -195,7 +198,18 @@ public final class PhoneiSmoke extends Instrumentation {
     }
 
     private void tap(String label) {
-        click(waitNode(label, false), label);
+        long until = SystemClock.uptimeMillis() + UI_TIMEOUT_MS;
+        boolean found = false;
+        while (SystemClock.uptimeMillis() < until) {
+            // Re-query after a dialog dismissal or screen rebuild invalidates a node.
+            AccessibilityNodeInfo target = find(ui.getRootInActiveWindow(), label, false);
+            if (target != null) {
+                found = true;
+                if (tryClick(target)) return;
+            }
+            SystemClock.sleep(180);
+        }
+        throw new AssertionError((found ? "Could not click " : "Expected visible label ") + label);
     }
 
     private void tapWithScroll(String label) {
@@ -203,7 +217,7 @@ public final class PhoneiSmoke extends Instrumentation {
             AccessibilityNodeInfo root = ui.getRootInActiveWindow();
             AccessibilityNodeInfo target = find(root, label, false);
             if (target != null) {
-                click(target, label);
+                tap(label);
                 return;
             }
             AccessibilityNodeInfo scroll = findScrollable(root);
@@ -213,11 +227,12 @@ public final class PhoneiSmoke extends Instrumentation {
         tap(label);
     }
 
-    private void click(AccessibilityNodeInfo node, String label) {
+    private boolean tryClick(AccessibilityNodeInfo node) {
         for (AccessibilityNodeInfo current = node; current != null; current = current.getParent()) {
-            if (current.isClickable() && current.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return;
+            if (current.isEnabled() && current.isClickable()
+                    && current.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true;
         }
-        throw new AssertionError("Could not click " + label);
+        return false;
     }
 
     private AccessibilityNodeInfo waitNode(String label, boolean partial) {
