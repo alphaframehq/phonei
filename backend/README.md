@@ -87,6 +87,36 @@ persistence, atomic duplicates, quotas, rotation, revocation, expiry and
 storage failure, with a fake provider. A real HTTPS deployment, live Android
 session onboarding and billed provider behavior have not been verified.
 
+## Conservative sensitive-text guard
+
+The gateway independently applies a conservative inspection against user text
+before any quota reservation/provider call, even if the Android client is
+bypassed. It rejects selected credential/financial labels, token-like Bearer
+values, and runs of six decimal digits with common punctuation separators.
+An inspection copy uses NFKC, decimal folding, whitespace normalization,
+selected invisible-format removal and NFC. Raw bidi overrides/embeddings,
+unbalanced or cross-paragraph isolates, excessive isolate nesting, unexpected
+ISO control characters and lone surrogates are rejected. Ordinary writing-system
+joiners, balanced isolates and original multilingual spelling are permitted when
+the inspection finds no sensitive pattern.
+
+The original approved raw text, not the normalized copy, is forwarded to the
+provider. No matched value is echoed, logged or quarantined. The fixed-public
+localization catalog path remains independently constrained to version/chunk
+identifiers; it cannot submit arbitrary text. The client still requires
+explicit cloud-send review and user consent; server-side pattern checks
+are an independent layer, not evidence that consent occurred.
+
+This is **not comprehensive data loss prevention**: false positives/negatives
+remain, labels and scripts are finite, and obfuscation is not exhaustively
+recognized. Avoid submitting secrets at all; revise/remove sensitive details
+if a request is blocked. Android historically uses more conservative substring
+matching for some labels; the backend retains word boundaries for standalone
+Latin labels to avoid blocking unrelated words. Synthetic regression tests
+exercise the same obfuscated-label, numeric and format fixtures at both stages.
+References: [Unicode normalization](https://unicode.org/reports/tr15/),
+[Unicode security considerations](https://unicode.org/reports/tr39/).
+
 ## Language API and UI packs
 Conversation requests accept Auto plus English, Hindi, Hinglish, bn, mr, gu, ta, te, kn, ml, pa, ur, or, as, es, fr, de, pt, ar, id, and ja. Auto asks the provider to match the latest prompt's language and script. There is no server-side device control. The client and gateway share the versioned static catalog at assets/ui_catalog.json. Deploy it alongside the backend in the repository tree.
 
