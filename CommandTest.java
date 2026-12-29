@@ -293,6 +293,52 @@ public class CommandTest {
         if(!Command.parse("Search for ೫ ನಿಮಿಷಗಳಿಗೆ ಟೈಮರ್ ಸೆಟ್ ಮಾಡಿ").arg.equals("೫ ನಿಮಿಷಗಳಿಗೆ ಟೈಮರ್ ಸೆಟ್ ಮಾಡಿ")
             ||!Command.parse("SMS 5550100: ൫ മിനിറ്റ് ടൈമർ സെറ്റ് ചെയ്യുക").body.equals("൫ മിനിറ്റ് ടൈമർ സെറ്റ് ചെയ്യുക"))
             throw new AssertionError("Kannada/Malayalam timer grammar must leave literal payloads unchanged");
+        String[][] gujaratiPunjabiTimers={
+            {"૧ મિનિટ માટે ટાઈમર સેટ કરો","TIMER:1","gu"},
+            {"૨ મિનિટ માટે ટાઈમર સેટ કરો","TIMER:2","gu"},
+            {"૫ મિનિટ માટે ટાઈમર સેટ કરો","TIMER:5","gu"},
+            {"10 મિનિટ માટે ટાઈમર સેટ કરો","TIMER:10","gu"},
+            {"૧૭૯ મિનિટ માટે ટાઈમર સેટ કરો","TIMER:179","gu"},
+            {"૧૮૦ મિનિટ માટે ટાઈમર સેટ કરો","TIMER:180","gu"},
+            {"੧ ਮਿੰਟ ਲਈ ਟਾਈਮਰ ਸੈੱਟ ਕਰੋ","TIMER:1","pa"},
+            {"੨ ਮਿੰਟਾਂ ਲਈ ਟਾਈਮਰ ਸੈੱਟ ਕਰੋ","TIMER:2","pa"},
+            {"੫ ਮਿੰਟਾਂ ਲਈ ਟਾਈਮਰ ਸੈੱਟ ਕਰੋ","TIMER:5","pa"},
+            {"10 ਮਿੰਟਾਂ ਲਈ ਟਾਈਮਰ ਸੈੱਟ ਕਰੋ","TIMER:10","pa"},
+            {"੧੭੯ ਮਿੰਟਾਂ ਲਈ ਟਾਈਮਰ ਸੈੱਟ ਕਰੋ","TIMER:179","pa"},
+            {"੧੮੦ ਮਿੰਟਾਂ ਲਈ ਟਾਈਮਰ ਸੈੱਟ ਕਰੋ","TIMER:180","pa"}};
+        for(String[] sample:gujaratiPunjabiTimers){
+            check(sample[0],sample[1]);
+            if(!LanguageEngine.detect(sample[0],"Auto").equals(sample[2]))
+                throw new AssertionError("Gujarati/Punjabi exact numeric timer evidence");
+            RequestRouter.Decision review=RequestRouter.plan(sample[0],false,
+                java.util.Collections.emptyMap(),java.util.Collections.emptyMap(),true,false);
+            RequestRouter.Decision external=RequestRouter.plan(sample[0],true,
+                java.util.Collections.emptyMap(),java.util.Collections.emptyMap(),false,true);
+            if(review.route!=RequestRouter.Route.ACTION_REVIEW
+                ||ActionApproval.canRemember(review.command,review.directAction,false)
+                ||external.route!=RequestRouter.Route.CLOUD_ANALYSIS)
+                throw new AssertionError("Gujarati/Punjabi timer requires review and external isolation");
+        }
+        for(String rejected:new String[]{
+            "૦ મિનિટ માટે ટાઈમર સેટ કરો","૧૮૧ મિનિટ માટે ટાઈમર સેટ કરો",
+            "1000 મિનિટ માટે ટાઈમર સેટ કરો","-૫ મિનિટ માટે ટાઈમર સેટ કરો",
+            "૫ સેકન્ડ માટે ટાઈમર સેટ કરો","૫ મિનિટ માટે ટાઈમર સેટ ન કરો",
+            "૫ મિનિટ માટે ટાઈમર સેટ કરો; કેમેરા ખોલો",
+            "પાંચ મિનિટ માટે ટાઈમર સેટ કરો","૫ મિનિટ માટે",
+            "੦ ਮਿੰਟਾਂ ਲਈ ਟਾਈਮਰ ਸੈੱਟ ਕਰੋ","੧੮੧ ਮਿੰਟਾਂ ਲਈ ਟਾਈਮਰ ਸੈੱਟ ਕਰੋ",
+            "1000 ਮਿੰਟਾਂ ਲਈ ਟਾਈਮਰ ਸੈੱਟ ਕਰੋ","-੫ ਮਿੰਟਾਂ ਲਈ ਟਾਈਮਰ ਸੈੱਟ ਕਰੋ",
+            "੫ ਸਕਿੰਟਾਂ ਲਈ ਟਾਈਮਰ ਸੈੱਟ ਕਰੋ","੧ ਮਿੰਟਾਂ ਲਈ ਟਾਈਮਰ ਸੈੱਟ ਕਰੋ",
+            "੫ ਮਿੰਟ ਲਈ ਟਾਈਮਰ ਸੈੱਟ ਕਰੋ","੫ ਮਿੰਟਾਂ ਲਈ ਟਾਈਮਰ ਸੈੱਟ ਨਾ ਕਰੋ",
+            "੫ ਮਿੰਟਾਂ ਲਈ ਟਾਈਮਰ ਸੈੱਟ ਕਰੋ; ਕੈਮਰਾ ਖੋਲ੍ਹੋ",
+            "ਪੰਜ ਮਿੰਟਾਂ ਲਈ ਟਾਈਮਰ ਸੈੱਟ ਕਰੋ","੫ ਮਿੰਟਾਂ ਲਈ"}){
+            check(rejected,"UNKNOWN:0");
+        }
+        if(!LanguageEngine.detect("૫ મિનિટ માટે ટાઈમર સેટ કરો","Hindi").equals("Hindi")
+            ||!LanguageEngine.detect("੫ ਮਿੰਟਾਂ ਲਈ ਟਾਈਮਰ ਸੈੱਟ ਕਰੋ","English").equals("English"))
+            throw new AssertionError("Gujarati/Punjabi evidence cannot override supplied language");
+        if(!Command.parse("Search for ૫ મિનિટ માટે ટાઈમર સેટ કરો").arg.equals("૫ મિનિટ માટે ટાઈમર સેટ કરો")
+            ||!Command.parse("SMS 5550100: ੫ ਮਿੰਟਾਂ ਲਈ ਟਾਈਮਰ ਸੈੱਟ ਕਰੋ").body.equals("੫ ਮਿੰਟਾਂ ਲਈ ਟਾਈਮਰ ਸੈੱਟ ਕਰੋ"))
+            throw new AssertionError("Gujarati/Punjabi timer grammar must leave literal payloads unchanged");
         if(!LanguageEngine.detect("५ मिनिटांचा टायमर सेट करा","Hindi").equals("Hindi")
             ||!LanguageEngine.detect("৫ মিনিটের জন্য টাইমার সেট করো","as").equals("as"))
             throw new AssertionError("native timer evidence must not override supplied preferences");
