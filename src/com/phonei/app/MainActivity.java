@@ -43,6 +43,7 @@ public class MainActivity extends Activity {
     LinearLayout headerChrome;
     ChatImeLayout chatImeLayout;
     Button voiceStop,connectAi,useAiInChat;
+    private Button homeActions;
     TextView aiStatus,aiDetail,phoneActionStatus;
     enum EndpointTest { NOT_RUN, COMPLETE_TEXT, FAILED }
     private DevProviderSession.Review devEvidenceReview;
@@ -196,44 +197,43 @@ public class MainActivity extends Activity {
         parent.addView(button(title,primary,action),new LinearLayout.LayoutParams(-1,-2));gap(parent,8);
     }
     void header(String title,boolean home){
-        headerChrome=vertical();
-        boolean inline=home&&UiDesign.inlineChatChrome(availableWidth(),getResources().getConfiguration().screenHeightDp);
+        headerChrome=vertical();homeActions=null;
         LinearLayout row=horizontal();
         Button left=button(home?"☰":"‹",false,v->{if(home)menu();else backPage();});
         left.setContentDescription(home?tr("Menu","मेनू"):tr("Back","वापस"));
         row.addView(left,new LinearLayout.LayoutParams(dp(48),dp(48)));
         TextView heading=txt(title,20,fg);heading.setTypeface(Typeface.DEFAULT_BOLD);heading.setPaddingRelative(dp(10),0,dp(6),0);
         if(Build.VERSION.SDK_INT>=28)heading.setAccessibilityHeading(true);
-        if(!inline)row.addView(heading,new LinearLayout.LayoutParams(0,-2,1));
+        row.addView(heading,new LinearLayout.LayoutParams(0,-2,1));
         if(home){
-            Button fresh=button("+",false,v->newChat());
-            fresh.setContentDescription(tr("New chat","नई चैट"));row.addView(fresh,new LinearLayout.LayoutParams(dp(48),dp(48)));
+            homeActions=button(tr("Actions","कार्रवाइयाँ"),false,v->showHomeActions());
+            row.addView(homeActions,new LinearLayout.LayoutParams(-2,-2));refreshHomeActions();
+        }else{
+            // Back returns to the exact prior page; Chat is a single direct route, not a tab bar.
+            Button chat=button(tr("Chat","चैट"),false,v->navigateDestination("home"));
+            row.addView(chat,new LinearLayout.LayoutParams(-2,-2));
         }
-        Button gear=button("⚙",false,v->navigateDestination("settings"));
-        gear.setContentDescription(tr("Settings","सेटिंग्स"));
-        row.addView(gear,new LinearLayout.LayoutParams(dp(48),dp(48)));
-        headerChrome.addView(row,new LinearLayout.LayoutParams(-1,-2));if(!inline)gap(headerChrome,6);
-        String[] pages={"home","device","automate","research"};
-        String[] names={tr("Chat","चैट"),tr("Phone","फ़ोन"),tr("Tasks","काम"),tr("Research","खोज")};
-        int columns=UiDesign.navColumns(availableWidth(),getResources().getConfiguration().fontScale);
-        for(int i=0;i<pages.length;i+=columns){
-            LinearLayout tabs=horizontal();
-            for(int j=i;j<Math.min(i+columns,pages.length);j++){
-                final String destination=pages[j];
-                if(j>i)tabs.addView(new View(this),new LinearLayout.LayoutParams(dp(4),1));
-                Button tab=button(names[j],false,v->navigateDestination(destination));
-                tab.setPadding(dp(6),dp(5),dp(6),dp(5));
-                tab.setStateListAnimator(null);tab.setElevation(0);
-                boolean selected=page.equals(destination);
-                tab.setSelected(selected);tab.setTextColor(selected?design.primary:design.secondary);
-                tab.setBackground(selected?ScreenWidgets.surface(this,design.elevated,design.primary,14):round(bg,14));
-                tabs.addView(tab,new LinearLayout.LayoutParams(0,-2,1));
-            }
-            if(inline)row.addView(tabs,1,new LinearLayout.LayoutParams(0,-2,1));
-            else{headerChrome.addView(tabs,new LinearLayout.LayoutParams(-1,-2));gap(headerChrome,4);}
-        }
+        headerChrome.addView(row,new LinearLayout.LayoutParams(-1,-2));
         gap(headerChrome,6);root.addView(headerChrome,new LinearLayout.LayoutParams(-1,-2));
     }
+    private void refreshHomeActions(){
+        if(homeActions!=null)homeActions.setVisibility(HomeEntryFlow.actionMenu(messages.length(),sharedDraft,teaching!=null,workflow!=null)?View.VISIBLE:View.GONE);
+    }
+    private void showHomeActions(){
+        if(!foreground||!page.equals("home")||!HomeEntryFlow.actionMenu(messages.length(),sharedDraft,teaching!=null,workflow!=null))return;
+        final View owner=root;
+        LinearLayout body=vertical();body.setPaddingRelative(dp(24),dp(12),dp(24),dp(8));
+        ScrollView scroll=new ScrollView(this);scroll.addView(body,new ScrollView.LayoutParams(-1,-2));
+        final AlertDialog dialog=dialogBuilder().setTitle(tr("Actions","कार्रवाइयाँ")).setView(scroll)
+            .setNegativeButton(tr("Close","बंद करें"),null).create();
+        activeDialog=dialog;
+        HomeScreen.entries(this,body,1,entry->{
+            if(activeDialog!=dialog||!foreground||root!=owner||!page.equals("home"))return;
+            dialog.dismiss();activeDialog=null;navigateDestination(entry.destination);
+        });
+        dialog.show();
+    }
+
     void base(String title,boolean home){
         colors();
         LinearLayout shell=vertical();shell.setGravity(Gravity.CENTER_HORIZONTAL);shell.setBackgroundColor(bg);
@@ -506,10 +506,6 @@ public class MainActivity extends Activity {
         TextView title=ScreenWidgets.heading(this,"Phonei");rail.addView(title);gap(rail,12);
         fullButton(rail,tr("New chat","नई चैट"),true,v->{drawer.dismiss();newChat();});
         fullButton(rail,tr("Past chats","पुरानी चैट"),false,v->{drawer.dismiss();navigateDestination("history");});
-        fullButton(rail,tr("Phone","फ़ोन"),false,v->{drawer.dismiss();navigateDestination("device");});
-        fullButton(rail,tr("Tasks","काम"),false,v->{drawer.dismiss();navigateDestination("automate");});
-        fullButton(rail,tr("Research","खोज"),false,v->{drawer.dismiss();navigateDestination("research");});
-        fullButton(rail,tr("Voice & wake word","आवाज़ और वेक वर्ड"),false,v->{drawer.dismiss();navigateDestination("voice");});
         fullButton(rail,tr("Settings","सेटिंग्स"),false,v->{drawer.dismiss();navigateDestination("settings");});
         fullButton(rail,tr("Close","बंद करें"),false,v->drawer.dismiss());
         ScrollView drawerScroll=new ScrollView(this);drawerScroll.setFillViewport(true);drawerScroll.addView(rail);
@@ -627,7 +623,7 @@ public class MainActivity extends Activity {
         }
     }
     void renderMessages(){
-        transcript.removeAllViews();content.setGravity(Gravity.TOP);
+        refreshHomeActions();transcript.removeAllViews();content.setGravity(Gravity.TOP);
         for(int i=0;i<messages.length();i++){
             JSONObject m=messages.optJSONObject(i);if(m==null)continue;
             boolean user=m.optString("role").equals("user");
@@ -1542,6 +1538,8 @@ public class MainActivity extends Activity {
                 toggle(tr("Keep chat history on this device","चैट इतिहास इस डिवाइस पर रखें"),tr("Off deletes saved chats. No automatic backup or upload.","बंद करने पर सहेजी गई चैट मिटेंगी। बैकअप या अपलोड नहीं।"),"historyEnabled",false);
                 toggle(tr("Adaptive preferences","अपने आप पसंद सीखें"),tr("Learn language and frequent safe actions locally. No raw text or usage upload. Turning off clears learned preferences.","भाषा और अक्सर उपयोग की सुरक्षित कार्रवाई फ़ोन पर सीखें। टेक्स्ट या उपयोग अपलोड नहीं। बंद करने पर सीखी पसंद मिटेगी।"),"personalize",true);
                 String learned=store.preferredLanguage();String shortcut=store.preferredShortcut();
+                // Keep the existing personalized prepared action, without a fourth welcome entry.
+                if(shortcut!=null)row(tr("Frequent action","अक्सर उपयोग"),shortcut,()->prepareDraft(shortcut));
                 row(tr("Reset learned preferences","सीखी पसंद रीसेट करें"),(learned.isEmpty()?tr("Learning locally","फ़ोन पर सीख रहा है"):LanguageEngine.name(learned))+(shortcut==null?"":" · "+shortcut),()->{if(!store.clearProfile())privacyChangeFailed();section("memory");});
                 row(tr("Manage learned routes","सीखी रूटीन प्रबंधित करें"),tr("Teach and edit offline routines","ऑफ़लाइन रूटीन सिखाएँ और बदलें"),()->go("actions"));
                 break;

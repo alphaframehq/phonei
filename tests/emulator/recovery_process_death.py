@@ -191,7 +191,7 @@ class Device:
         if "Success" not in self.shell("pm clear " + PACKAGE, timeout=25):
             raise RuntimeError("Could not reset dedicated development test package")
         original_pids = self.cold_start()
-        self.tap("Tasks")
+        self.tap("Automate my tasks")
         self.tap("Teach a command")
         self.type_field(0, TEST_PHRASE)
         self.type_field(1, "Open settings; Open calculator")

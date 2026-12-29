@@ -1,5 +1,5 @@
 {
-  "version": "1fbe2f4caf3a30fc",
+  "version": "0dac5d8800207de4",
   "chunks": [
     {
       "8ff25d03a130418e": " local commands, ",
@@ -29,6 +29,7 @@
       "fc3211d902b96657": "Action approvals",
       "be7660927971c06b": "Action failed · skip step",
       "bacdded981636f6c": "Action worked · record step",
+      "ff8059dc6752afdd": "Actions",
       "0121d9322d242386": "Activate an operator-issued installation token.",
       "363682d05259a1a5": "Activate once",
       "36836a83a78d2fb6": "Activate only with an invitation from your server operator.",
@@ -38,10 +39,10 @@
       "afbd7583d2ca1ee9": "Adaptive preferences",
       "fc10be28cdbc4f2d": "After granting access, choose a reminder time again. Nothing is scheduled yet.",
       "f3b67957357963f7": "Alarm",
-      "04d2e8f940a5c79c": "All settings",
-      "001559c8913cdf3d": "Allow notifications"
+      "04d2e8f940a5c79c": "All settings"
     },
     {
+      "001559c8913cdf3d": "Allow notifications",
       "168511d24d9ee031": "Allow once",
       "6b3e58513713e179": "Allow reminder notifications?",
       "49320233624d2ce9": "Also clears current conversation",
@@ -58,10 +59,10 @@
       "1a7348d92ebb588a": "Android did not display a usable voice session. Tap Speak when visible.",
       "ccf3f661dc454813": "Android did not start the listener. Try again from Voice settings.",
       "140bd53a53ea79da": "Android does not offer the assistant role here.",
-      "13321d099d785637": "Android notification and microphone indicator reflect the active listener. Stop here or in the notification.",
-      "f4be4649aa0f282c": "Android selection is not verifiable on this device."
+      "13321d099d785637": "Android notification and microphone indicator reflect the active listener. Stop here or in the notification."
     },
     {
+      "f4be4649aa0f282c": "Android selection is not verifiable on this device.",
       "4d51cdc032fcc2c1": "Android settings unavailable",
       "37e65edd5bbb5426": "Android voice service is unavailable or not selected.",
       "3dd0b6806467ca43": "Another reminder has a nearby time. Choose a different time.",
@@ -78,10 +79,10 @@
       "8bb29098b369bfcd": "Bluetooth",
       "eae6624c527b1b47": "Brightness and screen settings",
       "ff9707a45707963b": "Built-in arithmetic, unit conversions and reviewed suggestions",
-      "668b80455fdbae2f": "Calculator",
-      "03494b0d1f803522": "Camera"
+      "668b80455fdbae2f": "Calculator"
     },
     {
+      "03494b0d1f803522": "Camera",
       "19766ed6ccb2f4a3": "Cancel",
       "de5b23e69cd1763b": "Cancel download",
       "948e115bd6a09c07": "Cancel reminder",
@@ -98,10 +99,10 @@
       "b1f2ca5abc2d7d44": "Check session status",
       "be84bce447c88520": "Check streaming configuration",
       "62eb1490f94aff46": "Check the result in the app Android opens.",
-      "f45f5aaa7e0de312": "Check the result in the other app first. Do not repeat an uncertain step.",
-      "4985cfcef7a257cd": "Check the result yourself. Only a confirmed success is recorded."
+      "f45f5aaa7e0de312": "Check the result in the other app first. Do not repeat an uncertain step."
     },
     {
+      "4985cfcef7a257cd": "Check the result yourself. Only a confirmed success is recorded.",
       "14afe43756f4336e": "Check the selected local language model without recording or downloading.",
       "a899d14f29fd633a": "Check the transcript, then send.",
       "2e433439e4da1fe0": "Checking the local speech model…",
@@ -118,10 +119,10 @@
       "f4feefab12d1268a": "Cloud is disabled in Offline mode.",
       "d35a785aed00e2bc": "Compatible handler visible · result not checked",
       "2f852c9bd682eed7": "Complete reply. This request is not streamed. No automatic fallback.",
-      "90884e3fc7cb7516": "Configuration only. No provider generation tested.",
-      "17518996922cd603": "Configure a server and a temporary installation token first."
+      "90884e3fc7cb7516": "Configuration only. No provider generation tested."
     },
     {
+      "17518996922cd603": "Configure a server and a temporary installation token first.",
       "1f663ad05a3aebe7": "Configure an installation token in cloud mode first. Nothing was sent.",
       "a5c286179185ad10": "Confirm the previous result or review the teaching draft first.",
       "36b4ca6187d7f7e2": "Confirmed steps: ",
@@ -138,10 +139,10 @@
       "dcb732538dbc3be4": "Could not save routine changes.",
       "4a4e9a30f33bde8c": "Could not save routine progress. No further steps will run. Check any previous action before starting again.",
       "0d65d2732550c285": "Could not schedule reminder. Review the saved status.",
-      "2864c2e04e17cbdb": "Create an offline alias for a supported action",
-      "60acc53f13a5d1bf": "Dark"
+      "2864c2e04e17cbdb": "Create an offline alias for a supported action"
     },
     {
+      "60acc53f13a5d1bf": "Dark",
       "437c5ebb82586c52": "Data usage",
       "2459ea42894c5c5b": "Date & time",
       "e2d0a54968ead24e": "Delete",
@@ -158,10 +159,10 @@
       "dc515047763e0fa1": "Development streaming test. No automatic fallback.",
       "a90fa8140a874116": "Device capabilities and diagnostics",
       "c68397368d006bd4": "Device diagnostics",
-      "eb1a70e39274bb76": "Discard",
-      "2b2d1b9d5b8067b9": "Discard teaching"
+      "eb1a70e39274bb76": "Discard"
     },
     {
+      "2b2d1b9d5b8067b9": "Discard teaching",
       "34e108c0896d0158": "Display",
       "d6eafe8235910042": "Download",
       "80b149644ae849c9": "Download UI language pack?",
@@ -178,10 +179,10 @@
       "b90c95e2eccc663d": "Enabled session is separate from this draft.",
       "870dfd131b1263b6": "Endpoint hidden",
       "c1fac1ad65bc30a1": "English fallback",
-      "26a4a9e932ab670d": "Enter a search topic",
-      "6005a176702c61a3": "Enter a valid value"
+      "26a4a9e932ab670d": "Enter a search topic"
     },
     {
+      "6005a176702c61a3": "Enter a valid value",
       "062699ca31815863": "Enter one to five supported local teaching commands.",
       "609ce4994e36b921": "Enter one to five supported safe commands.",
       "352d00d8f795bcf8": "Enter the operator’s valid one-time invitation.",
@@ -198,10 +199,10 @@
       "84026a84f6231151": "Gateway streaming disabled",
       "ded14e67509a1819": "Generation test completed (text untrusted)",
       "bb83671c395cc252": "Generation test failed",
-      "9ff0353e4787098e": "Generation test not recorded",
-      "82c9414eefe61973": "HTTPS origin only"
+      "9ff0353e4787098e": "Generation test not recorded"
     },
     {
+      "82c9414eefe61973": "HTTPS origin only",
       "4d675e70a6cde136": "HTTPS text preview on this phone",
       "a51a84341d20a59f": "Handler could not be checked",
       "5bcc32d2e95b4866": "Hands-free listening",
@@ -218,10 +219,10 @@
       "067af59f25e19cb1": "Keep chat history on this device",
       "12f78b0183667008": "Keep current chat",
       "7262e9fcdfa0e145": "Keep current temporary token",
-      "03ccd687bd8a8231": "Language & appearance",
-      "cad0657884bd1a2e": "Language model download is pending. Wait or type your command."
+      "03ccd687bd8a8231": "Language & appearance"
     },
     {
+      "cad0657884bd1a2e": "Language model download is pending. Wait or type your command.",
       "9c6e476e3a26ac3e": "Language pack download failed. Existing translations were not changed.",
       "9bcecf99a98f8272": "Language pack saved for offline use.",
       "c5d66f1b2f3ea79c": "Language, appearance and theme",
@@ -238,10 +239,10 @@
       "2042c8d0d434bc7d": "Listening for one command…",
       "926e35e58e3829d7": "Listening for trained wake word · 60 seconds",
       "80ba6ad035dcfc14": "Listening locally · a wake phrase was detected.",
-      "bef244fc9a728512": "Listening locally.",
-      "2897e420f1b71418": "Listening locally. Review before sending."
+      "bef244fc9a728512": "Listening locally."
     },
     {
+      "2897e420f1b71418": "Listening locally. Review before sending.",
       "304850735092a79c": "Live streaming reply. Configuration only; provider not tested. No automatic fallback.",
       "cc83bcc2cbe3c275": "Local chats and adaptive preferences",
       "fc1e024464916690": "Local commands and learned routines use existing review. Try calculate 2+3*4 or convert 5 km to m. A small built-in weighted table can suggest supported device screens. It is not a chat model and never drives an action automatically.",
@@ -258,10 +259,10 @@
       "c123c75c576768d8": "Look up a place in your maps app",
       "11eff35d14be30d5": "Manage learned routes",
       "7543388cae93f43c": "Manage microphone access in Android",
-      "dae8ccf0bf6a182f": "Memory & learning",
-      "99af6606ff9d6cd5": "Menu"
+      "dae8ccf0bf6a182f": "Memory & learning"
     },
     {
+      "99af6606ff9d6cd5": "Menu",
       "2ef87d28a13fc181": "Microphone allowed. Tap Speak or Hey Phonei again.",
       "a0a7ef17de28ea05": "Microphone input is silent or silenced. Start again when ready.",
       "c32eb5cb4ed60608": "Microphone input unavailable. Start again when ready.",
@@ -278,10 +279,10 @@
       "1ff57a29d7c9d11b": "Next",
       "7129c94d37bb6e9b": "No AI endpoint configured",
       "c2c2402e5bc2f23e": "No accessibility access, contact database access, automatic telemetry or notification reading in this build. AI text is sent only after confirmation.",
-      "a04b0075e566f8c8": "No app handled the original request. The web service below will receive this query if you continue.",
-      "22d209fec826e2d6": "No compatible app available for this request."
+      "a04b0075e566f8c8": "No app handled the original request. The web service below will receive this query if you continue."
     },
     {
+      "22d209fec826e2d6": "No compatible app available for this request.",
       "a9bc6dd58f14d7ba": "No compatible handler visible · actual availability unknown",
       "4f358879fca4daeb": "No local speech model was reported for this language. Try another language or type.",
       "4578976d81fc9452": "No saved action approvals.",
@@ -298,10 +299,10 @@
       "001c39f7b509c6a5": "Offline mode",
       "696ebb69d80f11d4": "Offline skills",
       "000ede395161b1ff": "Offline skills: supported commands, saved routines, basic arithmetic, fixed unit conversions and reviewed device suggestions. Open-ended chat needs configured cloud AI.",
-      "ceb1ae09d98d1c65": "On supported Android versions, an explicitly armed wake listener can stop its microphone and ask Android to show a voice session after the trained phrase. If unlocked and the local recognizer is available, it listens briefly, then shows text for review. No command is sent or run. When locked or unavailable, only a wake notification is posted. The listener does not restart automatically.",
-      "83b0e134df0b2951": "On-device recognizer available"
+      "ceb1ae09d98d1c65": "On supported Android versions, an explicitly armed wake listener can stop its microphone and ask Android to show a voice session after the trained phrase. If unlocked and the local recognizer is available, it listens briefly, then shows text for review. No command is sent or run. When locked or unavailable, only a wake notification is posted. The listener does not restart automatically."
     },
     {
+      "83b0e134df0b2951": "On-device recognizer available",
       "4f4f33296cac363a": "On-device speech unavailable. Type your command.",
       "2fdf30231ae41755": "One-shot foreground wake phrase test",
       "d26f12b7281ed336": "One-time invitation",
@@ -318,10 +319,10 @@
       "60fb1559519140c8": "Open Wi-Fi settings",
       "9d20a5b6ed108da2": "Open and unlock Phonei before starting.",
       "3163b5ddd02cd435": "Open battery settings",
-      "659929899c1cfbf0": "Open calculator",
-      "8cbda064f2035e74": "Open camera"
+      "659929899c1cfbf0": "Open calculator"
     },
     {
+      "8cbda064f2035e74": "Open camera",
       "796e0952f46a1a3f": "Open data usage settings",
       "aebce560b35f33a4": "Open date and time settings",
       "88cdb56256a6cd7d": "Open device workspace",
@@ -338,16 +339,15 @@
       "bbab8074e281ab0a": "Open weather search on this phone",
       "f405faa64a965f89": "Open weather search, not a live reading",
       "bc7cdd7ea8a6db58": "Open website: ",
-      "bef00ca348015521": "Opted in; Android selection and microphone are still required.",
-      "028ee4cde3a1b307": "Page excerpt · analysis only"
+      "bef00ca348015521": "Opted in; Android selection and microphone are still required."
     },
     {
+      "028ee4cde3a1b307": "Page excerpt · analysis only",
       "dffe632455e91e01": "Page unavailable as static public text. Try opening it in your browser.",
       "baa5cdf8fbf9e4f3": "Pages and search requests use your phone connection. Send selected text to AI only after review.",
       "9742ae670568a6c0": "Past chats",
       "af3aa35744c26de8": "Permissions & privacy",
       "fc25de3f858e8ae9": "Personal wake phrase",
-      "63dceb8800b2dd4a": "Phone",
       "3c5990d5f6ca15f0": "Phone & tasks",
       "e415dd75bfddc6d8": "Phone-side search, map and weather handoffs. Static public HTTPS pages can be previewed on your device. No hidden login or automatic cloud upload.",
       "39ea40d5daad2a42": "Phone-side web and research",
@@ -414,15 +414,14 @@
       "d4e1d9db2ae09d6e": "Reply language: ",
       "49ec22e2a984e30b": "Request handed to Android. Check the other app.",
       "c2f7a3ae1069eaca": "Requires a streaming gateway. No automatic fallback.",
-      "979d6300fd9884ff": "Research",
       "5d95b1278a628f8a": "Research anything",
       "90c58b937ae86ad3": "Reset invalid reminder data",
       "9a2af8bbd82e8a85": "Reset invalid reminder data?",
       "519b15a8f7632391": "Reset learned preferences",
-      "6ab76c9284e89d23": "Reset reminders"
+      "6ab76c9284e89d23": "Reset reminders",
+      "fc49254d25633192": "Result confirmed. Review the next step when ready."
     },
     {
-      "fc49254d25633192": "Result confirmed. Review the next step when ready.",
       "6419fb8664305738": "Resume teaching",
       "fe1a560cec386385": "Return to chat",
       "aff0766a5290e117": "Review",
@@ -439,10 +438,10 @@
       "ba62c2bdb9e8c6e3": "Review the message in your SMS app before sending.",
       "aae90c7d0c11b882": "Review your local draft. Save only when ready; nothing is run automatically.",
       "87e6d00bbf53ec5a": "Revoke",
-      "c6847a4b8d9995c4": "Revoke all"
+      "c6847a4b8d9995c4": "Revoke all",
+      "f85757d81d658acc": "Revoke all action approvals"
     },
     {
-      "f85757d81d658acc": "Revoke all action approvals",
       "f14ae8be0bd89965": "Revoke all action approvals?",
       "aaf3d53d7889f3d2": "Routine changed or unavailable. Reopen its card.",
       "fd03eaba4c15bd34": "Routine finished. You confirmed all results.",
@@ -459,10 +458,10 @@
       "8ef5a3da50ae2546": "Saved approvals apply to direct requests for the listed Android screens. Android app permissions are managed in system settings.",
       "5d96edd3b572557a": "Saved reminder: ",
       "04dd1d3d22d8a324": "Saved routines ask for approval and a result check at each step. You can save approval for selected commands you request directly.",
-      "1015a30416a3c37a": "Say Hey Phonei, then pause…"
+      "1015a30416a3c37a": "Say Hey Phonei, then pause…",
+      "808a6f89eac80f1c": "Say the wake phrase three times, one recording at a time. Only acoustic features are stored on this phone, not raw audio. This experimental detector is not speaker authentication."
     },
     {
-      "808a6f89eac80f1c": "Say the wake phrase three times, one recording at a time. Only acoustic features are stored on this phone, not raw audio. This experimental detector is not speaker authentication.",
       "1ce7e07d16b9cd9f": "Search on this phone: ",
       "5e6895314d91c55d": "Select 1 to 2,000 characters of page text.",
       "402825a4887aa60e": "Selection changed; verification not recorded.",
@@ -479,10 +478,10 @@
       "f5246717728ccf58": "Shared text stays analysis-only. Built-in offline skills do not analyze shared content.",
       "74a81ccf76a9a392": "Shared text · analysis only",
       "a79fc9ee4e721975": "Shared text · review before analysis (max 2,000 characters)",
-      "b58705eb840bf959": "Similar learned route"
+      "b58705eb840bf959": "Similar learned route",
+      "69374e08a5e47828": "Smart Auto"
     },
     {
-      "69374e08a5e47828": "Smart Auto",
       "46124e023603420f": "Sound",
       "27518f883566a7c0": "Source shown on this phone",
       "cb09d412cce28fbb": "Speak",
@@ -499,10 +498,10 @@
       "f460877b8a2620a7": "Starting microphone listener…",
       "4c17d46d49d35d44": "Status check not run",
       "08fd1de4b04df4a2": "Stay",
-      "474a987f3bbe57fe": "Step "
+      "474a987f3bbe57fe": "Step ",
+      "3b370c5a6d1105c5": "Step failed · stop"
     },
     {
-      "3b370c5a6d1105c5": "Step failed · stop",
       "d597ff3b380a9262": "Step succeeded · continue",
       "cae7d57bc067a514": "Stop",
       "adf74b2c5fd00056": "Stop and review",
@@ -519,10 +518,10 @@
       "2345e85d1da06f36": "Stream request not sent. Try again later.",
       "5052aed0d8d7803e": "Streaming configuration check is stale",
       "639d3e68d938d309": "Streaming configuration not checked",
-      "b73eea2710a72882": "Streaming configuration response invalid"
+      "b73eea2710a72882": "Streaming configuration response invalid",
+      "83d8defc696ffd23": "Streaming configuration unavailable"
     },
     {
-      "83d8defc696ffd23": "Streaming configuration unavailable",
       "4e1bfa5eef3f2f45": "Streaming configured for some routes · provider not tested",
       "719c0c8a915fd9c9": "Streaming configured · provider not tested",
       "b6d82fa5219f6609": "Switch screens?",
@@ -530,7 +529,6 @@
       "28c83220eb3316b6": "System settings",
       "438e3083daedfaa6": "Talk now",
       "c9dd42f1a022a79d": "Tap wake training again after granting microphone access.",
-      "b3a60e61a5233d05": "Tasks",
       "c9c3ff59722fd52f": "Taught routine saved locally. Review each action before running it.",
       "0daa0aaa84bc1ae0": "Teach Phonei",
       "4c282cc0004d981e": "Teach a command",
@@ -539,11 +537,11 @@
       "68596f68897d4462": "Teach up to five known safe commands separated by semicolons or new lines. Each step requires review and result confirmation.",
       "6459eca4ed98989c": "Teaching action could not open. Nothing was recorded.",
       "ac48fb93348b7f87": "Teaching action opened. Check and confirm the result.",
-      "4d49fd902c260113": "Teaching draft discarded."
+      "4d49fd902c260113": "Teaching draft discarded.",
+      "ef9ea869096e39e6": "Teaching is visible. Send a supported local command to review it.",
+      "706b884ec1a0a858": "Teaching resumed."
     },
     {
-      "ef9ea869096e39e6": "Teaching is visible. Send a supported local command to review it.",
-      "706b884ec1a0a858": "Teaching resumed.",
       "ab246ff39ae5e610": "Teaching stopped when Phonei reopened. Unsaved teaching steps were discarded; nothing was replayed.",
       "ac2acff728d08bff": "Teaching stopped. Unconfirmed actions were not recorded.",
       "30c11cb5e89a1d84": "Teaching: allow once, then check the result. Saved approvals are not reused.",
@@ -559,11 +557,11 @@
       "a02f1cea3c1d6c6e": "Thinking…",
       "912828a9fc54ff2d": "This Android version cannot report individual offline speech models. Try local speech or type.",
       "59efce8512e489d8": "This built-in table suggests a possible action. Review it first; no saved approval is reused.",
-      "4704b0d86c8b6f25": "This content is analysis only. Review it before choosing whether to send it to AI."
+      "4704b0d86c8b6f25": "This content is analysis only. Review it before choosing whether to send it to AI.",
+      "b93739da77a8f4e9": "This device did not open assistant settings. You can use Phonei normally from its app icon.",
+      "2bf7fddc0e774ab5": "This discards the unreadable reminder records. No old alarm can deliver a routine reminder afterward. Your routines stay unchanged."
     },
     {
-      "b93739da77a8f4e9": "This device did not open assistant settings. You can use Phonei normally from its app icon.",
-      "2bf7fddc0e774ab5": "This discards the unreadable reminder records. No old alarm can deliver a routine reminder afterward. Your routines stay unchanged.",
       "c9339e34a0ffdac3": "This file type cannot be previewed as page text.",
       "cdf34a90f71d7254": "This is not a supported local teaching action. Nothing was recorded or sent.",
       "57e1c0e43d276343": "This one request uses your provider key and may incur charges. The selected endpoint receives the text shown below. No tool or action execution, no automatic fallback.",
@@ -579,14 +577,12 @@
       "753be4078958ea06": "Timer: ",
       "ea93d6a262ecb87a": "Tools",
       "94e23c924bd959eb": "Train Hey Phonei?",
-      "ced6e28d11dfac92": "Train personal wake word"
+      "ced6e28d11dfac92": "Train personal wake word",
+      "e9124234723eccb4": "Train three consistent wake samples first.",
+      "52ed9f6875878d90": "Transcript will appear here"
     },
     {
-      "e9124234723eccb4": "Train three consistent wake samples first.",
-      "52ed9f6875878d90": "Transcript will appear here",
       "06f0e210b27d4d62": "Turn off",
-      "9aea959e9b9bb640": "Type a command or choose a task above.",
-      "5fa1e2e36e2b5f9f": "Type a command, speak, or choose a task above.",
       "737afe0987db07eb": "Type or speak before reviewing.",
       "aef5dbad96ebf921": "Type or tap Speak. Nothing is sent automatically.",
       "0b29767902cd8e60": "UI language pack",
@@ -599,13 +595,13 @@
       "cbff378802875fcf": "Use a one-time invitation",
       "957812f86d5cb952": "Use first 2,000",
       "61f01dec23836d14": "Use page text",
-      "114a73bb44bd361e": "Use selected text"
-    },
-    {
+      "114a73bb44bd361e": "Use selected text",
       "40b2e9d32f9441a3": "Use this saved route? Review before running.",
       "01a943e316621354": "Use up to 400 characters",
       "b8f133316090f2d9": "Use your own Phonei HTTPS server. Leave the token blank if you will use an operator invitation. A different origin clears the old token. Temporary tokens are never stored. Do not enter a provider API key.",
-      "5cb12c9108011ff0": "Uses installed non-network TTS voices when available.",
+      "5cb12c9108011ff0": "Uses installed non-network TTS voices when available."
+    },
+    {
       "072303eacb559054": "View or revoke saved approvals",
       "f3c14bde324adb96": "Voice & shortcuts",
       "288a3a9ebb4ac5ca": "Voice & wake word",
@@ -619,13 +615,13 @@
       "3a7a9e7311b7e6f2": "Wake phrase detected. Listener stopped for the Android voice session.",
       "bfa424476fd2fa10": "Wake phrase detected. Waiting for Android's visible session.",
       "58e8f4097d3673cc": "Wake phrase heard. Say a command.",
-      "ef8553a8d5b0480d": "Wake phrase missed. Tap to retry."
-    },
-    {
+      "ef8553a8d5b0480d": "Wake phrase missed. Tap to retry.",
       "2b49c1180d6a5ec1": "Wake sample missed. Train again in settings.",
       "a8fdc7a581d06ceb": "Wake training saved. Tap Hey Phonei to listen.",
       "a0bba63812466406": "Weather",
-      "4107d7306fb7ea21": "Web & research",
+      "4107d7306fb7ea21": "Web & research"
+    },
+    {
       "b960a8cf4c05940c": "What do you want to find?",
       "3c418889218a9098": "Where to?",
       "337253f2e8d4d14a": "Wi-Fi",
@@ -636,6 +632,7 @@
       "74b091ebacf08d04": "Your active routine will stop. Check any previous action first; no further steps will run. An unsent draft will be discarded.",
       "493faf44c2ca2ff2": "Your learned offline routine is ready. Review each step and confirm its result.",
       "d0e6b1b047456419": "Your offline routines",
+      "14b14159bb9607d3": "Your personal AI agent",
       "6da515a48d8a41ed": "reviewed steps"
     }
   ],
@@ -655,6 +652,7 @@
     "Finish or discard your shared analysis draft first.": "Pehle shared analysis draft poora karein ya hata dein.",
     "Finish the current operation first.": "Pehle abhi ka kaam poora karein.",
     "Hey, how can I help?": "Hey, kaise madad karun?",
+    "Your personal AI agent": "Aapka personal AI agent",
     "Control my phone": "Mera phone control karo",
     "Research anything": "Kuch bhi research karo",
     "Automate my tasks": "Mere kaam automate karo",
@@ -728,11 +726,9 @@
     "Local commands work without an AI connection. A configured session is not a connection test; every AI request requires review.": "Local commands bina AI connection kaam karte hain. Session set hona connection test nahi hai; har AI request pehle check karni hogi.",
     "Offline mode": "Offline mode",
     "Personal wake phrase": "Apna wake word",
-    "Phone": "Phone",
     "Phone & tasks": "Phone aur kaam",
     "Previous operation stopped.": "Pichhla kaam rok diya.",
     "Privacy & data": "Privacy aur data",
-    "Research": "Khoj",
     "Return to chat": "Chat par lautein",
     "Routines & approvals": "Routines aur permissions",
     "Start a new chat?": "Nayi chat shuru karein?",
@@ -742,9 +738,7 @@
     "Stop routine and start": "Routine rokein, phir shuru karein",
     "Switch screens?": "Screen badlein?",
     "Talk now": "Abhi bolein",
-    "Tasks": "Kaam",
     "The current voice, AI, reading or language download will stop. Your draft, chat and active routine stay here.": "Abhi ki voice, AI, reading ya language download rukegi. Aapka draft, chat aur active routine yahin rahega.",
-    "Type a command, speak, or choose a task above.": "Command likhein, bolein, ya upar koi kaam chunein.",
     "Use AI in chat": "Chat mein AI use karein",
     "Voice & shortcuts": "Voice aur shortcuts",
     "Web & research": "Web aur khoj",
@@ -765,7 +759,6 @@
     "No AI endpoint configured": "AI endpoint set nahi hai",
     "Phonei gateway": "Phonei gateway",
     "Selection changed; verification not recorded.": "Selection badli; verification record nahi hua.",
-    "Status check not run": "Status check nahi hui",
-    "Type a command or choose a task above.": "Command likhein ya upar koi kaam chunein."
+    "Status check not run": "Status check nahi hui"
   }
 }

@@ -1,11 +1,13 @@
 package com.phonei.app;
 
 import android.graphics.Typeface;
+import android.os.Build;
+import java.util.function.Consumer;
 import android.text.InputType;
 import android.view.*;
 import android.widget.*;
 
-/** Command-first chat and persistent navigation; the composer prepares, never auto-sends. */
+/** Minimal voice-first chat: one composer and the three real contextual workspaces. */
 final class HomeScreen {
     static void render(MainActivity a){
         a.base("Phonei",true);
@@ -14,22 +16,29 @@ final class HomeScreen {
         else if(a.messages.length()==0&&a.sharedDraft){
             ScreenWidgets.group(a,a.content,a.tr("Review shared text","साझा टेक्स्ट की समीक्षा"));
             a.label(a.content,a.tr("This content is analysis only. Review it before choosing whether to send it to AI.","यह सामग्री केवल विश्लेषण के लिए है। AI को भेजने से पहले इसकी समीक्षा करें।"),15,a.muted);
-        }else if(a.messages.length()==0){
-            LinearLayout greeting=a.horizontal();greeting.setGravity(Gravity.CENTER_VERTICAL);
-            if(UiDesign.showWelcomeMark(a.availableWidth(),a.getResources().getConfiguration().screenHeightDp,a.getResources().getConfiguration().fontScale)){
-                GlowOrb orb=new GlowOrb(a);orb.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-                greeting.addView(orb,new LinearLayout.LayoutParams(a.dp(52),a.dp(52)));
-            }
-            TextView title=a.txt(a.tr("Hey, how can I help?","नमस्ते, कैसे मदद करूँ?"),22,a.fg);
-            title.setTypeface(Typeface.DEFAULT_BOLD);greeting.addView(title,new LinearLayout.LayoutParams(0,-2,1));
-            a.content.addView(greeting,new LinearLayout.LayoutParams(-1,-2));a.gap(a.content,8);
-            a.label(a.content,a.hasOnDeviceSpeech()?a.tr("Type a command, speak, or choose a task above.","कमांड लिखें, बोलें या ऊपर काम चुनें।")
-                :a.tr("Type a command or choose a task above.","कमांड लिखें या ऊपर काम चुनें।"),15,a.muted);
-            String favorite=a.store.preferredShortcut();
-            if(favorite!=null){
-                a.gap(a.content,8);
-                ScreenWidgets.cardsWithColumns(a,a.content,1,new ScreenWidgets.Card("↗",a.tr("Frequent action","अक्सर उपयोग"),favorite,UiDesign.Tone.NEUTRAL,()->a.prepareDraft(favorite)));
-            }
+        }else if(HomeEntryFlow.welcome(a.messages.length(),a.sharedDraft,a.teaching!=null,a.workflow!=null)){
+            // A tall screen centers the small welcome surface; a short/large-font screen scrolls
+            // naturally. Composer/status stay in the same existing ChatImeLayout.
+            a.content.setGravity(Gravity.CENTER_VERTICAL);
+            int orbDp=HomeEntryFlow.orbDp(a.availableWidth(),a.getResources().getConfiguration().screenHeightDp,
+                a.getResources().getConfiguration().fontScale);
+            GlowOrb orb=new GlowOrb(a);
+            LinearLayout.LayoutParams mark=new LinearLayout.LayoutParams(a.dp(orbDp),a.dp(orbDp));
+            mark.gravity=Gravity.CENTER_HORIZONTAL;a.content.addView(orb,mark);
+            a.gap(a.content,8);
+            TextView title=a.txt(a.tr("Hey, how can I help?","नमस्ते, कैसे मदद करूँ?"),24,a.fg);
+            title.setTypeface(Typeface.DEFAULT_BOLD);title.setGravity(Gravity.CENTER);
+            if(Build.VERSION.SDK_INT>=28)title.setAccessibilityHeading(true);
+            a.content.addView(title,new LinearLayout.LayoutParams(-1,-2));
+            a.gap(a.content,4);
+            TextView subtitle=a.txt(a.tr("Your personal AI agent","आपका निजी AI एजेंट"),15,a.muted);
+            subtitle.setGravity(Gravity.CENTER);a.content.addView(subtitle,new LinearLayout.LayoutParams(-1,-2));
+            a.gap(a.content,18);
+            final View owner=a.root;
+            entries(a,a.content,HomeEntryFlow.entryColumns(a.availableWidth(),a.getResources().getConfiguration().fontScale),entry->{
+                if(a.foreground&&a.root==owner&&a.page.equals("home"))
+                    a.navigateDestination(entry.destination);
+            });
         }else a.renderMessages();
         a.state=a.txt(a.sharedDraft ? a.analysisStatus() : a.modeStatus(),13,a.muted);
         a.state.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
@@ -88,6 +97,28 @@ final class HomeScreen {
         if(a.chatImeLayout!=null)a.chatImeLayout.bind(a.headerChrome,statusChrome,a.input,a.sharedDraft);
         a.root.setFocusableInTouchMode(true);a.root.requestFocus();
         if(a.messages.length()>0||a.workflow!=null||a.teaching!=null)a.followChatTail();
+    }
+    private static String title(MainActivity a,HomeEntryFlow.Entry entry){
+        switch(entry){
+            case PHONE:return a.tr("Control my phone","मेरा फ़ोन नियंत्रित करें");
+            case RESEARCH:return a.tr("Research anything","कुछ भी खोजें");
+            default:return a.tr("Automate my tasks","मेरे काम ऑटोमेट करें");
+        }
+    }
+    static void entries(MainActivity a,LinearLayout parent,int columns,Consumer<HomeEntryFlow.Entry> click){
+        LinearLayout row=null;
+        HomeEntryFlow.Entry[] entries=HomeEntryFlow.Entry.values();
+        for(int i=0;i<entries.length;i++){
+            HomeEntryFlow.Entry entry=entries[i];
+            if(i%columns==0){row=a.horizontal();row.setGravity(Gravity.TOP);
+                parent.addView(row,new LinearLayout.LayoutParams(-1,-2));}
+            else row.addView(new View(a),new LinearLayout.LayoutParams(a.dp(8),1));
+            Button control=a.button(title(a,entry),false,v->click.accept(entry));
+            control.setBackground(new android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(0x228888cc),ScreenWidgets.surface(a,a.design.surface,a.design.border,16),null));
+            row.addView(control,new LinearLayout.LayoutParams(0,-2,1));
+            if((i+1)%columns==0||i==entries.length-1)a.gap(parent,8);
+        }
     }
     private HomeScreen(){}
 }

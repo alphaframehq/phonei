@@ -60,7 +60,7 @@ public final class ResearchAccessibilityTest {
         String qa=read("tests/emulator/PhoneiUxSmoke.java");
         check(qa.contains("if(\"device-tools\".equals(name))requireReadableTarget(label)")&&qa.contains("bounds.bottom<=viewport.bottom-margin")&&qa.contains("bounds.top>=viewport.top+margin"),"actual device-tools checkpoint requires whole readable action bounds");
         check(qa.contains("ACTION_SHOW_ON_SCREEN")&&qa.contains("AccessibilityNodeInfo target=requireReadableTarget(label)")&&qa.contains("target.performAction(AccessibilityNodeInfo.ACTION_CLICK)"),"scrollable action revealed before fresh click");
-        check(qa.contains("checkpoint(\"home-device-target\",\"Phone\",false)")&&qa.contains("tap(\"Phone\");await(\"Quick controls\")"),"actual Home target checkpoint and destination assertion retained");
+        check(qa.contains("checkpoint(\"home-device-target\",\"Control my phone\",false)")&&qa.contains("openHomeWorkspace(\"Control my phone\");await(\"Quick controls\")")&&qa.contains("requireReadableTarget(\"Control my phone\")"),"actual Home target checkpoint and destination assertion retained");
         int shortcutStart=activity.indexOf("void reviewPhoneShortcut("),shortcutEnd=activity.indexOf("void review(Command command)",shortcutStart);
         check(shortcutStart>=0&&shortcutEnd>shortcutStart,"native Phone shortcut entry exists");
         String shortcut=activity.substring(shortcutStart,shortcutEnd);

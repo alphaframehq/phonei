@@ -101,11 +101,13 @@ public final class PhoneiUxSmoke extends Instrumentation {
     private void verifyUx() throws Exception{
         verifyConfiguration();
         targetBounds("Send ↑");
-        verifyInitialNavigation();
+        verifyInitialNavigation(false);
         checkpoint("home","Send ↑",false);
         if(navDiagnostic)verifySettledHomeNavigation();
-        checkpoint("home-device-target","Phone",false);
-        tap("Phone");await("Quick controls");
+        verifyWelcomeEntries();verifyMinimalDrawer();
+        requireReadableTarget("Control my phone");
+        checkpoint("home-device-target","Control my phone",false);
+        openHomeWorkspace("Control my phone");await("Quick controls");
         checkpoint("device","Quick controls",false);
         checkpoint("device-tools","Calculator",false);
         tapReachable("Calculator");await("Open calculator");
@@ -118,17 +120,17 @@ public final class PhoneiUxSmoke extends Instrumentation {
         await("Control my phone");assertAbsent("Send ↑",500);
         backHome();
 
-        tap("Research");await("Prepare search");
+        openHomeWorkspace("Research anything");await("Prepare search");
         checkpoint("research","Prepare search",false);
         tapReachable("Read a public page");await("Public HTTPS page");
         checkpoint("research-dialog","Public HTTPS page",false);
         tap("Cancel");requireReadableTarget("Prepare search");backHome();
 
-        tap("Tasks");await("Teach a command");
+        openHomeWorkspace("Automate my tasks");await("Teach a command");
         checkpoint("automation","Teach a command",false);
         requireReadableTarget("Manage learned routes");backHome();
 
-        tap("Settings");await("AI & language");
+        openHomeSettings();await("AI & language");
         checkpoint("settings","AI & language",false);
         if(expandedProfile())checkpoint("expanded-settings-voice","Voice & wake word",false);
         else requireReadableTarget("Voice & wake word");
@@ -151,10 +153,12 @@ public final class PhoneiUxSmoke extends Instrumentation {
         setField(DRAFT);
         // All destinations still work after the first conversation. Navigation must not
         // reset the current chat or silently replace the unsubmitted composer.
-        String[][] destinations={{"Phone","Quick controls"},{"Research","Prepare search"},{"Tasks","Teach a command"},{"Settings","AI & language"}};
+        verifyContextualActions();
+        String[][] destinations={{"Control my phone","Quick controls"},{"Research anything","Prepare search"},{"Automate my tasks","Teach a command"},{"Settings","AI & language"}};
         for(String[] destination:destinations){
-            tap(destination[0]);await(destination[1]);
-            if("Phone".equals(destination[0])){
+            if("Settings".equals(destination[0]))openHomeSettings();else openHomeWorkspace(destination[0]);
+            await(destination[1]);
+            if("Control my phone".equals(destination[0])){
                 tapReachable("Calculator");await("Open calculator");assertAbsent("Replace current draft?",500);
                 tap("Cancel");await("Control my phone");
             }
@@ -162,7 +166,7 @@ public final class PhoneiUxSmoke extends Instrumentation {
             if(!DRAFT.equals(fieldText()))throw new AssertionError("Chat draft changed after "+destination[0]);
             await("Cancelled.");
         }
-        verifyInitialNavigation();checkpoint("conversation-return","Send ↑",false);
+        verifyInitialNavigation(true);checkpoint("conversation-return","Send ↑",false);
         if(args!=null&&"true".equals(args.getString("keyboard_check","false")))verifyKeyboardComposer();
     }
     private void verifyKeyboardComposer() throws Exception{
@@ -216,7 +220,7 @@ public final class PhoneiUxSmoke extends Instrumentation {
         noOverlap(new Rect[]{edit,send});
         if(!DRAFT.equals(fieldText()))throw new AssertionError("Keyboard changed draft");
         if(!ui.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK))throw new AssertionError("Could not dismiss IME");
-        await("Chat");verifyInitialNavigation();
+        await("Menu");verifyInitialNavigation(true);
         if(!DRAFT.equals(fieldText()))throw new AssertionError("IME dismissal changed draft");
         evidence("PHONEI_QA_IME "+new JSONObject().put("profile",profile).put("sdk",Build.VERSION.SDK_INT)
             .put("type","INPUT_METHOD").put("composerAbove",true).put("sendAbove",true)
@@ -224,12 +228,12 @@ public final class PhoneiUxSmoke extends Instrumentation {
     }
 
     // Synthetic local fixtures only; all non-anchor values inherit real catalog English.
-    private static final String[] LOCALE_EN={"Chat","Phone","Tasks","Research","Settings","Send ↑",
-        "Prepare search","Read a public page","Public HTTPS page","Cancel","Teach a command"};
-    private static final String[] LOCALE_HI={"चैट","फ़ोन","काम","खोज","सेटिंग्स","भेजें ↑",
-        "खोज तैयार करें","सार्वजनिक पेज पढ़ें","सार्वजनिक HTTPS पेज","रद्द","कमांड सिखाएँ"};
-    private static final String[] LOCALE_AR={"دردشة","هاتف","مهام","بحث","إعدادات","إرسال ↑",
-        "إعداد البحث","قراءة صفحة عامة","صفحة HTTPS عامة","إلغاء","تعليم أمر"};
+    private static final String[] LOCALE_EN={"Chat","Control my phone","Automate my tasks","Research anything","Settings","Send ↑",
+        "Prepare search","Read a public page","Public HTTPS page","Cancel","Teach a command","Menu","Actions","Back","Close"};
+    private static final String[] LOCALE_HI={"चैट","मेरा फ़ोन नियंत्रित करें","मेरे काम ऑटोमेट करें","कुछ भी खोजें","सेटिंग्स","भेजें ↑",
+        "खोज तैयार करें","सार्वजनिक पेज पढ़ें","सार्वजनिक HTTPS पेज","रद्द","कमांड सिखाएँ","मेनू","कार्रवाइयाँ","वापस","बंद करें"};
+    private static final String[] LOCALE_AR={"دردشة","التحكم بهاتفي","أتمتة مهامي","ابحث عن أي شيء","إعدادات","إرسال ↑",
+        "إعداد البحث","قراءة صفحة عامة","صفحة HTTPS عامة","إلغاء","تعليم أمر","القائمة","الإجراءات","رجوع","إغلاق"};
     private boolean localizedProfile(){
         return profile.equals("compact-short-hindi-dark-large-font")||
             profile.equals("compact-short-rtl-dark-large-font")||
@@ -272,15 +276,16 @@ public final class PhoneiUxSmoke extends Instrumentation {
         if(config.screenWidthDp>=340||config.screenHeightDp>600)throw new AssertionError("Localization QA requires short 320dp profile");
         // Narrow/two-row nav must mirror only for the complete installed RTL pack.
         verifyLocalizedNavigation();
-        checkpoint("localized-home",localeLabel(5),false);
+        checkpoint("localized-home",localeLabel(5),false);verifyLocalizedWelcomeEntries();
         setField(DRAFT);
-        tap(localeLabel(3));await(localeLabel(6));
+        openLocalizedWorkspace(localeLabel(3));await(localeLabel(6));verifyLocalizedWorkspaceHeader();
         tapReachable(localeLabel(7));await(localeLabel(8));
         checkpoint("localized-research-dialog",localeLabel(8),false);
         tap(localeLabel(9));requireReadableTarget(localeLabel(6));
         tap(localeLabel(0));await(localeLabel(5));
         if(!DRAFT.equals(fieldText()))throw new AssertionError("Research changed localized draft");
-        tap(localeLabel(2));await(localeLabel(10));tap(localeLabel(0));await(localeLabel(5));
+        openLocalizedWorkspace(localeLabel(2));await(localeLabel(10));verifyLocalizedWorkspaceHeader();
+        tap(localeLabel(0));await(localeLabel(5));
         if(!DRAFT.equals(fieldText()))throw new AssertionError("Tasks changed localized draft");
         verifyLocalizedNavigation();checkpoint("localized-conversation-return",localeLabel(5),false);
         evidence("PHONEI_QA_LOCALE "+new JSONObject().put("profile",profile).put("sdk",Build.VERSION.SDK_INT)
@@ -288,18 +293,30 @@ public final class PhoneiUxSmoke extends Instrumentation {
             .put("direction",rtlFixture()?"RTL":"LTR").put("navMirroringVerified",true).put("draftExact",true)
             .put("researchCancelVerified",true).put("tasksReturnVerified",true));
     }
+    private void openLocalizedWorkspace(String entry){
+        await(localeLabel(11));
+        if(find(root(),localeLabel(12))!=null){tap(localeLabel(12));await(localeLabel(14));}
+        tapReachable(entry);
+    }
     private void verifyLocalizedNavigation(){
         waitPackage(APP);Rect viewport=new Rect();root().getBoundsInScreen(viewport);
-        Rect chat=completeExpandedAction(localeLabel(0),viewport),phone=completeExpandedAction(localeLabel(1),viewport),
-            tasks=completeExpandedAction(localeLabel(2),viewport),research=completeExpandedAction(localeLabel(3),viewport),
-            settings=completeExpandedAction(localeLabel(4),viewport),send=completeExpandedAction(localeLabel(5),viewport),
+        Rect menu=completeExpandedAction(localeLabel(11),viewport),send=completeExpandedAction(localeLabel(5),viewport),
             editor=visibleBounds(field(root()),viewport,100,48,"localized composer");
-        noOverlap(new Rect[]{chat,phone,tasks,research,settings,send,editor});
-        if((chat.centerX()>phone.centerX())!=rtlFixture()||(tasks.centerX()>research.centerX())!=rtlFixture())
-            throw new AssertionError("Localized navigation horizontal order wrong");
-        // Two-row location, not only relative X, must be visible.
-        if(chat.centerY()>=tasks.centerY()||phone.centerY()>=research.centerY())
-            throw new AssertionError("Localized narrow navigation did not reflow");
+        noOverlap(new Rect[]{menu,send,editor});
+        // This locale fixture only has an unsent draft; real welcome entries
+        // remain reachable individually at 320dp/200%, with no obsolete tabs.
+        if(find(root(),localeLabel(12))!=null||find(root(),localeLabel(0))!=null)
+            throw new AssertionError("Localized welcome exposed obsolete/duplicate navigation");
+    }
+    private void verifyLocalizedWelcomeEntries(){
+        for(int index:new int[]{1,2,3})requireReadableTarget(localeLabel(index));
+    }
+    private void verifyLocalizedWorkspaceHeader(){
+        Rect viewport=new Rect();root().getBoundsInScreen(viewport);
+        Rect back=completeExpandedAction(localeLabel(13),viewport),chat=completeExpandedAction(localeLabel(0),viewport);
+        noOverlap(new Rect[]{back,chat});
+        if((back.centerX()>chat.centerX())!=rtlFixture()||Math.abs(back.centerY()-chat.centerY())>Math.max(back.height(),chat.height()))
+            throw new AssertionError("Actual localized Back/Chat header did not mirror horizontally");
     }
 
     /** Diagnostic only: retain original early screenshot; compare a second untouched Home. */
@@ -359,16 +376,48 @@ public final class PhoneiUxSmoke extends Instrumentation {
         for(int i=0;i<rects.length;i++)for(int j=i+1;j<rects.length;j++)
             if(Rect.intersects(rects[i],rects[j]))throw new AssertionError("Critical controls overlap: "+rects[i]+" / "+rects[j]);
     }
-    private void verifyInitialNavigation(){
+    private static final String[] HOME_ENTRY_LABELS={"Control my phone","Research anything","Automate my tasks"};
+    private void verifyInitialNavigation(boolean actionsExpected){
         waitPackage(APP);
         Rect viewport=new Rect();root().getBoundsInScreen(viewport);
-        Rect chat=completeExpandedAction("Chat",viewport),phone=completeExpandedAction("Phone",viewport),
-            tasks=completeExpandedAction("Tasks",viewport),research=completeExpandedAction("Research",viewport),
-            settings=completeExpandedAction("Settings",viewport),send=completeExpandedAction("Send ↑",viewport);
+        Rect menu=completeExpandedAction("Menu",viewport),send=completeExpandedAction("Send ↑",viewport);
         Rect edit=visibleBounds(field(root()),viewport,100,48,"initial editable composer");
-        noOverlap(new Rect[]{chat,phone,tasks,research,settings,send,edit});
+        noOverlap(new Rect[]{menu,send,edit});
+        if(actionsExpected){
+            Rect actions=completeExpandedAction("Actions",viewport);
+            noOverlap(new Rect[]{menu,actions,send,edit});
+        }else if(find(root(),"Actions")!=null)throw new AssertionError("Welcome contains duplicate Actions entry");
+        for(String oldTab:new String[]{"Chat","Phone","Tasks","Research","Settings","New chat","Past chats"})
+            if(find(root(),oldTab)!=null)throw new AssertionError("Obsolete persistent navigation visible on Home");
         if(find(root(),"Connect AI")!=null)completeExpandedAction("Connect AI",viewport);
         if(find(root(),"Speak")!=null)noOverlap(new Rect[]{edit,send,completeExpandedAction("Speak",viewport)});
+    }
+    private void verifyWelcomeEntries(){
+        if(find(root(),"Actions")!=null)throw new AssertionError("Welcome duplicates contextual entries");
+        for(String title:HOME_ENTRY_LABELS)requireReadableTarget(title);
+    }
+    private void verifyMinimalDrawer(){
+        tap("Menu");await("New chat");await("Past chats");await("Settings");await("Close");
+        for(String title:new String[]{"New chat","Past chats","Settings","Close"})requireReadableTarget(title);
+        for(String title:HOME_ENTRY_LABELS)if(findIncludingClipped(root(),title)!=null)
+            throw new AssertionError("Drawer contains duplicate workspace entry");
+        tapReachable("Close");await("Menu");await("Send ↑");
+    }
+    private void verifyContextualActions(){
+        tap("Actions");await("Close");
+        for(String title:HOME_ENTRY_LABELS)requireReadableTarget(title);
+        tapReachable("Close");await("Menu");await("Send ↑");
+        if(!DRAFT.equals(fieldText()))throw new AssertionError("Actions modal changed unsent draft");
+        for(String title:HOME_ENTRY_LABELS)if(find(root(),title)!=null)
+            throw new AssertionError("Contextual chat duplicates welcome entries");
+    }
+    private void openHomeWorkspace(String entry){
+        await("Menu");
+        if(find(root(),"Actions")!=null){tap("Actions");await("Close");}
+        tapReachable(entry);
+    }
+    private void openHomeSettings(){
+        await("Menu");tap("Menu");await("Settings");tapReachable("Settings");
     }
     private void verifyExpandedComposer(String expectedText){
         waitPackage(APP);
@@ -1001,7 +1050,7 @@ public final class PhoneiUxSmoke extends Instrumentation {
     private void openVoiceSettingsFromChat(){
         // Actual ACTION_CLICK may succeed before accessibility replaces Home.
         // Require the real destination, not a stale non-scrollable root.
-        settleWakeNavigation();await("Send ↑");tap("Settings");
+        settleWakeNavigation();await("Send ↑");openHomeSettings();
         openVoiceSettingsFromSettings();
     }
     private void openVoiceSettingsFromSettings(){

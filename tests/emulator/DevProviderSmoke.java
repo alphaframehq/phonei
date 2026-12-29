@@ -59,7 +59,7 @@ public final class DevProviderSmoke extends Instrumentation {
             txStart=traffic(true);rxStart=traffic(false);
 
             stage="developer settings";
-            tap("Settings");await("AI & language");
+            tap("Menu");await("Settings");tapReachable("Settings");await("AI & language");
             tapReachable("AI & offline");await("Local commands ready");
             // A nested Settings entry must return to Settings, unlike a direct Chat entry.
             stage="nested settings back";tap("Back");await("AI & language");

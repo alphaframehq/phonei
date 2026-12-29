@@ -45,15 +45,31 @@ public final class PhoneiSmoke extends Instrumentation {
         }
     }
 
+    // Real native shallow routes: empty welcome entries or contextual Actions
+    // for an existing chat/shared/routine. Never choose a hidden obsolete tab.
+    private void openHomeWorkspace(String entry){
+        expect("Menu");
+        if(find(ui.getRootInActiveWindow(),"Actions",false)!=null){
+            tap("Actions");expect("Close");
+        }
+        tapWithBackScroll(entry);
+    }
+
+    private void openHomeDrawerItem(String entry){
+        expect("Menu");tap("Menu");
+        expect("New chat");expect("Past chats");expect("Settings");
+        tapWithBackScroll(entry);
+    }
+
     private void verifyNavigation() {
         waitPackage(PHONEI);
-        tap("Research");
+        openHomeWorkspace("Research anything");
         expect("Prepare search");
         tap("Read a public page");
         expect("Public HTTPS page");
         tap("Cancel");
         tap("Back");
-        tap("Settings");
+        openHomeDrawerItem("Settings");
         tap("Language & appearance");
         tap("App language");
         tap("English");
@@ -74,7 +90,7 @@ public final class PhoneiSmoke extends Instrumentation {
     }
 
     private void setIntelligenceMode(String visibleLabel){
-        tap("Settings");tapWithBackScroll("AI & offline");
+        openHomeDrawerItem("Settings");tapWithBackScroll("AI & offline");
         tapWithBackScroll("Intelligence mode");tap(visibleLabel);
         tapWithBackScroll("Offline skills");expect("Offline skills");tap("Close");
         tap("Back");tap("Back");expect("Send ↑");
@@ -116,18 +132,18 @@ public final class PhoneiSmoke extends Instrumentation {
         SharedPreferences prefs=getTargetContext().getSharedPreferences("phonei_private",Context.MODE_PRIVATE);
         if(prefs.getBoolean("historyEnabled",false))throw new AssertionError("Expected history off on fresh fixture");
         send("calculate 7+11","Send ↑");expect("7+11 = 18");
-        tap("Settings");tapWithBackScroll("Memory & learning");tapWithBackScroll("Keep chat history on this device");
+        openHomeDrawerItem("Settings");tapWithBackScroll("Memory & learning");tapWithBackScroll("Keep chat history on this device");
         if(!prefs.getBoolean("historyEnabled",false))throw new AssertionError("Explicit history enable was not confirmed");
         if(prefs.getString("currentChat","").contains("7+11"))throw new AssertionError("Pre-opt-in conversation saved on toggle");
         tap("Back");tap("Back");expect("Send ↑");expectContainingWithBackScroll("7+11 = 18");
         send("calculate 9+13","Send ↑");expect("9+13 = 22");
         String saved=prefs.getString("currentChat","");
         if(!saved.contains("9+13")||saved.contains("7+11"))throw new AssertionError("History did not retain only post-opt-in messages");
-        tap("Settings");tapWithBackScroll("Memory & learning");tapWithBackScroll("Keep chat history on this device");
+        openHomeDrawerItem("Settings");tapWithBackScroll("Memory & learning");tapWithBackScroll("Keep chat history on this device");
         if(prefs.getBoolean("historyEnabled",false)||prefs.contains("history")||prefs.contains("currentChat"))
             throw new AssertionError("Atomic history disable did not clear persisted records");
         tap("Back");tap("Back");expect("Send ↑");expectContainingWithBackScroll("9+13 = 22");
-        tap("New chat");expect("Send ↑");
+        openHomeDrawerItem("New chat");expect("Send ↑");
     }
 
     private void verifyApprovalsAndSharing() {
@@ -148,7 +164,7 @@ public final class PhoneiSmoke extends Instrumentation {
         verifyNativePhoneShortcut();
         launch("Open settings");
         expect("Analyze ↑");
-        tap("Phone");tapWithScroll("System settings");
+        openHomeWorkspace("Control my phone");tapWithScroll("System settings");
         expect("Finish or discard your shared analysis draft first.");
         if(find(ui.getRootInActiveWindow(),"Allow once",false)!=null)
             throw new AssertionError("Shared analysis draft entered Phone shortcut review");
@@ -157,7 +173,7 @@ public final class PhoneiSmoke extends Instrumentation {
         expectContaining("AI is not connected yet");
         waitPackage(PHONEI);
 
-        tap("Settings");
+        openHomeDrawerItem("Settings");
         tapWithScroll("Permissions & privacy");
         tap("Action approvals");
         tap("Open system settings");
@@ -176,7 +192,7 @@ public final class PhoneiSmoke extends Instrumentation {
     private void verifyNativePhoneShortcut(){
         final String unsent="qa unsent phone draft";
         setField(0,unsent);
-        tap("Phone");tapWithScroll("System settings");
+        openHomeWorkspace("Control my phone");tapWithScroll("System settings");
         expect("Open system settings");expect("Allow once");
         if(find(ui.getRootInActiveWindow(),"Always allow",false)!=null||
             find(ui.getRootInActiveWindow(),"Replace current draft?",false)!=null)
@@ -208,8 +224,8 @@ public final class PhoneiSmoke extends Instrumentation {
     }
 
     private void verifyPersonalRoutine() {
-        tap("New chat");
-        tap("Tasks");
+        openHomeDrawerItem("New chat");
+        openHomeWorkspace("Automate my tasks");
         tap("Teach a command");
         setField(0, "शुरू काम");
         setField(1, "Open Wi-Fi settings; abre los ajustes");
@@ -238,8 +254,8 @@ public final class PhoneiSmoke extends Instrumentation {
         tapWithBackScroll("Review routine, शुरू काम");
         send("शुरू काम", "Send ↑");
         expectContaining("Your learned offline routine is ready.");
-        tap("New chat");expect("Start a new chat?");tap("Keep current chat");
-        tap("Phone");expect("Quick controls");tapWithScroll("System settings");
+        openHomeDrawerItem("New chat");expect("Start a new chat?");tap("Keep current chat");
+        openHomeWorkspace("Control my phone");expect("Quick controls");tapWithScroll("System settings");
         expect("Finish or cancel your active routine first.");
         if(find(ui.getRootInActiveWindow(),"Allow once",false)!=null)throw new AssertionError("Shortcut bypassed active routine");
         waitPackage(PHONEI);tap("Chat");
@@ -370,8 +386,8 @@ public final class PhoneiSmoke extends Instrumentation {
     }
 
     private void verifyCancelledRemindersAfterRecreation(){
-        tap("New chat");
-        tap("Tasks");
+        openHomeDrawerItem("New chat");
+        openHomeWorkspace("Automate my tasks");
         openReminderDialog("Routine reminder, शुरू काम","शुरू काम");
         expectReminderText("शुरू काम","Reminder cancelled.",false);
         assertReminderNotActive("शुरू काम","First cancelled reminder appeared active after recreation");
@@ -398,8 +414,8 @@ public final class PhoneiSmoke extends Instrumentation {
         tap("Always allow");
         tap("Save and open");
         returnFromSettings();
-        tap("New chat");
-        tap("Tasks");
+        openHomeDrawerItem("New chat");
+        openHomeWorkspace("Automate my tasks");
         startTeachingUi();
         send("Search for synthetic private query","Send ↑");
         expectContainingWithBackScroll("This is not a supported local teaching action.");
@@ -437,10 +453,10 @@ public final class PhoneiSmoke extends Instrumentation {
         expectContaining("Routine stopped.");
 
         // Discard a second empty teaching draft, then recreate with a pending result.
-        tap("New chat");tap("Tasks");startTeachingUi();
+        openHomeDrawerItem("New chat");openHomeWorkspace("Automate my tasks");startTeachingUi();
         tapWithScroll("Discard teaching");
         expectContaining("Teaching draft discarded.");
-        tap("New chat");tap("Tasks");startTeachingUi();
+        openHomeDrawerItem("New chat");openHomeWorkspace("Automate my tasks");startTeachingUi();
         send("Open settings","Send ↑");tap("Allow once");returnFromSettings();
         try {
             if(!ui.setRotation(UiAutomation.ROTATION_FREEZE_90))throw new AssertionError("Teaching rotation rejected");
