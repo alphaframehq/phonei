@@ -15,7 +15,7 @@ configurations {
             attribute(LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE, objects.named(LibraryElements, LibraryElements.JAR))
             attribute(Bundling.BUNDLING_ATTRIBUTE, objects.named(Bundling, Bundling.EXTERNAL))
             attribute(TargetJvmVersion.TARGET_JVM_VERSION_ATTRIBUTE, 17)
-            attribute(GradlePluginApiVersion.GRADLE_PLUGIN_API_VERSION_ATTRIBUTE, objects.named(GradlePluginApiVersion, "8.13"))
+            attribute(GradlePluginApiVersion.GRADLE_PLUGIN_API_VERSION_ATTRIBUTE, objects.named(GradlePluginApiVersion, "9.6.1"))
         }
         resolutionStrategy {
             // Gradle's built-in failOnDynamicVersions conflicts with dependency
@@ -34,8 +34,8 @@ configurations {
 }
 dependencyLocking { lockAllConfigurations() }
 dependencies {
-    toolchain('com.android.tools.build:gradle:8.13.2')
-    toolchain('com.android.tools.build:aapt2:8.13.2-14304508:linux@jar') { transitive = false }
+    toolchain('com.android.tools.build:gradle:9.5.3')
+    toolchain('com.android.tools.build:aapt2:9.5.3-16666295:linux@jar') { transitive = false }
 }
 tasks.register('resolveToolchain') {
     doLast {

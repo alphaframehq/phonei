@@ -22,19 +22,19 @@ jobs:
           temp="$RUNNER_TEMP/phonei-resolve"
           mkdir -p "$temp/evidence" "$temp/home"
           curl --fail --silent --show-error --location --max-redirs 3 --max-time 180 \
-            https://downloads.gradle.org/distributions/gradle-8.13-bin.zip -o "$temp/gradle.zip"
-          (cd "$temp"; echo '20f1b1176237254a6fc204d8434196fa11a4cfb387567519c61556e8710aed78  gradle.zip' | sha256sum -c -)
+            https://downloads.gradle.org/distributions/gradle-9.6.1-bin.zip -o "$temp/gradle.zip"
+          (cd "$temp"; echo '9c0f7faeeb306cb14e4279a3e084ca6b596894089a0638e68a07c945a32c9e14  gradle.zip' | sha256sum -c -)
           unzip -q "$temp/gradle.zip" -d "$temp"
-          base=https://dl.google.com/dl/android/maven2/com/android/tools/build/gradle/8.13.2/gradle-8.13.2
+          base=https://dl.google.com/dl/android/maven2/com/android/tools/build/gradle/9.5.3/gradle-9.5.3
           curl --fail --silent --show-error --max-time 30 "$base.pom" -o "$temp/evidence/agp.pom"
           curl --fail --silent --show-error --max-time 30 "$base.module" -o "$temp/evidence/agp.module"
-          (cd "$temp/evidence"; echo 'fc7edba93c5b91ce7267fa7bfdc1fa49422efc633ac279a363e02eb0fd29bcad  agp.pom' | sha256sum -c -
-          echo '0aac0bee1a4fc65cd69a6788548a7e21d246250c858017e11e3bf23163cb75a7  agp.module' | sha256sum -c -)
-          aapt2=https://dl.google.com/dl/android/maven2/com/android/tools/build/aapt2/8.13.2-14304508/aapt2-8.13.2-14304508
+          (cd "$temp/evidence"; echo 'dee29ade82bed203dd7f111adf611cf5f4748df1bf7d26738bb4ddc6a017770c  agp.pom' | sha256sum -c -
+          echo 'db3d5b05c656ec40396effe1293298e2b13104e316c4bcb6a19dbafad8c86d05  agp.module' | sha256sum -c -)
+          aapt2=https://dl.google.com/dl/android/maven2/com/android/tools/build/aapt2/9.5.3-16666295/aapt2-9.5.3-16666295
           curl --fail --silent --show-error --max-time 30 "$aapt2.pom" -o "$temp/evidence/aapt2.pom"
           curl --fail --silent --show-error --max-time 30 "$aapt2-linux.jar.sha256" -o "$temp/evidence/aapt2-linux.sha256"
-          (cd "$temp/evidence"; echo '7e085634f503d42a4f3ea14488c25d4a573914db23c64a5a05a0c5c186c93112  aapt2.pom' | sha256sum -c -)
-          test "$(tr -d '\r\n' < "$temp/evidence/aapt2-linux.sha256")" = 839609d6d776d6dd60a02aa577d97193ce3e650cf1deaabf062321e23bbd6bf6
+          (cd "$temp/evidence"; echo '969c8502435057e4e55abf0c31de8ae2e915719846e43b0736ce3e8eb6099062  aapt2.pom' | sha256sum -c -)
+          test "$(tr -d '\r\n' < "$temp/evidence/aapt2-linux.sha256")" = fa1014cb1431622d292ef55ba870e75882ea19987bec541698b912f446a2d08f
       - name: Resolve only the pinned AGP and AAPT2 graph (no external plugin loaded)
         shell: bash
         run: |
@@ -45,7 +45,7 @@ jobs:
           export GRADLE_USER_HOME="$temp/home"
           unset GRADLE_OPTS JAVA_TOOL_OPTIONS JDK_JAVA_OPTIONS _JAVA_OPTIONS || true
           cp -R build-parity/toolchain-resolution "$temp/resolver"
-          "$temp/gradle-8.13/bin/gradle" -p "$temp/resolver" --no-daemon --no-scan --console plain \
+          "$temp/gradle-9.6.1/bin/gradle" -p "$temp/resolver" --no-daemon --no-scan --console plain \
             --max-workers 2 --write-verification-metadata sha256 --write-locks resolveToolchain
           python3 "$temp/resolver/inspect_resolution.py" "$temp/resolver" "$temp/evidence"
           cp "$temp/resolver/gradle/verification-metadata.xml" "$temp/evidence/candidate-verification-metadata.xml"
@@ -53,7 +53,7 @@ jobs:
       - name: Preserve only reviewable public resolution metadata
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: agp-resolution-candidate-not-approved
+          name: agp-9-5-3-resolution-candidate-not-approved
           path: |
             ${{ runner.temp }}/phonei-resolve/evidence/review-summary.json
             ${{ runner.temp }}/phonei-resolve/evidence/candidate-verification-metadata.xml
