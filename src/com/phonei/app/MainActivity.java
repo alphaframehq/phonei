@@ -200,11 +200,24 @@ public class MainActivity extends Activity {
             if (sharedDraft && Command.safeWebUrl(source)) researchSource = source;
         }
         if(stateBundle==null)go("home");else displayPage(navigation.restore(stateBundle.getString("page","home"),stateBundle.getStringArrayList("pageTrail")));
-        if(stateBundle==null)readShare(getIntent());
-        else if(stateBundle.getBoolean("routineStopped",false))append("assistant",tr("Routine stopped when the app was recreated. Start it again when ready.","ऐप दोबारा खुलने पर रूटीन रोक दी गई। तैयार होने पर फिर शुरू करें।"));
+        if(stateBundle==null)readEntryIntent(getIntent());
+        else if(AssistantEntry.isAssist(getIntent()))setIntent(new Intent(Intent.ACTION_MAIN));
+        if(stateBundle!=null&&stateBundle.getBoolean("routineStopped",false))append("assistant",tr("Routine stopped when the app was recreated. Start it again when ready.","ऐप दोबारा खुलने पर रूटीन रोक दी गई। तैयार होने पर फिर शुरू करें।"));
     }
     @Override protected void onNewIntent(Intent incoming){
-        super.onNewIntent(incoming);setIntent(incoming);readShare(incoming);
+        super.onNewIntent(incoming);setIntent(incoming);readEntryIntent(incoming);
+    }
+    private void readEntryIntent(Intent incoming){
+        if(!AssistantEntry.isAssist(incoming)){readShare(incoming);return;}
+        // ACTION_ASSIST is exported: the action is not proof of system caller or permission.
+        // Do not inspect, copy, log or retain optional context, extras, data, URI or ClipData.
+        setIntent(new Intent(Intent.ACTION_MAIN));
+        if(page.equals("home")&&input!=null)draft=input.getText().toString();
+        if(activeDialog!=null){activeDialog.dismiss();activeDialog=null;}
+        if(menuDrawer!=null){menuDrawer.dismiss();menuDrawer=null;}
+        // The existing navigation path cancels pending capture/reader/cloud work. No role,
+        // intent or prior approval grants authority to record, send or execute anything.
+        go("home");
     }
     void readShare(Intent incoming){
         if(incoming==null||!Intent.ACTION_SEND.equals(incoming.getAction())||!"text/plain".equals(incoming.getType()))return;
@@ -725,6 +738,8 @@ public class MainActivity extends Activity {
                 break;
             case "voice":
                 base(tr("Voice & wake word","आवाज़ और वेक वर्ड"),false);
+                row(tr("Android assistant shortcut","Android सहायक शॉर्टकट"),
+                    tr("Choose a default assistant in Android settings, if supported.","अगर उपलब्ध हो तो Android सेटिंग्स में डिफ़ॉल्ट सहायक चुनें।"),()->assistantShortcutDialog());
                 row(tr("Local speech","लोकल स्पीच"),hasOnDeviceSpeech()?tr("On-device recognizer available","ऑन-डिवाइस पहचान उपलब्ध"):tr("Not available on this device. Typing remains available.","इस डिवाइस पर उपलब्ध नहीं। लिखकर उपयोग करें।"),()->{
                     go("home");if(hasOnDeviceSpeech())requestSpeech(false);
                 });
@@ -801,6 +816,28 @@ public class MainActivity extends Activity {
                 label(content,"Phonei 0.3-dev · "+getPackageName(),13,muted);
         }
         gap(content,12);fullButton(content,tr("All settings","सभी सेटिंग्स"),false,v->go("settings"));
+    }
+    private void assistantShortcutDialog(){
+        AssistantEntryPolicy.Status status=AssistantEntry.status(this);
+        String state;
+        switch(status){
+            case SELECTED:state=tr("Phonei is selected in Android.","Android में Phonei चुना गया है।");break;
+            case NOT_SELECTED:state=tr("Phonei is not selected in Android.","Android में Phonei नहीं चुना गया है।");break;
+            case UNAVAILABLE:state=tr("Android does not offer the assistant role here.","इस डिवाइस पर Android सहायक भूमिका उपलब्ध नहीं है।");break;
+            default:state=tr("Android selection is not verifiable on this device.","इस डिवाइस पर Android का चयन जाँचा नहीं जा सकता।");
+        }
+        String details=state+"\n\n"+tr("If Android offers a digital assistant setting, choose or change Phonei there. Android controls the shortcut and may describe role privileges. Phonei opens its composer only; type or tap Speak yourself. Phonei does not use prior-app context, call logs, SMS or overlay access. No background or locked-screen wake word is provided.",
+            "अगर Android डिजिटल सहायक सेटिंग देता है, तो वहीं Phonei चुनें या बदलें। शॉर्टकट Android नियंत्रित करता है और भूमिका की अनुमतियाँ दिखा सकता है। Phonei केवल लिखने की स्क्रीन खोलेगा; खुद लिखें या Speak टैप करें। Phonei पिछले ऐप का संदर्भ, कॉल लॉग, SMS या ओवरले एक्सेस उपयोग नहीं करता। बैकग्राउंड या लॉक स्क्रीन वेक वर्ड उपलब्ध नहीं है।");
+        AlertDialog.Builder builder=dialogBuilder().setTitle(tr("Android assistant shortcut","Android सहायक शॉर्टकट")).setMessage(details)
+            .setNegativeButton(tr("Close","बंद करें"),null);
+        if(AssistantEntryPolicy.offerSettings(status))builder.setPositiveButton(tr("Open Android settings","Android सेटिंग्स खोलें"),(d,w)->{
+            if(!AssistantEntry.openSettings(this)){
+                activeDialog=dialogBuilder().setTitle(tr("Android settings unavailable","Android सेटिंग्स उपलब्ध नहीं"))
+                    .setMessage(tr("This device did not open assistant settings. You can use Phonei normally from its app icon.","इस डिवाइस ने सहायक सेटिंग्स नहीं खोलीं। Phonei को उसके ऐप आइकन से सामान्य तरीके से उपयोग करें।"))
+                    .setPositiveButton(tr("Close","बंद करें"),null).create();activeDialog.show();
+            }
+        });
+        activeDialog=builder.create();activeDialog.show();
     }
     private void showActionApprovals() {
         base(tr("Action approvals","कार्रवाई की अनुमतियाँ"),false);
