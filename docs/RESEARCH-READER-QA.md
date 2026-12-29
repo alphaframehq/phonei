@@ -2,7 +2,7 @@
 
 ## State
 
-The synthetic JVM route-policy test, signed API 36 app package build, final QA instrumentation build/alignment/signature match, and offline reader packaging checks have passed. The CycloneDX inventory validates against the official 1.5 schema; four verified runtime JARs reproduce all 17 reader Java resources exactly. Both APKs matched those resource digests and bundled license bytes. Deliberately changed PSL bytes and a changed dependency JAR failed verification, and missing or duplicate fixture paths were rejected before ADB. The positive-only fixture now lives in this public repository as a small inert HTML source file; the immutable raw GitHub URL can be explicitly supplied without deploying a server. No emulator was available for this batch, and controlled redirect/unsupported endpoints are still unavailable. The entrypoint has no default public URL and does not deploy a server or call a paid API. Do not call either mode a live installed-app pass until its instrumentation result is verified; full mode also requires fixture log verification.
+The synthetic JVM route-policy test, signed API 36 app package build, previous positive-mode QA instrumentation build/alignment/signature match, and offline reader packaging checks have passed. The CycloneDX inventory validates against the official 1.5 schema; four verified runtime JARs reproduce all 17 reader Java resources exactly. Both APKs matched those resource digests and bundled license bytes. Deliberately changed PSL bytes and a changed dependency JAR failed verification, and missing or duplicate fixture paths were rejected before ADB. The positive and unsupported fixtures now live in this public repository as a small inert HTML source file and a transparent 1×1 PNG; their immutable raw GitHub URLs can be explicitly supplied without deploying a server. No emulator was available for this fixture batch, and a controlled redirect endpoint remains unavailable. The entrypoint has no default public URL and does not deploy a server or call a paid API. Do not call any mode a live installed-app pass until its instrumentation result is verified; full mode also requires fixture log verification.
 
 ## Build the isolated QA package (no device or fixture access)
 
@@ -32,6 +32,24 @@ bash scripts/reader-device-qa.sh --run-positive
 ```
 
 Only an explicit 40-hex immutable repo commit URL for this exact fixture is accepted; branch/ref URLs and other paths/hosts are refused before ADB. This mode runs two UI cases (approval cancellation; then positive preview and unsent analysis draft) and expects `PHONEI_READER_QA_PASS cases=2`. It builds a fresh development app, resets only the development app on the explicitly authorized dedicated emulator, and never invokes any negative or cloud AI action. No remote fixture request is added to baseline source checks or build-only mode. The raw repository path is source-controlled, but GitHub CDN request logs are not available here; this positive-only run is a UI smoke, not proof of zero hidden network requests.
+
+## Positive plus unsupported-media smoke (no redirect)
+
+The separate [unsupported.png fixture](../tests/reader-device/fixtures/unsupported.png) is a valid transparent 1×1 synthetic PNG containing no personal data. Its immutable raw GitHub response was checked explicitly: HTTP 200, `Content-Type: image/png`, no redirect or Content-Encoding, 68 bytes, SHA-256 `2aa4fa20701cdd6d8d56046069001186b5267e3ee7d0ef618ad2f4a683723e11`. This is an unsupported media case, not an HTTP error case.
+
+On a disposable API 30/36 English-language emulator, opt in to both repo-controlled fixtures:
+
+```bash
+export ANDROID_SERIAL=emulator-5554
+export PHONEI_READER_QA_RESET_DEV=1
+export PHONEI_QA_VALID_URL='https://raw.githubusercontent.com/alphaframehq/phonei/a8e413e463c7b88e4894dc8b743b1e2fe7259002/tests/reader-device/fixtures/valid.html'
+export PHONEI_QA_UNSUPPORTED_URL='https://raw.githubusercontent.com/alphaframehq/phonei/6b4055fe68a46b1a45f39d7f1f97aad029486b51/tests/reader-device/fixtures/unsupported.png'
+bash scripts/reader-device-qa.sh --run-positive-unsupported
+```
+
+Expected: `PHONEI_READER_QA_PASS cases=3` (approval cancellation, valid preview/local draft, then explicit unsupported-media refusal). Only immutable 40-hex commit URLs for the exact `valid.html` and `unsupported.png` fixture paths are allowed in this mode, with no redirect probes, private endpoints, user data, browser/source handoff execution, or AI sends. The test accepts the reader's unsupported-media dialog only, not generic unavailable or a preview. The approved main CI positive-only job remains unchanged; this pair mode is opt-in and not added to any automatic network step.
+
+The PNG MIME/hash and an explicit synthetic `image/png` representation rejection (31 representation assertions passed) were checked, and the updated instrumentation source was type-checked against official API 36. The live installed-app unsupported case remains pending until an actual emulator run; the cloud fixture availability preflight is not that result.
 
 ## Full mode fixture contract
 

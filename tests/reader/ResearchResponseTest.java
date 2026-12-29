@@ -47,6 +47,7 @@ public final class ResearchResponseTest {
 
         reject(() -> ResearchResponse.inspect(null, null));
         reject(() -> ResearchResponse.inspect("application/pdf", null));
+        reject(() -> ResearchResponse.inspect("image/png", null));
         reject(() -> ResearchResponse.inspect("text/html-extra", null));
         reject(() -> ResearchResponse.inspect("text/plain, text/html", null));
         reject(() -> ResearchResponse.inspect("text/plain\r\n; charset=UTF-8", null));
