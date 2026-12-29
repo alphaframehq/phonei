@@ -27,6 +27,8 @@ public class MainActivity extends Activity {
     final CloudClient cloud=new CloudClient();
     final PhoneReader reader=new PhoneReader();
     final PersonalWake personalWake=new PersonalWake();
+    final SpeechCapabilityProbe speechCapabilityProbe=new SpeechCapabilityProbe();
+    private AlertDialog speechCapabilityDialog;
     final List<float[]> enrollment=new ArrayList<>();
     boolean capturingWake;
     boolean activeReader;
@@ -53,7 +55,7 @@ public class MainActivity extends Activity {
         @Override public void onReceive(Context context,Intent intent){
             if(!Intent.ACTION_SCREEN_OFF.equals(intent.getAction()))return;
             boolean active=speech!=null||speechSession.handoffPending()||capturingWake;
-            stopSpeech();stopWake();
+            stopSpeech();stopWake();cancelSpeechCapabilityCheck();
             if(active)updateState(tr("Stopped","रोक दिया"));
         }
     };
@@ -98,8 +100,27 @@ public class MainActivity extends Activity {
         bg=design.background;panel=design.elevated;line=design.border;fg=design.text;
         muted=design.secondary;accent=design.primary;onAccent=design.onPrimary;
         getWindow().setStatusBarColor(bg);getWindow().setNavigationBarColor(bg);
-        int flags=dark?0:View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
-        getWindow().getDecorView().setSystemUiVisibility(flags);
+        applySystemBarAppearance();
+    }
+    private void applySystemBarAppearance(){
+        if(design==null)return;
+        boolean darkIcons=InputPresentationPolicy.darkSystemIcons(design.dark);
+        if(Build.VERSION.SDK_INT>=30){
+            WindowInsetsController controller=getWindow().getInsetsController();
+            if(controller!=null){
+                int mask=WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                    |WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+                controller.setSystemBarsAppearance(darkIcons?mask:0,mask);
+                return;
+            }
+        }
+        View decor=getWindow().getDecorView();
+        int mask=View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+        decor.setSystemUiVisibility((decor.getSystemUiVisibility()&~mask)|(darkIcons?mask:0));
+    }
+    @Override public void onWindowFocusChanged(boolean hasFocus){
+        super.onWindowFocusChanged(hasFocus);
+        if(hasFocus)applySystemBarAppearance();
     }
     GradientDrawable round(int color,int radius){
         GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;
@@ -149,7 +170,10 @@ public class MainActivity extends Activity {
             return i;
         });
         shell.addView(root,new LinearLayout.LayoutParams(availableWidth()>1100?dp(1000):-1,-1));
-        setContentView(shell);shell.requestApplyInsets();header(title,home);
+        setContentView(shell);applySystemBarAppearance();
+        // The platform may reapply initial Window theme flags at attachment/first focus.
+        shell.post(()->{if(shell.isAttachedToWindow())applySystemBarAppearance();});
+        shell.requestApplyInsets();header(title,home);
         scroll=new ScrollView(this);scroll.setFillViewport(home);scroll.setClipToPadding(false);
         content=vertical();scroll.addView(content,new ScrollView.LayoutParams(-1,-2));
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
@@ -200,13 +224,13 @@ public class MainActivity extends Activity {
         if(page.equals("home"))updateState(sharedDraft ? analysisStatus() : modeStatus());
     }
     @Override protected void onPause(){
-        foreground=false;stopSpeech();stopReading();stopWake();cancelPack();cancelReader();unregisterSpeechScreenOff();
+        foreground=false;stopSpeech();stopReading();stopWake();cancelPack();cancelReader();unregisterSpeechScreenOff();cancelSpeechCapabilityCheck();
         if(activeDialog!=null){activeDialog.dismiss();activeDialog=null;}
         if(menuDrawer!=null){menuDrawer.dismiss();menuDrawer=null;}
         // A cloud response may finish after leaving the screen. Cancel and ignore it.
         cancelCloud();persist();super.onPause();
     }
-    @Override protected void onDestroy(){unregisterSpeechScreenOff();cloud.close();reader.close();personalWake.close();stopSpeech();if(tts!=null)tts.shutdown();super.onDestroy();}
+    @Override protected void onDestroy(){unregisterSpeechScreenOff();cancelSpeechCapabilityCheck();cloud.close();reader.close();personalWake.close();stopSpeech();if(tts!=null)tts.shutdown();super.onDestroy();}
     @Override public void onBackPressed(){
         if(!page.equals("home"))backPage();
         else if(capturingWake){stopWake();updateState(tr("Stopped","रोक दिया"));}
@@ -264,7 +288,7 @@ public class MainActivity extends Activity {
     void go(String target){displayPage(navigation.go(target));}
     void displayPage(String target){
         if(!target.equals("home")&&page.equals("home")&&input!=null)draft=input.getText().toString();
-        stopSpeech();stopReading();stopWake();cancelCloud();cancelPack();cancelReader();page=target;
+        stopSpeech();stopReading();stopWake();cancelCloud();cancelPack();cancelReader();cancelSpeechCapabilityCheck();page=target;
         if(target.equals("home"))home();
         else if(target.equals("settings"))settings();
         else if(target.equals("history"))history();
@@ -748,7 +772,7 @@ public class MainActivity extends Activity {
         sw.setOnCheckedChangeListener((v,on)->{store.set(key,on);if(key.equals("personalize")&&!on){store.clearProfile();section(page);}else if(key.equals("historyEnabled")&&!on){store.clearHistory();store.set("currentChat","[]");}else if(key.equals("historyEnabled"))persist();});
     }
     void section(String name){
-        page=name;
+        cancelSpeechCapabilityCheck();page=name;
         switch(name){
             case "appearance":
                 base(tr("Language & appearance","भाषा और रूप"),false);
@@ -762,6 +786,8 @@ public class MainActivity extends Activity {
                 row(tr("Local speech","लोकल स्पीच"),hasOnDeviceSpeech()?tr("On-device recognizer available","ऑन-डिवाइस पहचान उपलब्ध"):tr("Not available on this device. Typing remains available.","इस डिवाइस पर उपलब्ध नहीं। लिखकर उपयोग करें।"),()->{
                     go("home");if(hasOnDeviceSpeech())requestSpeech(false);
                 });
+                row(tr("Check offline speech language","ऑफ़लाइन आवाज़ की भाषा जाँचें"),
+                    tr("Check the selected local language model without recording or downloading.","बिना रिकॉर्डिंग या डाउनलोड के चुनी हुई भाषा का लोकल मॉडल जाँचें।"),()->checkSpeechCapability());
                 boolean trained=PersonalWake.load(store).length==3;
                 WakeLaunchPolicy.Entry wakeEntry=WakeLaunchPolicy.entry(hasOnDeviceSpeech(),trained);
                 if(wakeEntry!=WakeLaunchPolicy.Entry.UNAVAILABLE){
@@ -898,6 +924,85 @@ public class MainActivity extends Activity {
             cancelCloud();cancelPack();cloud.cancel();
             gatewaySession.set(url,temp);store.set("server",url);dialog.dismiss();section("ai");
         }));dialog.show();
+    }
+    String reminderStatus(RoutineReminder reminder){
+        if(reminder.state==RoutineReminder.State.ARMED){
+            String due=java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT,java.text.DateFormat.SHORT)
+                .format(new java.util.Date(reminder.dueMs));
+            return tr("Saved reminder: ","सहेजा रिमाइंडर: ")+due+" · "+
+                tr("Delivery may be delayed or cancelled by Android.","Android रिमाइंडर देर से भेज या रद्द कर सकता है।");
+        }
+        if(reminder.state==RoutineReminder.State.CLAIMED)return tr("Reminder delivery uncertain.","रिमाइंडर डिलीवरी अनिश्चित है।");
+        if(reminder.state==RoutineReminder.State.POST_REQUESTED)return tr("Notification requested; display not confirmed.","नोटिफिकेशन भेजा गया; दिखना पक्का नहीं है।");
+        if(reminder.state==RoutineReminder.State.CANCELLED)return tr("Reminder cancelled.","रिमाइंडर रद्द है।");
+        if(reminder.state==RoutineReminder.State.EXPIRED)return tr("Reminder expired.","रिमाइंडर का समय निकल गया।");
+        return tr("Reminder not posted.","रिमाइंडर नहीं भेजा गया।");
+    }
+    private boolean reminderForeground(){
+        KeyguardManager lock=getSystemService(KeyguardManager.class);
+        return foreground&&page.equals("automate")&&!lock.isDeviceLocked()&&!lock.isKeyguardLocked();
+    }
+    void showRoutineReminder(String name){
+        if(!reminderForeground())return;
+        LocalStore.SavedReminder current=store.savedReminder();
+        RoutineReminder old=current==null?null:current.reminder;
+        boolean own=current!=null&&current.name.equals(name);
+        boolean pending=old!=null&&(old.state==RoutineReminder.State.ARMED||old.state==RoutineReminder.State.CLAIMED);
+        LinearLayout box=vertical();box.setPadding(dp(20),dp(6),dp(20),dp(12));
+        label(box,name,16,fg);gap(box,6);
+        label(box,tr("One reminder only. Android may deliver late, or cancel it after restart or force-stop. It never runs a routine.","एक ही रिमाइंडर। Android देर से भेज या रीस्टार्ट के बाद रद्द कर सकता है। रूटीन अपने आप नहीं चलेगी।"),14,muted);
+        gap(box,8);
+        if(own)label(box,reminderStatus(old),13,muted);
+        AlertDialog dialog=dialogBuilder().setTitle(tr("Routine reminder","रूटीन रिमाइंडर")).setView(box)
+            .setNegativeButton(tr("Close","बंद करें"),null).create();
+        activeDialog=dialog;
+        if(pending&&!own){
+            label(box,tr("Cancel the other routine's reminder before setting a new one.","नया रिमाइंडर लगाने से पहले दूसरी रूटीन का रिमाइंडर रद्द करें।"),14,fg);
+        }else{
+            if(own&&old.state!=RoutineReminder.State.CANCELLED){
+                fullButton(box,tr("Cancel reminder","रिमाइंडर रद्द करें"),false,v->{
+                    if(!reminderForeground())return;
+                    boolean saved=store.cancelReminder(old);
+                    dialog.dismiss();displayPage(page);
+                    Toast.makeText(this,saved?tr("Reminder cancelled.","रिमाइंडर रद्द है।"):
+                        tr("Could not save reminder cancellation.","रिमाइंडर रद्द करना सहेजा नहीं गया।"),Toast.LENGTH_LONG).show();
+                });
+            }
+            if(pending)label(box,tr("Choose a new time to replace the saved reminder.","सहेजे रिमाइंडर को बदलने के लिए नया समय चुनें।"),13,muted);
+            String expected=old==null?null:old.encode();
+            fullButton(box,tr("Remind in 15 minutes","15 मिनट में याद दिलाएँ"),true,v->{dialog.dismiss();armRoutineReminder(name,expected,15*60*1000L);});
+            fullButton(box,tr("Remind in 1 hour","1 घंटे में याद दिलाएँ"),false,v->{dialog.dismiss();armRoutineReminder(name,expected,60*60*1000L);});
+            fullButton(box,tr("Remind in 24 hours","24 घंटे में याद दिलाएँ"),false,v->{dialog.dismiss();armRoutineReminder(name,expected,24*60*60*1000L);});
+        }
+        dialog.show();
+    }
+    private void armRoutineReminder(String name,String expected,long delay){
+        if(!reminderForeground())return;
+        try{AndroidRoutineReminder.ensureChannel(this);}catch(RuntimeException unavailable){
+            Toast.makeText(this,tr("Notifications unavailable.","नोटिफिकेशन उपलब्ध नहीं हैं।"),Toast.LENGTH_LONG).show();return;
+        }
+        if(!AndroidRoutineReminder.permissionGranted(this)){
+            if(Build.VERSION.SDK_INT>=33){
+                activeDialog=dialogBuilder().setTitle(tr("Allow reminder notifications?","रिमाइंडर नोटिफिकेशन की अनुमति दें?"))
+                    .setMessage(tr("After granting access, choose a reminder time again. Nothing is scheduled yet.","अनुमति देने के बाद फिर समय चुनें। अभी कोई रिमाइंडर सेट नहीं है।"))
+                    .setNegativeButton(tr("Cancel","रद्द"),null)
+                    .setPositiveButton(tr("Allow notifications","नोटिफिकेशन की अनुमति"),(d,w)->{
+                        if(reminderForeground())requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},37);
+                    }).create();
+                activeDialog.show();
+            }
+            return;
+        }
+        if(!AndroidRoutineReminder.available(this)){
+            Toast.makeText(this,tr("Enable Phonei reminder notifications in Android settings first.","पहले Android सेटिंग्स में Phonei रिमाइंडर नोटिफिकेशन चालू करें।"),Toast.LENGTH_LONG).show();return;
+        }
+        long now=System.currentTimeMillis();
+        RoutineReminder next=store.armReminder(name,expected,now+delay,now,true);
+        boolean scheduled=next!=null&&AndroidRoutineReminder.schedule(this,next);
+        if(!scheduled&&next!=null)store.cancelReminder(next);
+        displayPage(page);
+        Toast.makeText(this,scheduled?tr("Reminder requested. Android may deliver late.","रिमाइंडर का अनुरोध किया। Android देर कर सकता है।"):
+            tr("Could not schedule reminder. Review the saved status.","रिमाइंडर सेट नहीं हुआ। सहेजी स्थिति देखें।"),Toast.LENGTH_LONG).show();
     }
     private void manageRouteDialog(String name){
         activeDialog=dialogBuilder().setTitle(name).setItems(new String[]{
@@ -1060,6 +1165,63 @@ public class MainActivity extends Activity {
             else if(!local)updateState(tr("On-device speech unavailable. Type your command.","लोकल स्पीच उपलब्ध नहीं। लिखें।"));
             else updateState(tr("Wake listening ended. Tap to retry.","वेक सुनना समाप्त। फिर दबाएँ।"));
         });
+    }
+    private boolean speechCapabilityPageReady(){
+        return foreground&&page.equals("voice")&&getSystemService(PowerManager.class).isInteractive()
+            &&!getSystemService(KeyguardManager.class).isDeviceLocked();
+    }
+    private void cancelSpeechCapabilityCheck(){
+        speechCapabilityProbe.cancel();
+        AlertDialog old=speechCapabilityDialog;
+        speechCapabilityDialog=null;
+        if(old!=null){
+            if(activeDialog==old)activeDialog=null;
+            if(old.isShowing())old.dismiss();
+        }
+    }
+    void checkSpeechCapability(){
+        if(!speechCapabilityPageReady())return;
+        cancelSpeechCapabilityCheck();
+        final String language=speechLanguage(),tag=LanguageEngine.speechTag(language);
+        final View anchor=root;
+        final String prefix=LanguageEngine.name(language)+" · "+tag+"\n\n";
+        final AlertDialog dialog=dialogBuilder()
+            .setTitle(tr("Check offline speech language","ऑफ़लाइन आवाज़ की भाषा जाँचें"))
+            .setMessage(prefix+tr("Checking the local speech model…","लोकल आवाज़ मॉडल जाँच रहे हैं…"))
+            .setNegativeButton(tr("Cancel","रद्द"),null).create();
+        speechCapabilityDialog=dialog;activeDialog=dialog;
+        dialog.setOnDismissListener(d->{
+            if(speechCapabilityDialog==dialog){
+                speechCapabilityDialog=null;
+                if(activeDialog==dialog)activeDialog=null;
+                speechCapabilityProbe.cancel();
+            }
+        });
+        dialog.show();
+        Intent request=new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE,tag);
+        // Only the explicit settings action reaches this capability query. It never arms audio.
+        speechCapabilityProbe.start(this,request,hasOnDeviceSpeech(),result->{
+            if(!speechCapabilityPageReady()||root!=anchor||speechCapabilityDialog!=dialog||activeDialog!=dialog
+                ||!dialog.isShowing()||!tag.equals(LanguageEngine.speechTag(speechLanguage())))return;
+            dialog.setMessage(prefix+speechCapabilityMessage(result.status(tag)));
+            dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setText(tr("Close","बंद करें"));
+        });
+    }
+    private String speechCapabilityMessage(OfflineSpeechCapabilities.State value){
+        switch(value){
+            case INSTALLED:return tr("Local speech model installed for this language. Tap Speak when ready.","इस भाषा का लोकल आवाज़ मॉडल मौजूद है। तैयार होने पर बोलें दबाएँ।");
+            case DOWNLOAD_PENDING:return tr("Language model download is pending. Wait or type your command.","भाषा मॉडल का डाउनलोड लंबित है। प्रतीक्षा करें या कमांड लिखें।");
+            case DOWNLOADABLE:return tr("Local speech model downloadable, not installed. No download was started.","लोकल आवाज़ मॉडल डाउनलोड हो सकता है, अभी मौजूद नहीं है। कोई डाउनलोड शुरू नहीं हुआ।");
+            case ONLINE_ONLY:return tr("Only online speech was reported. Phonei will not use network recognition.","केवल ऑनलाइन आवाज़ पहचान की जानकारी मिली। Phonei नेटवर्क पहचान नहीं करेगा।");
+            case INVALID_LANGUAGE:return tr("This voice language could not be checked. Choose a voice language or type.","इस आवाज़ की भाषा की जाँच नहीं हो पाई। कोई भाषा चुनें या लिखें।");
+            case NOT_REPORTED:return tr("No local speech model was reported for this language. Try another language or type.","इस भाषा का लोकल आवाज़ मॉडल नहीं बताया गया। कोई दूसरी भाषा चुनें या लिखें।");
+            case SUPPORT_UNKNOWN:
+                if(Build.VERSION.SDK_INT<33)return tr("This Android version cannot report individual offline speech models. Try local speech or type.","Android का यह संस्करण अलग-अलग ऑफ़लाइन आवाज़ मॉडल नहीं बता सकता। लोकल आवाज़ आज़माएँ या लिखें।");
+                return tr("Local speech support for this language could not be verified. Try local speech or type.","इस भाषा की लोकल आवाज़ सुविधा सत्यापित नहीं हो पाई। लोकल आवाज़ आज़माएँ या लिखें।");
+            default:return tr("Not available on this device. Typing remains available.","इस डिवाइस पर उपलब्ध नहीं। लिखकर उपयोग करें।");
+        }
     }
     private void registerSpeechScreenOff(){
         if(speechScreenOffRegistered)return;

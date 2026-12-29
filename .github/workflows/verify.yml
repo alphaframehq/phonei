@@ -123,3 +123,35 @@ jobs:
             qa-artifacts/**/metadata.json
           if-no-files-found: warn
           retention-days: 7
+  android-reader:
+    name: Installed reader controlled fixture (API 36)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
+      - name: Allow the runner to access KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-phonei-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          sudo udevadm settle --timeout=15
+          test -r /dev/kvm && test -w /dev/kvm
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        env:
+          PHONEI_READER_QA_RESET_DEV: '1'
+          PHONEI_QA_VALID_URL: 'https://raw.githubusercontent.com/alphaframehq/phonei/a8e413e463c7b88e4894dc8b743b1e2fe7259002/tests/reader-device/fixtures/valid.html'
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          enable-hw-keyboard: true
+          script: bash scripts/reader-device-qa.sh --run-positive

@@ -34,14 +34,24 @@ public final class ReaderDeviceQa extends Instrumentation {
     @Override public void onStart() {
         Bundle result = new Bundle();
         try {
-            String valid = fixture("valid_url"), redirect = fixture("redirect_url"), unsupported = fixture("unsupported_url");
-            String host = URI.create(valid).getHost().toLowerCase(Locale.ROOT);
-            if (!host.equals(URI.create(redirect).getHost().toLowerCase(Locale.ROOT))
-                    || !host.equals(URI.create(unsupported).getHost().toLowerCase(Locale.ROOT))
-                    || URI.create(valid).getRawPath().equals(URI.create(redirect).getRawPath())
-                    || URI.create(valid).getRawPath().equals(URI.create(unsupported).getRawPath())
-                    || URI.create(redirect).getRawPath().equals(URI.create(unsupported).getRawPath()))
-                throw new AssertionError("Provide three distinct public fixture paths on the same controlled host");
+            String mode = arguments == null ? "all" : arguments.getString("mode", "all");
+            boolean positiveOnly = "positive".equals(mode);
+            if (!positiveOnly && !"all".equals(mode)) throw new AssertionError("Unrecognized QA mode");
+            String valid = fixture("valid_url"), redirect = null, unsupported = null;
+            if (positiveOnly) {
+                if (!immutableRawFixture(valid))
+                    throw new AssertionError("Positive mode requires the immutable repository fixture URL");
+            } else {
+                redirect = fixture("redirect_url");
+                unsupported = fixture("unsupported_url");
+                String host = URI.create(valid).getHost().toLowerCase(Locale.ROOT);
+                if (!host.equals(URI.create(redirect).getHost().toLowerCase(Locale.ROOT))
+                        || !host.equals(URI.create(unsupported).getHost().toLowerCase(Locale.ROOT))
+                        || URI.create(valid).getRawPath().equals(URI.create(redirect).getRawPath())
+                        || URI.create(valid).getRawPath().equals(URI.create(unsupported).getRawPath())
+                        || URI.create(redirect).getRawPath().equals(URI.create(unsupported).getRawPath()))
+                    throw new AssertionError("Provide three distinct public fixture paths on the same controlled host");
+            }
 
             ui = getUiAutomation();
             phase = "launch";
@@ -75,26 +85,28 @@ public final class ReaderDeviceQa extends Instrumentation {
             absent("Analyze ↑");
             pass("Valid public preview and local-only analysis draft");
 
-            phase = "redirect refusal";
-            review(redirect);
-            tap("Read once");
-            expect("This page redirects.", true);
-            expect("Open source", false);
-            absent("Use page text");
-            absent("PHONEI-READER-QA-REDIRECT-TARGET");
-            tap("Close");
-            expect("Send ↑", false);
-            pass("Redirect reported without opening source or creating a preview");
+            if (!positiveOnly) {
+                phase = "redirect refusal";
+                review(redirect);
+                tap("Read once");
+                expect("This page redirects.", true);
+                expect("Open source", false);
+                absent("Use page text");
+                absent("PHONEI-READER-QA-REDIRECT-TARGET");
+                tap("Close");
+                expect("Send ↑", false);
+                pass("Redirect reported without opening source or creating a preview");
 
-            phase = "unsupported content refusal";
-            review(unsupported);
-            tap("Read once");
-            expect("This file type cannot be previewed as page text.", true);
-            expect("Open source", false);
-            absent("Use page text");
-            tap("Close");
-            expect("Send ↑", false);
-            pass("Unsupported media reported without opening source or creating a preview");
+                phase = "unsupported content refusal";
+                review(unsupported);
+                tap("Read once");
+                expect("This file type cannot be previewed as page text.", true);
+                expect("Open source", false);
+                absent("Use page text");
+                tap("Close");
+                expect("Send ↑", false);
+                pass("Unsupported media reported without opening source or creating a preview");
+            }
 
             report(result, "PHONEI_READER_QA_PASS cases=" + cases);
             finish(Activity.RESULT_OK, result);
@@ -116,6 +128,10 @@ public final class ReaderDeviceQa extends Instrumentation {
                 || (uri.getPort() != -1 && uri.getPort() != 443) || path == null || !PATH.matcher(path).matches())
             throw new AssertionError("Fixture must be a named HTTPS host and simple public test path");
         return value;
+    }
+
+    private static boolean immutableRawFixture(String value) {
+        return value.matches("https://raw\\.githubusercontent\\.com/alphaframehq/phonei/[0-9a-f]{40}/tests/reader-device/fixtures/valid\\.html");
     }
 
     private void review(String address) {

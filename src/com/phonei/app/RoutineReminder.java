@@ -66,6 +66,17 @@ final class RoutineReminder {
             &&now>=dueMs&&now<dueMs+GRACE_MS&&notificationsEnabled;
     }
 
+    /** Only a validated delivery/cancellation may replace a stored generation. */
+    static boolean validReplacement(RoutineReminder before,RoutineReminder after){
+        if(before==null||after==null||!before.reminderId.equals(after.reminderId)||!before.routeId.equals(after.routeId)
+                ||!before.generation.equals(after.generation)||before.routeRevision!=after.routeRevision||before.dueMs!=after.dueMs)return false;
+        if(after.state==State.CANCELLED)return true;
+        if(before.state==State.ARMED)return (after.state==State.CLAIMED&&after.liveClaim)
+            ||after.state==State.SUPPRESSED||after.state==State.EXPIRED;
+        if(before.state==State.CLAIMED)return before.liveClaim
+            &&(after.state==State.POST_REQUESTED||after.state==State.SUPPRESSED);
+        return false;
+    }
     private boolean matchesRoute(UUID currentRouteId,long currentRevision){
         return routeId.equals(currentRouteId)&&routeRevision==currentRevision;
     }

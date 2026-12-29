@@ -1,6 +1,7 @@
 package com.phonei.app;
 
 import android.app.AlertDialog;
+import android.text.InputType;
 import android.view.View;
 import android.widget.EditText;
 import android.widget.TextView;
@@ -37,7 +38,13 @@ final class WorkspaceScreen {
                 a.base(a.tr("Research anything","कुछ भी खोजें"),false);
                 // Query is user-entered and never silently submitted.
                 EditText search=new EditText(a);search.setSingleLine();search.setTextColor(a.fg);search.setHintTextColor(a.muted);
-                search.setHint(a.tr("What do you want to find?","क्या खोजना चाहते हैं?"));
+                String prompt=a.tr("What do you want to find?","क्या खोजना चाहते हैं?");
+                if(InputPresentationPolicy.persistentResearchPrompt(a.availableWidth(),a.getResources().getConfiguration().fontScale)){
+                    // Preserve the single-line value contract but let its accessible prompt wrap.
+                    search.setId(View.generateViewId());
+                    TextView promptLabel=a.txt(prompt,15,a.muted);promptLabel.setLabelFor(search.getId());
+                    a.content.addView(promptLabel,new LinearLayout.LayoutParams(-1,-2));a.gap(a.content,6);
+                }else search.setHint(prompt);
                 search.setBackground(ScreenWidgets.surface(a,a.design.surface,a.design.border,16));search.setPadding(a.dp(14),a.dp(12),a.dp(14),a.dp(12));
                 a.content.addView(search,new android.widget.LinearLayout.LayoutParams(-1,-2));a.gap(a.content,10);
                 a.fullButton(a.content,a.tr("Prepare search","खोज तैयार करें"),true,v->{
@@ -57,6 +64,7 @@ final class WorkspaceScreen {
                 a.fullButton(a.content,a.tr("Teach a command","कमांड सिखाएँ"),true,v->a.teachDialog());
                 ScreenWidgets.group(a,a.content,a.tr("Your offline routines","आपकी ऑफ़लाइन रूटीन"));
                 Map<String,String> routes=a.store.routes();
+                LocalStore.SavedReminder savedReminder=a.store.savedReminder();
                 if(routes.isEmpty()){
                     a.label(a.content,a.tr("No saved routines yet. Teach a phrase such as “Focus mode” for supported steps.","अभी कोई रूटीन नहीं। समर्थित चरणों के लिए “Focus mode” जैसा वाक्य सिखाएँ।"),15,a.muted);
                     a.gap(a.content,14);
@@ -78,6 +86,11 @@ final class WorkspaceScreen {
                     a.gap(routine,14);
                     a.fullButton(routine,a.tr("Review routine","रूटीन देखें"),true,v->a.prepareDraft(name));
                     a.fullButton(routine,a.tr("Edit steps","चरण बदलें"),false,v->a.editRouteDialog(name));
+                    if(savedReminder!=null&&savedReminder.name.equals(name)){
+                        a.gap(routine,6);
+                        a.label(routine,a.reminderStatus(savedReminder.reminder),13,a.muted);
+                    }
+                    a.fullButton(routine,a.tr("Routine reminder","रूटीन रिमाइंडर"),false,v->a.showRoutineReminder(name));
                     a.content.addView(routine);a.gap(a.content,12);
                 }
                 a.fullButton(a.content,a.tr("Manage learned routes","सीखी रूटीन प्रबंधित करें"),false,v->a.go("actions"));
@@ -90,8 +103,20 @@ final class WorkspaceScreen {
     private static void askUrl(MainActivity a){ask(a,a.tr("Public HTTPS page","सार्वजनिक HTTPS पेज"),"https://example.org",true);}
     private static void askPlace(MainActivity a){ask(a,a.tr("Where to?","कहाँ जाना है?"),a.tr("Place or address","स्थान या पता"),false);}
     private static void ask(MainActivity a,String title,String hint,boolean url){
-        EditText field=new EditText(a);field.setSingleLine(true);field.setHint(hint);
-        AlertDialog dialog=a.dialogBuilder().setTitle(title).setView(field)
+        AlertDialog.Builder builder=a.dialogBuilder();
+        // The Activity has a light native theme even in Phonei dark mode: use the dialog context.
+        EditText field=new EditText(builder.getContext());
+        field.setInputType(InputType.TYPE_CLASS_TEXT|(url?InputType.TYPE_TEXT_VARIATION_URI:InputType.TYPE_TEXT_VARIATION_POSTAL_ADDRESS));
+        field.setSingleLine(true);field.setId(View.generateViewId());
+        field.setTextColor(a.fg);field.setHintTextColor(a.muted);
+        field.setBackground(ScreenWidgets.surface(a,a.design.surface,a.design.secondary,12));
+        field.setPadding(a.dp(12),a.dp(10),a.dp(12),a.dp(10));field.setMinHeight(a.dp(48));field.setMinimumHeight(a.dp(48));
+        // Show the example as a wrapping persistent label; the URL/address value stays single-line.
+        LinearLayout fieldBox=a.vertical();fieldBox.setPaddingRelative(a.dp(24),a.dp(12),a.dp(24),a.dp(8));
+        TextView fieldLabel=a.txt(hint,14,a.muted);fieldLabel.setLabelFor(field.getId());
+        fieldBox.addView(fieldLabel,new LinearLayout.LayoutParams(-1,-2));a.gap(fieldBox,8);
+        fieldBox.addView(field,new LinearLayout.LayoutParams(-1,-2));
+        AlertDialog dialog=builder.setTitle(title).setView(fieldBox)
             .setNegativeButton(a.tr("Cancel","रद्द"),null).setPositiveButton(a.tr("Review","देखें"),null).create();
         a.activeDialog=dialog;dialog.setOnShowListener(d->dialog.getButton(-1).setOnClickListener(v->{
             String value=field.getText().toString().trim();

@@ -134,7 +134,8 @@ public final class PhoneiSmoke extends Instrumentation {
         expect("Open settings");
         waitPackage(PHONEI);
 
-        tapWithScroll("Review routine");
+        verifyReminderUi();
+        tapWithBackScroll("Review routine");
         send("शुरू काम", "Send ↑");
         expectContaining("Your learned offline routine is ready.");
         tapWithScroll("Review next step");
@@ -161,6 +162,73 @@ public final class PhoneiSmoke extends Instrumentation {
         pass("Device-local Hindi routine, validated English/Spanish step edits and result confirmation");
     }
 
+    /** UI only: verify explicit setup and cancellation, not timed delivery. */
+    private void verifyReminderUi(){
+        tapWithScroll("Routine reminder");
+        expect("Remind in 15 minutes");
+        tap("Remind in 15 minutes");
+
+        if(android.os.Build.VERSION.SDK_INT>=33){
+            expect("Allow reminder notifications?");
+            tap("Allow notifications");
+            tapAny("Don't allow","Don’t allow");
+            waitPackage(PHONEI);
+            tapWithScroll("Routine reminder");
+            expect("Remind in 15 minutes");
+            if(find(ui.getRootInActiveWindow(),"Cancel reminder",false)!=null)
+                throw new AssertionError("Permission denial armed a reminder");
+            tap("Remind in 15 minutes");
+            expect("Allow reminder notifications?");
+            tap("Allow notifications");
+            tap("Allow");
+            waitPackage(PHONEI);
+            tapWithScroll("Routine reminder");
+            expect("Remind in 15 minutes");
+            if(find(ui.getRootInActiveWindow(),"Cancel reminder",false)!=null)
+                throw new AssertionError("Notification permission alone armed a reminder");
+            tap("Remind in 15 minutes");
+        }
+        waitPackage(PHONEI);
+        tapWithScroll("Routine reminder");
+        String first=waitNode("Saved reminder:",true).getText().toString();
+        expect("Cancel reminder");
+        tap("Remind in 1 hour");
+        waitPackage(PHONEI);
+        tapWithScroll("Routine reminder");
+        String second=waitNode("Saved reminder:",true).getText().toString();
+        if(first.equals(second))throw new AssertionError("Replacement did not change reminder time");
+        tap("Cancel reminder");
+        waitPackage(PHONEI);
+        tapWithScroll("Routine reminder");
+        expect("Reminder cancelled.");
+        if(find(ui.getRootInActiveWindow(),"Cancel reminder",false)!=null)
+            throw new AssertionError("Cancelled reminder still presented as active");
+        tap("Close");
+        waitPackage(PHONEI);
+        android.util.Log.i("PhoneiSmoke","Reminder UI assertions passed (no delivery claim)");
+    }
+
+    private void tapAny(String... labels){
+        long until=SystemClock.uptimeMillis()+UI_TIMEOUT_MS;
+        while(SystemClock.uptimeMillis()<until){
+            for(String label:labels){
+                AccessibilityNodeInfo node=find(ui.getRootInActiveWindow(),label,false);
+                if(node!=null&&tryClick(node))return;
+            }
+            SystemClock.sleep(180);
+        }
+        throw new AssertionError("Could not click any expected permission action "+java.util.Arrays.toString(labels));
+    }
+    private void tapWithBackScroll(String label){
+        for(int i=0;i<6;i++){
+            AccessibilityNodeInfo root=ui.getRootInActiveWindow();
+            if(find(root,label,false)!=null){tap(label);return;}
+            AccessibilityNodeInfo scroll=findScrollable(root);
+            if(scroll!=null)scroll.performAction(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD);
+            SystemClock.sleep(400);
+        }
+        tapWithScroll(label);
+    }
     private void waitOrientation(boolean landscape){
         long end=SystemClock.uptimeMillis()+UI_TIMEOUT_MS;
         while(SystemClock.uptimeMillis()<end){

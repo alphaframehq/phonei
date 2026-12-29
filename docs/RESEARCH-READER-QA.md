@@ -2,7 +2,7 @@
 
 ## State
 
-The synthetic JVM route-policy test, signed API 36 app package build, final QA instrumentation build/alignment/signature match, and offline reader packaging checks have passed. The CycloneDX inventory validates against the official 1.5 schema; four verified runtime JARs reproduce all 17 reader Java resources exactly. Both APKs matched those resource digests and bundled license bytes. Deliberately changed PSL bytes and a changed dependency JAR failed verification, and missing or duplicate fixture paths were rejected before ADB. The installed-app public HTTPS cases below require a dedicated English-language Android emulator and an operator-controlled public test fixture; no such fixture or running emulator was available for this batch. The entrypoint has no default public URL and does not deploy a server or call a paid API. Do not call this test a live pass until its instrumentation result and fixture logs are verified.
+The synthetic JVM route-policy test, signed API 36 app package build, final QA instrumentation build/alignment/signature match, and offline reader packaging checks have passed. The CycloneDX inventory validates against the official 1.5 schema; four verified runtime JARs reproduce all 17 reader Java resources exactly. Both APKs matched those resource digests and bundled license bytes. Deliberately changed PSL bytes and a changed dependency JAR failed verification, and missing or duplicate fixture paths were rejected before ADB. The positive-only fixture now lives in this public repository as a small inert HTML source file; the immutable raw GitHub URL can be explicitly supplied without deploying a server. No emulator was available for this batch, and controlled redirect/unsupported endpoints are still unavailable. The entrypoint has no default public URL and does not deploy a server or call a paid API. Do not call either mode a live installed-app pass until its instrumentation result is verified; full mode also requires fixture log verification.
 
 ## Build the isolated QA package (no device or fixture access)
 
@@ -13,7 +13,27 @@ bash scripts/reader-device-qa.sh --build-only
 
 This checks the existing development APK resources, manifest-independent DEX structure, reader license assets and SBOM against the lock; if the app has not been built it builds it locally. It compiles and debug-signs a temporary Android instrumentation APK, checks its alignment and verifies its certificate matches the Play development app. No test APK is delivered or published.
 
-## Fixture contract
+## Positive-only smoke: immutable public repo fixture
+
+The fixture at [tests/reader-device/fixtures/valid.html](../tests/reader-device/fixtures/valid.html) contains only synthetic text, the fixed marker and inert HTML. Raw GitHub may deliver HTML source as `text/plain; charset=utf-8`; that is a supported reader representation. This positive smoke checks approved HTTPS retrieval, marker/source visibility and a local analysis draft, not HTML extraction when the server serves plain text.
+
+Verified immutable fixture (commit `a8e413e463c7b88e4894dc8b743b1e2fe7259002`): HTTP 200, `Content-Type: text/plain; charset=utf-8`, no Content-Encoding or redirect, 268 bytes, marker present, SHA-256 `7ff73db6489f099e130bde7f4e4ff3f5b0a04c097c21da2bcb2583a3a10fdb15`. The ordinary cloud availability preflight passed; a direct production-JVM preflight could not resolve the hostname in that cloud environment (before any connection). No DNS/TLS safeguard was bypassed. The final positive-only test package compiled, aligned and matched the target app signing certificate. Installed-device retrieval remains pending.
+
+On the dedicated emulator, use this exact published raw URL:
+
+```bash
+export PHONEI_QA_VALID_URL='https://raw.githubusercontent.com/alphaframehq/phonei/a8e413e463c7b88e4894dc8b743b1e2fe7259002/tests/reader-device/fixtures/valid.html'
+# Optional local fixture preflight: confirm HTTP 200 and text/plain or text/html.
+curl --fail --silent --show-error -D - -o /dev/null -H 'Accept-Encoding: identity' "$PHONEI_QA_VALID_URL"
+
+export ANDROID_SERIAL=emulator-5554
+export PHONEI_READER_QA_RESET_DEV=1
+bash scripts/reader-device-qa.sh --run-positive
+```
+
+Only an explicit 40-hex immutable repo commit URL for this exact fixture is accepted; branch/ref URLs and other paths/hosts are refused before ADB. This mode runs two UI cases (approval cancellation; then positive preview and unsent analysis draft) and expects `PHONEI_READER_QA_PASS cases=2`. It builds a fresh development app, resets only the development app on the explicitly authorized dedicated emulator, and never invokes any negative or cloud AI action. No remote fixture request is added to baseline source checks or build-only mode. The raw repository path is source-controlled, but GitHub CDN request logs are not available here; this positive-only run is a UI smoke, not proof of zero hidden network requests.
+
+## Full mode fixture contract
 
 Prepare four small inert responses at an already-owned, normally resolving, publicly hosted HTTPS domain, port 443, with valid public TLS, no auth, no query parameters or secrets, no compression, and no access to private services. Use distinct simple paths:
 
