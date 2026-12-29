@@ -30,7 +30,24 @@ case "${ANDROID_SERIAL:-}" in
     *) echo "Set ANDROID_SERIAL to an Android emulator, for example emulator-5554." >&2; exit 1 ;;
 esac
 adb wait-for-device
-adb shell getprop ro.build.version.sdk
+api=$(adb shell getprop ro.build.version.sdk | tr -d '\r')
+full_api=$(adb shell getprop ro.build.version.sdk_full | tr -d '\r')
+build_id=$(adb shell getprop ro.build.id | tr -d '\r')
+codename=$(adb shell getprop ro.build.version.codename | tr -d '\r')
+printf 'Emulator API=%s full=%s build=%s codename=%s\n' "$api" "${full_api:-unavailable}" "$build_id" "$codename"
+expected_api=${PHONEI_EXPECTED_EMULATOR_API:-}
+if [ -n "$expected_api" ] && [ "$api" != "${expected_api%%.*}" ]; then
+    echo "Expected emulator API $expected_api, found $api." >&2
+    exit 1
+fi
+case "$expected_api" in
+    *.*)
+        if [ "$full_api" != "$expected_api" ]; then
+            echo "Expected emulator API $expected_api, found ${full_api:-unavailable}." >&2
+            exit 1
+        fi
+        ;;
+esac
 adb install -r build/play.apk
 adb shell pm clear com.phonei.app.dev
 adb install -r -t "$out/test.apk"
