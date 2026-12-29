@@ -31,6 +31,12 @@ final class LocalLexicon {
         "([0-9]{1,3}) મિનિટ માટે ટાઈમર સેટ કરો");
     private static final Pattern PUNJABI_TIMER=Pattern.compile(
         "([0-9]{1,3}) (ਮਿੰਟ|ਮਿੰਟਾਂ) ਲਈ ਟਾਈਮਰ ਸੈੱਟ ਕਰੋ");
+    private static final Pattern URDU_TIMER=Pattern.compile(
+        "(?:([0-9]{1,3}) منٹ کے لیے ٹائمر سیٹ کریں|ٹائمر کو ([0-9]{1,3}) منٹ کے لیے سیٹ کریں)۔?");
+    private static final Pattern ODIA_TIMER=Pattern.compile(
+        "([0-9]{1,3}) ମିନିଟ(?:୍)? ପାଇଁ ଟାଇମର ସେଟ (?:କର|କରନ୍ତୁ)");
+    private static final Pattern ASSAMESE_TIMER=Pattern.compile(
+        "([0-9]{1,3}) মিনিটৰ বাবে টাইমাৰ ছেট কৰক");
     private static NativeTimer numericTimer(String normalized){
         Matcher bn=BENGALI_TIMER.matcher(normalized);
         if(bn.matches()){
@@ -78,6 +84,21 @@ final class LocalLexicon {
             int minutes=Integer.parseInt(pa.group(1));
             boolean singular=pa.group(2).equals("ਮਿੰਟ");
             return minutes>=1&&minutes<=180&&(minutes==1)==singular?new NativeTimer("pa",minutes):null;
+        }
+        Matcher ur=URDU_TIMER.matcher(normalized);
+        if(ur.matches()){
+            int minutes=Integer.parseInt(ur.group(1)!=null?ur.group(1):ur.group(2));
+            return minutes>=1&&minutes<=180?new NativeTimer("ur",minutes):null;
+        }
+        Matcher or=ODIA_TIMER.matcher(normalized);
+        if(or.matches()){
+            int minutes=Integer.parseInt(or.group(1));
+            return minutes>=1&&minutes<=180?new NativeTimer("or",minutes):null;
+        }
+        Matcher as=ASSAMESE_TIMER.matcher(normalized);
+        if(as.matches()){
+            int minutes=Integer.parseInt(as.group(1));
+            return minutes>=1&&minutes<=180?new NativeTimer("as",minutes):null;
         }
         return null;
     }

@@ -164,6 +164,7 @@ public final class PhoneiSmoke extends Instrumentation {
         expect("Open settings");
         waitPackage(PHONEI);
 
+        verifyRoutineReadinessUi();
         verifyReminderUi();
         verifyMultipleReminderUi();
         tapWithBackScroll("Review routine, शुरू काम");
@@ -193,6 +194,20 @@ public final class PhoneiSmoke extends Instrumentation {
         verifyCancelledRemindersAfterRecreation();
         verifyTeachingUi();
         pass("Local routine edits, reminders, teaching and result confirmation");
+    }
+
+    private void verifyRoutineReadinessUi(){
+        tapWithBackScroll("Check routine readiness, शुरू काम");
+        expect("Routine readiness");
+        expectContaining("Dry run only. No actions launched.");
+        expectContaining("Open system settings");
+        expectContaining("Repeats an earlier step.");
+        expectContaining("Android can hide apps from this check.");
+        if(find(ui.getRootInActiveWindow(),"Allow once",false)!=null||find(ui.getRootInActiveWindow(),"Always allow",false)!=null)
+            throw new AssertionError("Dry run exposed an approval");
+        tap("Close");waitPackage(PHONEI);
+        // The existing routine smoke still separately opens review and explicitly allows the first step.
+        android.util.Log.i("PhoneiSmoke","Routine readiness dry run and duplicate warning passed; no native action approved.");
     }
 
     /** UI only: verify explicit setup and cancellation, not timed delivery. */

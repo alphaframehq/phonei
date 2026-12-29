@@ -339,6 +339,71 @@ public class CommandTest {
         if(!Command.parse("Search for ૫ મિનિટ માટે ટાઈમર સેટ કરો").arg.equals("૫ મિનિટ માટે ટાઈમર સેટ કરો")
             ||!Command.parse("SMS 5550100: ੫ ਮਿੰਟਾਂ ਲਈ ਟਾਈਮਰ ਸੈੱਟ ਕਰੋ").body.equals("੫ ਮਿੰਟਾਂ ਲਈ ਟਾਈਮਰ ਸੈੱਟ ਕਰੋ"))
             throw new AssertionError("Gujarati/Punjabi timer grammar must leave literal payloads unchanged");
+        String[][] urduOdiaAssameseTimers={
+            {"۱ منٹ کے لیے ٹائمر سیٹ کریں","TIMER:1","ur"},
+            {"۲ منٹ کے لیے ٹائمر سیٹ کریں","TIMER:2","ur"},
+            {"۵ منٹ کے لیے ٹائمر سیٹ کریں","TIMER:5","ur"},
+            {"10 منٹ کے لیے ٹائمر سیٹ کریں","TIMER:10","ur"},
+            {"۱۷۹ منٹ کے لیے ٹائمر سیٹ کریں","TIMER:179","ur"},
+            {"۱۸۰ منٹ کے لیے ٹائمر سیٹ کریں","TIMER:180","ur"},
+            {"ٹائمر کو ٥ منٹ کے لیے سیٹ کریں۔","TIMER:5","ur"},
+            {"୧ ମିନିଟ ପାଇଁ ଟାଇମର ସେଟ କର","TIMER:1","or"},
+            {"୨ ମିନିଟ୍ ପାଇଁ ଟାଇମର ସେଟ କରନ୍ତୁ","TIMER:2","or"},
+            {"୫ ମିନିଟ ପାଇଁ ଟାଇମର ସେଟ କର","TIMER:5","or"},
+            {"10 ମିନିଟ୍ ପାଇଁ ଟାଇମର ସେଟ କରନ୍ତୁ","TIMER:10","or"},
+            {"୧୭୯ ମିନିଟ ପାଇଁ ଟାଇମର ସେଟ କର","TIMER:179","or"},
+            {"୧୮୦ ମିନିଟ୍ ପାଇଁ ଟାଇମର ସେଟ କରନ୍ତୁ","TIMER:180","or"},
+            {"১ মিনিটৰ বাবে টাইমাৰ ছেট কৰক","TIMER:1","as"},
+            {"২ মিনিটৰ বাবে টাইমাৰ ছেট কৰক","TIMER:2","as"},
+            {"৫ মিনিটৰ বাবে টাইমাৰ ছেট কৰক","TIMER:5","as"},
+            {"10 মিনিটৰ বাবে টাইমাৰ ছেট কৰক","TIMER:10","as"},
+            {"১৭৯ মিনিটৰ বাবে টাইমাৰ ছেট কৰক","TIMER:179","as"},
+            {"১৮০ মিনিটৰ বাবে টাইমাৰ ছেট কৰক।","TIMER:180","as"}};
+        for(String[] sample:urduOdiaAssameseTimers){
+            check(sample[0],sample[1]);
+            if(!LanguageEngine.detect(sample[0],"Auto").equals(sample[2]))
+                throw new AssertionError("Urdu/Odia/Assamese exact numeric timer evidence");
+            RequestRouter.Decision review=RequestRouter.plan(sample[0],false,
+                java.util.Collections.emptyMap(),java.util.Collections.emptyMap(),true,false);
+            RequestRouter.Decision external=RequestRouter.plan(sample[0],true,
+                java.util.Collections.emptyMap(),java.util.Collections.emptyMap(),false,true);
+            if(review.route!=RequestRouter.Route.ACTION_REVIEW
+                ||ActionApproval.canRemember(review.command,review.directAction,false)
+                ||external.route!=RequestRouter.Route.CLOUD_ANALYSIS)
+                throw new AssertionError("Urdu/Odia/Assamese timer requires review and external isolation");
+        }
+        for(String rejected:new String[]{
+            "۰ منٹ کے لیے ٹائمر سیٹ کریں","۱۸۱ منٹ کے لیے ٹائمر سیٹ کریں","1000 منٹ کے لیے ٹائمر سیٹ کریں",
+            "-۵ منٹ کے لیے ٹائمر سیٹ کریں","۵ سیکنڈ کے لیے ٹائمر سیٹ کریں","ٹائمر کو ۱۸۱ منٹ کے لیے سیٹ کریں",
+            "۵ منٹ کے لیے ٹائمر سیٹ نہ کریں","ٹائمر کو ۰ منٹ کے لیے سیٹ کریں",
+            "۵ منٹ کے لیے ٹائمر سیٹ کریں؛ کیمرہ کھولیں","۵ منٹ کے لیے ٹائمر سیٹ کریں اور کیمرہ کھولیں",
+            "پانچ منٹ کے لیے ٹائمر سیٹ کریں","۵ منٹ کے لیے","۵ منٹ کے لیے ٹائمر سیٹ کریں؟",
+            "میں نے ۵ منٹ کے لیے ٹائمر سیٹ کیا","کیا ۵ منٹ کے لیے ٹائمر سیٹ کریں گے",
+            "مجھے لگتا ہے ۵ منٹ کے لیے ٹائمر سیٹ کریں",
+            "୦ ମିନିଟ ପାଇଁ ଟାଇମର ସେଟ କର","୧୮୧ ମିନିଟ ପାଇଁ ଟାଇମର ସେଟ କର",
+            "1000 ମିନିଟ ପାଇଁ ଟାଇମର ସେଟ କର","-୫ ମିନିଟ ପାଇଁ ଟାଇମର ସେଟ କର",
+            "୫ ସେକେଣ୍ଡ ପାଇଁ ଟାଇମର ସେଟ କର","୫ ମିନିଟ ପାଇଁ ଟାଇମର ସେଟ କର ନାହିଁ",
+            "୫ ମିନିଟ ପାଇଁ ଟାଇମର ସେଟ କର; କ୍ୟାମେରା ଖୋଲନ୍ତୁ",
+            "ପାଞ୍ଚ ମିନିଟ ପାଇଁ ଟାଇମର ସେଟ କର","୫ ମିନିଟ ପାଇଁ",
+            "୫ ମିନିଟ ପାଇଁ ଟାଇମର ସେଟ କର?","ମୁଁ ୫ ମିନିଟ ପାଇଁ ଟାଇମର ସେଟ କରିଛି",
+            "କେମିତି ୫ ମିନିଟ ପାଇଁ ଟାଇମର ସେଟ କରିବି","୫ ମିନିଟ ପାଇଁ ଟାଇମର ସେଟ କର ଏବଂ କ୍ୟାମେରା ଖୋଲ",
+            "০ মিনিটৰ বাবে টাইমাৰ ছেট কৰক","১৮১ মিনিটৰ বাবে টাইমাৰ ছেট কৰক",
+            "1000 মিনিটৰ বাবে টাইমাৰ ছেট কৰক","-৫ মিনিটৰ বাবে টাইমাৰ ছেট কৰক",
+            "৫ ছেকেণ্ডৰ বাবে টাইমাৰ ছেট কৰক","৫ মিনিটৰ বাবে টাইমাৰ ছেট নকৰিব",
+            "৫ মিনিটৰ বাবে টাইমাৰ ছেট কৰক; কেমেৰা খোলক",
+            "পাঁচ মিনিটৰ বাবে টাইমাৰ ছেট কৰক","৫ মিনিটৰ বাবে","৫ মিনিটৰ বাবে টাইমাৰ ছেট কৰক?",
+            "মই ৫ মিনিটৰ বাবে টাইমাৰ ছেট কৰিছোঁ","কেনেকৈ ৫ মিনিটৰ বাবে টাইমাৰ ছেট কৰিম",
+            "৫ মিনিটৰ বাবে টাইমাৰ ছেট কৰক আৰু কেমেৰা খোলক"}){
+            check(rejected,"UNKNOWN:0");
+        }
+        if(!LanguageEngine.detect("۵ منٹ کے لیے ٹائمر سیٹ کریں","ar").equals("ar")
+            ||!LanguageEngine.detect("୫ ମିନିଟ ପାଇଁ ଟାଇମର ସେଟ କର","Hindi").equals("Hindi")
+            ||!LanguageEngine.detect("৫ মিনিটৰ বাবে টাইমাৰ ছেট কৰক","bn").equals("bn"))
+            throw new AssertionError("Urdu/Odia/Assamese evidence cannot override supplied language");
+        if(!Command.parse("Search for ۵ منٹ کے لیے ٹائمر سیٹ کریں").arg.equals("۵ منٹ کے لیے ٹائمر سیٹ کریں")
+            ||!Command.parse("Search for ୫ ମିନିଟ ପାଇଁ ଟାଇମର ସେଟ କର").arg.equals("୫ ମିନିଟ ପାଇଁ ଟାଇମର ସେଟ କର")
+            ||!Command.parse("SMS 5550100: ৫ মিনিটৰ বাবে টাইমাৰ ছেট কৰক").body.equals("৫ মিনিটৰ বাবে টাইমাৰ ছেট কৰক"))
+            throw new AssertionError("Urdu/Odia/Assamese timer grammar must leave literal payloads unchanged");
         if(!LanguageEngine.detect("५ मिनिटांचा टायमर सेट करा","Hindi").equals("Hindi")
             ||!LanguageEngine.detect("৫ মিনিটের জন্য টাইমার সেট করো","as").equals("as"))
             throw new AssertionError("native timer evidence must not override supplied preferences");
