@@ -1,0 +1,285 @@
+package com.phonei.emulator;
+
+import android.accessibilityservice.AccessibilityService;
+import android.app.Activity;
+import android.app.Instrumentation;
+import android.app.UiAutomation;
+import android.content.Intent;
+import android.os.Bundle;
+import android.os.SystemClock;
+import android.view.accessibility.AccessibilityNodeInfo;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+/** Drives the installed Phonei UI through Android accessibility actions. */
+public final class PhoneiSmoke extends Instrumentation {
+    private static final String PHONEI = "com.phonei.app.dev";
+    private static final String SETTINGS = "com.android.settings";
+    private static final long UI_TIMEOUT_MS = 16000;
+    private UiAutomation ui;
+    private int passed;
+
+    @Override public void onCreate(Bundle arguments) {
+        super.onCreate(arguments);
+        start();
+    }
+
+    @Override public void onStart() {
+        Bundle result = new Bundle();
+        try {
+            ui = getUiAutomation();
+            launch(null);
+            verifyNavigation();
+            verifyLanguagePhrases();
+            verifyApprovalsAndSharing();
+            verifyPersonalRoutine();
+            report(result, "PHONEI_SMOKE_PASS cases=" + passed);
+            finish(Activity.RESULT_OK, result);
+        } catch (Throwable error) {
+            android.util.Log.e("PhoneiSmoke", "Emulator assertion failed", error);
+            report(result, "PHONEI_SMOKE_FAIL " + error + "\nVisible UI: " + visibleLabels());
+            finish(Activity.RESULT_CANCELED, result);
+        }
+    }
+
+    private void verifyNavigation() {
+        waitPackage(PHONEI);
+        tap("Research anything");
+        expect("Prepare search");
+        tap("Read a public page");
+        expect("Public HTTPS page");
+        tap("Cancel");
+        tap("Back");
+        tap("Menu");
+        tap("Settings");
+        tap("Adaptive language");
+        tap("App language");
+        tap("English");
+        tap("Back");
+        tap("Back");
+        expect("Send ↑");
+        pass("Home, research and settings navigation");
+    }
+
+    private void verifyLanguagePhrases() {
+        verifyReview("abre la calculadora", "Open calculator");
+        verifyReview("wifi ki settings kholo", "Open Wi-Fi settings");
+        verifyReview("५ मिनट का टाइमर लगाओ", "Timer: 5 minutes");
+        verifyReview("５分のタイマー", "Timer: 5 minutes");
+        verifyReview("افتح الإعدادات", "Open system settings");
+        pass("Spanish, Hinglish, Hindi, Japanese and Arabic through the composer");
+    }
+
+    private void verifyApprovalsAndSharing() {
+        send("Open settings", "Send ↑");
+        expect("Open system settings");
+        tap("Allow once");
+        returnFromSettings();
+
+        send("सेटिंग्स खोलें", "Send ↑");
+        expect("Allow once");
+        tap("Always allow");
+        tap("Save and open");
+        returnFromSettings();
+
+        send("phone settings kholo", "Send ↑");
+        returnFromSettings();
+
+        launch("Open settings");
+        expect("Analyze ↑");
+        send("Open settings", "Analyze ↑");
+        expectContaining("Cloud AI is not configured yet");
+        waitPackage(PHONEI);
+
+        tap("Menu");
+        tap("Settings");
+        tapWithScroll("Permissions & privacy");
+        tap("Action approvals");
+        tap("Open system settings");
+        tap("Revoke");
+        expect("No saved action approvals.");
+        tap("Back");
+        tap("Back");
+        tap("Back");
+        verifyReview("Open settings", "Open system settings");
+        pass("Real Settings handoff, allow once, saved scope, shared text isolation and revoke");
+    }
+
+    private void verifyPersonalRoutine() {
+        tap("New chat");
+        tap("Automate my tasks");
+        tap("Teach a command");
+        setField(0, "शुरू काम");
+        setField(1, "Open Wi-Fi settings; abre los ajustes");
+        tap("Save");
+        tap("Review routine");
+        send("शुरू काम", "Send ↑");
+        expectContaining("Your learned offline routine is ready.");
+        tapWithScroll("Review next step");
+        tap("Allow once");
+        returnFromSettings();
+        tapWithScroll("Step succeeded · continue");
+        expectContaining("Result confirmed.");
+        tapWithScroll("Review next step");
+        expect("Open system settings");
+        tap("Cancel");
+        tapWithScroll("Cancel routine");
+        expectContaining("Routine stopped.");
+        pass("Device-local taught Hindi phrase and English/Spanish steps with result confirmation");
+    }
+
+    private void verifyReview(String phrase, String title) {
+        send(phrase, "Send ↑");
+        expect(title);
+        tap("Cancel");
+    }
+
+    private void launch(String sharedText) {
+        Intent intent = new Intent(sharedText == null ? Intent.ACTION_MAIN : Intent.ACTION_SEND)
+            .setClassName(PHONEI, "com.phonei.app.MainActivity")
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        if (sharedText != null) intent.setType("text/plain").putExtra(Intent.EXTRA_TEXT, sharedText);
+        getTargetContext().startActivity(intent);
+    }
+
+    private void returnFromSettings() {
+        waitPackage(SETTINGS);
+        if (!ui.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)) throw new AssertionError("Back action rejected");
+        waitPackage(PHONEI);
+        expect("Send ↑");
+    }
+
+    private void send(String phrase, String button) {
+        setField(0, phrase);
+        tap(button);
+    }
+
+    private void setField(int index, String value) {
+        long until = SystemClock.uptimeMillis() + UI_TIMEOUT_MS;
+        while (SystemClock.uptimeMillis() < until) {
+            List<AccessibilityNodeInfo> fields = new ArrayList<>();
+            collectFields(ui.getRootInActiveWindow(), fields);
+            if (fields.size() > index) {
+                Bundle text = new Bundle();
+                text.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value);
+                if (fields.get(index).performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, text)) return;
+            }
+            SystemClock.sleep(180);
+        }
+        throw new AssertionError("Could not enter text into field " + index);
+    }
+
+    private static void collectFields(AccessibilityNodeInfo node, List<AccessibilityNodeInfo> fields) {
+        if (node == null) return;
+        if (node.isEditable() && node.isVisibleToUser()) fields.add(node);
+        for (int i = 0; i < node.getChildCount(); i++) collectFields(node.getChild(i), fields);
+    }
+
+    private void waitPackage(String expected) {
+        long until = SystemClock.uptimeMillis() + UI_TIMEOUT_MS;
+        while (SystemClock.uptimeMillis() < until) {
+            AccessibilityNodeInfo root = ui.getRootInActiveWindow();
+            if (root != null && root.getPackageName() != null && expected.contentEquals(root.getPackageName())) return;
+            SystemClock.sleep(180);
+        }
+        throw new AssertionError("Expected foreground package " + expected);
+    }
+
+    private void expect(String label) {
+        waitNode(label, false);
+    }
+
+    private void expectContaining(String label) {
+        waitNode(label, true);
+    }
+
+    private void tap(String label) {
+        click(waitNode(label, false), label);
+    }
+
+    private void tapWithScroll(String label) {
+        for (int i = 0; i < 6; i++) {
+            AccessibilityNodeInfo root = ui.getRootInActiveWindow();
+            AccessibilityNodeInfo target = find(root, label, false);
+            if (target != null) {
+                click(target, label);
+                return;
+            }
+            AccessibilityNodeInfo scroll = findScrollable(root);
+            if (scroll != null) scroll.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD);
+            SystemClock.sleep(400);
+        }
+        tap(label);
+    }
+
+    private void click(AccessibilityNodeInfo node, String label) {
+        for (AccessibilityNodeInfo current = node; current != null; current = current.getParent()) {
+            if (current.isClickable() && current.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return;
+        }
+        throw new AssertionError("Could not click " + label);
+    }
+
+    private AccessibilityNodeInfo waitNode(String label, boolean partial) {
+        long until = SystemClock.uptimeMillis() + UI_TIMEOUT_MS;
+        while (SystemClock.uptimeMillis() < until) {
+            AccessibilityNodeInfo node = find(ui.getRootInActiveWindow(), label, partial);
+            if (node != null) return node;
+            SystemClock.sleep(180);
+        }
+        throw new AssertionError("Expected visible label " + label);
+    }
+
+    private static AccessibilityNodeInfo find(AccessibilityNodeInfo node, String label, boolean partial) {
+        if (node == null) return null;
+        if (node.isVisibleToUser() && (matches(node.getText(), label, partial)
+                || matches(node.getContentDescription(), label, partial))) return node;
+        for (int i = 0; i < node.getChildCount(); i++) {
+            AccessibilityNodeInfo child = find(node.getChild(i), label, partial);
+            if (child != null) return child;
+        }
+        return null;
+    }
+
+    private static boolean matches(CharSequence value, String label, boolean partial) {
+        if (value == null) return false;
+        String text = value.toString().toLowerCase(Locale.ROOT);
+        String expected = label.toLowerCase(Locale.ROOT);
+        return partial ? text.contains(expected) : text.equals(expected) || text.startsWith(expected + ", ");
+    }
+
+    private static AccessibilityNodeInfo findScrollable(AccessibilityNodeInfo node) {
+        if (node == null) return null;
+        if (node.isVisibleToUser() && node.isScrollable()) return node;
+        for (int i = 0; i < node.getChildCount(); i++) {
+            AccessibilityNodeInfo child = findScrollable(node.getChild(i));
+            if (child != null) return child;
+        }
+        return null;
+    }
+
+    private String visibleLabels() {
+        if (ui == null) return "";
+        StringBuilder labels = new StringBuilder();
+        collectLabels(ui.getRootInActiveWindow(), labels);
+        return labels.toString();
+    }
+
+    private static void collectLabels(AccessibilityNodeInfo node, StringBuilder result) {
+        if (node == null || result.length() >= 3000) return;
+        if (node.isVisibleToUser() && node.getText() != null) result.append(node.getText()).append(" | ");
+        for (int i = 0; i < node.getChildCount(); i++) collectLabels(node.getChild(i), result);
+    }
+
+    private void pass(String name) {
+        passed++;
+        Bundle progress = new Bundle();
+        report(progress, "PASS " + name);
+        sendStatus(1, progress);
+    }
+
+    private static void report(Bundle bundle, String text) {
+        bundle.putString("stream", "\n" + text + "\n");
+    }
+
+}

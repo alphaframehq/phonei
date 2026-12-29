@@ -52,6 +52,42 @@ public class CommandTest {
         check("কেমেৰা খোলক","CAMERA:0");
         check("timer ৫ min","TIMER:5");
         check("કેમેરા ખોલો and call","UNKNOWN:0");
+        check("wifi ki settings kholo","WIFI:0");
+        check("वाई-फ़ाई सेटिंग्स खोलें","WIFI:0");
+        check("phone settings kholo","SETTINGS:0");
+        check("Abre la calculadora","CALCULATOR:0");
+        check("abre los ajustes","SETTINGS:0");
+        check("temporizador de 5 minutos","TIMER:5");
+        check("busca Museo del Prado","SEARCH:0");
+        check("ouvre la calculatrice","CALCULATOR:0");
+        check("minuteur de 7 minutes","TIMER:7");
+        check("carte de Lyon","MAP:0");
+        check("öffne die einstellungen","SETTINGS:0");
+        check("timer für 8 minuten","TIMER:8");
+        check("suche nach Café Berlin","SEARCH:0");
+        check("abra a câmera","CAMERA:0");
+        check("temporizador de 12 minutos","TIMER:12");
+        check("pesquise por Museu do Amanhã","SEARCH:0");
+        check("افتح الإعدادات","SETTINGS:0");
+        check("مؤقت لمدة ٥ دقائق","TIMER:5");
+        check("خريطة القاهرة","MAP:0");
+        check("buka kalkulator","CALCULATOR:0");
+        check("timer 9 menit","TIMER:9");
+        check("cari Jakarta","SEARCH:0");
+        check("設定を開く","SETTINGS:0");
+        check("５分のタイマー","TIMER:5");
+        check("東京の地図","MAP:0");
+        check("no abras la calculadora","UNKNOWN:0");
+        check("minuteur de 181 minutes","UNKNOWN:0");
+        check("مؤقت لمدة ٠ دقائق","UNKNOWN:0");
+        check("buka kamera lalu kirim sms","UNKNOWN:0");
+        if(!Command.parse("pesquise por Museu do Amanhã").arg.equals("Museu do Amanhã"))
+            throw new AssertionError("global search preserves typed query");
+        if(!LanguageEngine.detect("abre los ajustes","English").equals("es")
+            || !LanguageEngine.detect("temporizador de 5 minutos","Auto").equals("Auto")
+            || !LanguageEngine.speechTag("ja").equals("ja-JP")) throw new AssertionError("global locale routing");
+        if(Command.safeCloudCandidate("mi contraseña es privada")
+            || Command.safeCloudCandidate("パスワードは秘密")) throw new AssertionError("global secret filter");
         if(!LanguageEngine.detect("hola amigos","Auto").equals("Auto"))throw new AssertionError("ambiguous Latin script");
         String votes="";
         for(int i=0;i<3;i++)votes=PreferenceProfile.add(votes,"Hinglish",PreferenceProfile.LANGUAGES);

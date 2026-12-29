@@ -125,7 +125,7 @@ public class MainActivity extends Activity {
     void base(String title,boolean home){
         colors();
         LinearLayout shell=vertical();shell.setGravity(Gravity.CENTER_HORIZONTAL);shell.setBackgroundColor(bg);
-        root=vertical();root.setBackgroundColor(bg);root.setLayoutDirection(uiLanguage().equals("ur")&&uiPack.installed("ur")?View.LAYOUT_DIRECTION_RTL:View.LAYOUT_DIRECTION_LTR);
+        root=vertical();root.setBackgroundColor(bg);root.setLayoutDirection((uiLanguage().equals("ur")||uiLanguage().equals("ar"))&&uiPack.installed(uiLanguage())?View.LAYOUT_DIRECTION_RTL:View.LAYOUT_DIRECTION_LTR);
         int gutter=dp(UiDesign.horizontalGutter(availableWidth()));
         root.setPadding(gutter,dp(10),gutter,dp(10));
         shell.setOnApplyWindowInsetsListener((v,i)->{
@@ -377,7 +377,8 @@ public class MainActivity extends Activity {
             String observed=LanguageEngine.detect(raw,"Auto");
             if(!observed.equals("Auto"))sessionLanguage=observed;
             // Learn only clear natural-language examples; don't inspect shared pages or private commands.
-            if(Command.safeCloudCandidate(raw)&&raw.length()>=8&&!raw.contains("://")&&raw.trim().split("\\s+").length>=2)
+            if(Command.safeCloudCandidate(raw)&&!raw.contains("://")
+                    && (GlobalCommands.supportsLanguage(observed) || (raw.length()>=8&&raw.split("\\s+").length>=2)))
                 store.observeLanguage(observed);
             if(!previous.equals(uiLanguage()))home();
         }

@@ -2,16 +2,17 @@
 
 Voice-first, device-first Android assistant. The cloud gateway handles text intelligence and fixed UI localization only. The device owns execution, permissions, local history, learned routes, preferences, voice and web requests.
 
-## Current source-only UX milestone
-The approved orb/home design, separate device/research/automation workspaces, focused voice state, engine-first settings and adaptive layout tokens are now in source. Routing and intent creation are separate from screen composition. See [research, architecture and validation gates](docs/UX-ARCHITECTURE.md) and [interactive design reference](docs/design/phonei-ui-preview.html). The last packaged artifact remains v0.3; this revision has not been packaged or run on a physical phone.
+## Android source and verification
+The approved orb/home design, separate device/research/automation workspaces, focused voice state, engine-first settings and adaptive layout tokens are now in source. Routing and intent creation are separate from screen composition. See [research, architecture and validation gates](docs/UX-ARCHITECTURE.md) and [interactive design reference](docs/design/phonei-ui-preview.html). The last distributed APK is v0.3 dev. CI prepares temporary emulator packages for the current source.
 
-Verify source without packaging: `ANDROID_HOME=/path/to/sdk bash check.sh`. Main branch CI performs source-only verification.
+Verify source without packaging: `ANDROID_HOME=/path/to/sdk bash check.sh`. CI runs core, gateway and Android source checks plus on-device instrumentation on API 30 and 36 emulators.
 
 ## Existing v0.3 foundation, retained in source
-- Native chat, 6 functional settings categories, system/light/dark themes, separate app UI/AI reply/voice languages. English and Hindi UI built in; Hinglish uses mixed Roman Hindi/English labels. 14 explicit languages plus Auto; 11 additional UI locales use versioned AI-translated data-only packs, explicitly downloaded through a configured gateway. Cached packs work offline; English fallback before installation. System dialogs and some technical labels retain OS/English text.
+- Native chat, 6 functional settings categories, system/light/dark themes, separate app UI/AI reply/voice languages. English and Hindi UI built in; Hinglish uses mixed Roman Hindi/English labels. 21 explicit language options plus Auto. The 18 additional UI locales use versioned AI-translated data-only packs, explicitly downloaded through a configured gateway. Cached packs work offline; English fallback before installation. System dialogs and some technical labels retain OS/English text.
 - Local language/script heuristics; Android 14+ recognition language detection/switch requests when the installed on-device service supports them. Optional installed non-network TTS. Auto reply mode asks the model to match the latest prompt; explicit language overrides available.
 - Local adaptive preference profile: bounded votes for language and frequent safe actions; stable preferences influence Auto UI/voice and show a suggested shortcut. No raw text or learning telemetry uploaded. Reset/disable under Memory & learning. Fuzzy taught-route matching suggests only; repeated user-confirmed routine failures suppress fuzzy suggestions, not explicitly taught routes.
 - Deterministic English/Hindi/Hinglish commands and a small exact regional-language grammar: camera, calculator, settings, weather and cancel in supported Indian scripts. Alarm/timer, Wi-Fi/Bluetooth, display, sound, battery, Phonei notification, storage, date/time, data usage, search, HTTPS link, maps, dialer and SMS composer. All actions use native Android handoffs with review.
+- Global offline command modules match supported phrases in Spanish, French, German, Portuguese, Arabic, Indonesian and Japanese. Each covers settings, camera, calculator, Wi-Fi, weather, cancel, timers, search and map lookup in supported forms. Phonei can match commands in any module for each request. Teach additional local phrases under Action engine.
 - Teach phrases and 1–5 step offline routines; review every step and explicitly confirm its result. No automatic replay after restart. No AI-generated executable actions.
 - `read https://example.org` fetches one approved static public HTTPS text/HTML document on the phone network. Bounded plain-text preview; no scripts, login, cookies intentionally supplied by Phonei, resources or redirects. Public-host checks are best-effort; this is not a full browser, anti-bot workaround or authenticated browsing agent. Selected prefix can be prepared for AI analysis after separate user consent. Shared text and reader content never enter the action parser.
 - Personal wake prototype: enroll three acoustic feature samples, then tap Hey Phonei for a bounded (60-second) foreground template detector. No raw audio retained. On match, supported on-device one-shot speech recognition opens a transcript for review. No speaker authentication, production accuracy, background/screen-off availability or physical-device verification claimed.
@@ -19,7 +20,7 @@ Verify source without packaging: `ANDROID_HOME=/path/to/sdk bash check.sh`. Main
 
 Play and Direct have separate debug package IDs and the same current capabilities. No accessibility automation, ADB provisioning, notification reading, hidden recording, payment automation or security bypass. No public backend or live provider credentials provisioned.
 
-## Build — only when packaging is explicitly requested
+## Build and emulator tests
 JDK 17/21, Android SDK 36, build-tools 36.0.0, ZIP, Python 3 and Bash. Run `bash build.sh` with ANDROID_HOME set. Outputs build/play.apk and build/direct.apk. The script runs pure Java regression checks, verifies the generated UI catalog, compiles, signs with a local development key and verifies permissions/signatures. Minimum Android 8 (API 26); runtime features vary by device. Keep release keys separate.
 
 Run `python3 scripts/ui_catalog.py` after edits to literal UI labels; `--check` verifies the committed catalog. Deploy the same version of assets/ui_catalog.json with backend/server.py.

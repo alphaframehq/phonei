@@ -15,7 +15,7 @@ Product decisions: cloud AI default with explicit data-sharing control; optional
 | 8 | Verified offline skills, scheduling, teach-by-demonstration | Initial 1–5 step safe routines and local result feedback built; automatic learning, recovery, timers/triggers pending |
 | 9 | Optional local models, mini expert routing and versioned packs | Fixed catalog UI data packs cache offline; local model runtime, signed expert pack lifecycle and benchmarks pending |
 | 10 | Privacy-preserving collective learning | Pending explicit opt-in, minimal aggregated feedback, poisoning defense, training and evaluation, controlled signed rollout |
-| 11 | Security, cross-device optimization, store release | Pending physical matrix, CI, privacy/reporting requirements, repeatable build and signed distribution |
+| 11 | Security, cross-device optimization, store release | Emulator matrix in CI. Physical devices, privacy/reporting, release signing and distribution pending |
 
 Keep product UI focused. Features without implementation cannot be shown as working. The user controls sensitive handoffs and system permission decisions. AI output, browser text and feedback are untrusted inputs. Learned workflows and expert packs are data, cannot change executable code, safety rules or OS permissions. Personal memory stays on-device; collective training needs separate opt-in. No financial automation. Avoid hidden recording or automatic privileged shell operations. Do not advertise banking-block bypass. Device compatibility and Play eligibility must be checked against actual platform policies before release.
 

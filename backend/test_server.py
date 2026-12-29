@@ -69,6 +69,14 @@ class GatewayTest(unittest.TestCase):
         with self.assertRaises(InputError):validate_request(p)
     def test_unicode_sensitive(self):
         self.assertEqual(self.request(body=self.payload("code ১২৩৪৫৬"))[0],400)
+    def test_global_language_secrets(self):
+        for language, text in [("es", "mi contraseña es privada"), ("ar", "هذه كلمة المرور"),
+                               ("ja", "パスワードは秘密です")]:
+            p = self.payload(text)
+            p["language"] = language
+            self.assertEqual(self.request(body=p)[0], 400)
+        self.assertEqual(self.fake.calls, [])
+
     def test_localization_fixed_catalog(self):
         p=self.payload(CATALOG["version"]+":0");p["language"]="ta"
         status,body=self.request("/v1/ai/localize",p);self.assertEqual(status,200)

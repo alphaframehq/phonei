@@ -3,8 +3,8 @@ package com.phonei.app;
 import java.util.*;
 /** Device-only language preference, script detection, and locale mapping. No network. */
 final class LanguageEngine {
-    static final String[] CODES={"Auto","English","Hindi","Hinglish","bn","mr","gu","ta","te","kn","ml","pa","ur","or","as"};
-    static final String[] NAMES={"Auto","English","हिन्दी · Hindi","Hinglish","বাংলা · Bengali","मराठी · Marathi","ગુજરાતી · Gujarati","தமிழ் · Tamil","తెలుగు · Telugu","ಕನ್ನಡ · Kannada","മലയാളം · Malayalam","ਪੰਜਾਬੀ · Punjabi","اردو · Urdu","ଓଡ଼ିଆ · Odia","অসমীয়া · Assamese"};
+    static final String[] CODES={"Auto","English","Hindi","Hinglish","bn","mr","gu","ta","te","kn","ml","pa","ur","or","as","es","fr","de","pt","ar","id","ja"};
+    static final String[] NAMES={"Auto","English","हिन्दी · Hindi","Hinglish","বাংলা · Bengali","मराठी · Marathi","ગુજરાતી · Gujarati","தமிழ் · Tamil","తెలుగు · Telugu","ಕನ್ನಡ · Kannada","മലയാളം · Malayalam","ਪੰਜਾਬੀ · Punjabi","اردو · Urdu","ଓଡ଼ିଆ · Odia","অসমীয়া · Assamese","Español","Français","Deutsch","Português","العربية","Bahasa Indonesia","日本語"};
     static final Set<String> ROMAN_HINDI=new HashSet<>(Arrays.asList("karo","kholo","lagao","baje","chahiye","kaise","kya","mera","meri","mujhe","hai","hain","batao","dikhao","krna","krdo","karna","aaj","kal","abhi","samay","subah","shaam","ruko","liye","mein","nahi","sakta"));
     static String canonical(String value){
         if(value==null)return "Auto";
@@ -17,6 +17,10 @@ final class LanguageEngine {
     static String name(String code){int n=Arrays.asList(CODES).indexOf(canonical(code));return NAMES[n];}
     static String detect(String raw,String fallback){
         if(raw==null||raw.trim().isEmpty())return canonical(fallback);
+        String sample = raw.trim();
+        String commandText = sample.replaceFirst("(?i)^(?:hey phonei|हे फोनी)[, ]+","");
+        GlobalCommands.Match command = GlobalCommands.match(Command.normalize(sample), commandText);
+        if (command != null && !command.language.equals("Auto")) return command.language;
         String[] codes={"Hindi","bn","gu","ta","te","kn","ml","pa","ur","or"};
         int[] counts=new int[codes.length];int latin=0;
         for(int i=0;i<raw.length();i++){
@@ -57,6 +61,13 @@ final class LanguageEngine {
         switch(canonical(code)){
             case "Hindi":case "Hinglish":return Locale.forLanguageTag("hi-IN");
             case "English":case "Auto":return Locale.forLanguageTag("en-IN");
+            case "es": return Locale.forLanguageTag("es-ES");
+            case "fr": return Locale.forLanguageTag("fr-FR");
+            case "de": return Locale.forLanguageTag("de-DE");
+            case "pt": return Locale.forLanguageTag("pt-BR");
+            case "ar": return Locale.forLanguageTag("ar-SA");
+            case "id": return Locale.forLanguageTag("id-ID");
+            case "ja": return Locale.forLanguageTag("ja-JP");
             default:return Locale.forLanguageTag(code+"-IN");
         }
     }

@@ -10,7 +10,7 @@ compile(){
   else javac -source 8 -target 8 "$@"; fi
 }
 base=src/com/phonei/app
-compile -encoding UTF-8 -d "$out/tests" "$base"/{Command,LanguageEngine,PreferenceProfile,WakeFeatures,LocalLexicon,RouteBook,WorkflowSession,DeviceHandoff,ResearchPage,ActionApproval,RequestRouter,UiDesign,PageTrail}.java CommandTest.java SourceCheckTest.java
+compile -encoding UTF-8 -d "$out/tests" "$base"/{Command,LanguageEngine,PreferenceProfile,WakeFeatures,LocalLexicon,GlobalCommands,RouteBook,WorkflowSession,DeviceHandoff,ResearchPage,ActionApproval,RequestRouter,UiDesign,PageTrail}.java CommandTest.java SourceCheckTest.java
 java -cp "$out/tests" com.phonei.app.CommandTest
 java -cp "$out/tests" com.phonei.app.SourceCheckTest
 if [ -n "${ANDROID_HOME:-}" ]; then

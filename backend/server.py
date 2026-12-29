@@ -23,7 +23,9 @@ ROLES = {
 }
 LANGUAGE_NAMES = {"English":"English","Hindi":"Hindi","Hinglish":"Roman-script Hindi mixed with English",
                   "bn":"Bengali","mr":"Marathi","gu":"Gujarati","ta":"Tamil","te":"Telugu","kn":"Kannada",
-                  "ml":"Malayalam","pa":"Punjabi (Gurmukhi)","ur":"Urdu","or":"Odia","as":"Assamese"}
+                  "ml":"Malayalam","pa":"Punjabi (Gurmukhi)","ur":"Urdu","or":"Odia","as":"Assamese",
+                  "es":"Spanish","fr":"French","de":"German","pt":"Portuguese","ar":"Arabic",
+                  "id":"Indonesian","ja":"Japanese"}
 LANGUAGES = {code: "Reply in "+name+". Preserve names and quoted strings." for code,name in LANGUAGE_NAMES.items()}
 LANGUAGES["Auto"] = "Match the user's language and script, including mixed languages and Roman-script Hinglish. If ambiguous, ask."
 CATALOG = json.loads((Path(__file__).resolve().parent.parent/"assets/ui_catalog.json").read_text(encoding="utf-8"))
@@ -47,7 +49,7 @@ def validate_translations(answer, chunk):
         return json.dumps(result,ensure_ascii=False)
     except (ValueError, TypeError) as exc:
         raise ProviderError("Invalid localization result") from exc
-PRIVATE = re.compile(r"\b(?:otp|password|passcode|pin|upi|banking|bank account|credit card|debit card|cvv|aadhaar)\b|आधार|पासवर्ड|ओटीपी|पिन|भुगतान|[0-9](?:[0-9 ()-]*[0-9]){5,}", re.I)
+PRIVATE = re.compile(r"\b(?:otp|password|passcode|pin|upi|banking|bank account|credit card|debit card|cvv|aadhaar)\b|आधार|पासवर्ड|ओटीपी|पिन|भुगतान|contraseña|mot de passe|passwort|senha|كلمة المرور|kata sandi|パスワード|[0-9](?:[0-9 ()-]*[0-9]){5,}", re.I)
 
 
 class InputError(Exception):

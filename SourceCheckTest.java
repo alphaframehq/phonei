@@ -97,6 +97,12 @@ public final class SourceCheckTest {
             "excerpt limit and selection preserve surrogate pairs");
         check(ResearchPage.mediaType("Text/HTML; charset=UTF-8").equals("text/html")
             && !ResearchPage.mediaType("text/html-extra").equals("text/html"),"exact media type parsing");
+        routes.put("शुरू काम", "Open Wi-Fi settings; abre los ajustes");
+        RequestRouter.Decision mixedRoutine = plan("शुरू काम",false,routes,true,false);
+        check(mixedRoutine.route==RequestRouter.Route.ROUTINE_REVIEW && mixedRoutine.steps.size()==2
+            && mixedRoutine.steps.get(1).kind==Command.Kind.SETTINGS,"personal phrase resolves a mixed-language local routine");
+        check(plan("abre los ajustes",true,routes,false,true).route==RequestRouter.Route.CLOUD_ANALYSIS,
+            "matching a global phrase cannot execute when received as shared content");
         PageTrail nav=new PageTrail();
         nav.go("settings");nav.go("browser");nav.go("research");
         check(nav.back().equals("browser"),"workspace back returns to origin");

@@ -33,6 +33,7 @@ final class Command {
         if(text==null || text.length()>2000)return unknown();
         String s=normalize(text);
         Command localized=LocalLexicon.match(s);if(localized!=null)return localized;
+        String raw=text.trim().replaceFirst("(?i)^(?:hey phonei|हे फोनी)[, ]+","");
         if(s.matches("cancel|stop|रुको|ruko|cancel karo")) return new Command(Kind.CANCEL,0);
         if(s.matches("(?:open )?(?:wi-fi|wifi|वाईफाई|वाई-फाई) settings(?: kholo| खोलो)?")) return new Command(Kind.WIFI,0);
         if(s.matches("(?:open )?(?:calculator|कैलकुलेटर)(?: kholo| खोलो)?")) return new Command(Kind.CALCULATOR,0);
@@ -47,7 +48,6 @@ final class Command {
         if(s.matches("(?:open )?(?:data usage|mobile data) settings(?: kholo| खोलो)?|डेटा सेटिंग्स खोलो"))return new Command(Kind.DATA_USAGE,0);
         if(s.matches("(?:open )?(?:camera|कैमरा)(?: kholo| खोलो)?")) return new Command(Kind.CAMERA,0);
         if(s.matches("(?:open )?(?:weather|मौसम)(?: app| kholo| खोलो)?")) return new Command(Kind.WEATHER,0);
-        String raw=text.trim().replaceFirst("(?i)^(?:hey phonei|हे फोनी)[, ]+","");
         Matcher sms=SMS.matcher(raw);
         if(sms.matches()){String n=phone(sms.group(1));if(!n.isEmpty())return new Command(Kind.SMS,0,n,sms.group(2));}
         Matcher d=DIAL.matcher(s);
@@ -78,7 +78,8 @@ final class Command {
             } else if(h>=1 && h<=12 && (m.group(3)==null||m.group(2).length()!=2)) return unknown();
             if(h<24 && min<60) return new Command(Kind.ALARM,h*60+min);
         }
-        return unknown();
+        GlobalCommands.Match global = GlobalCommands.match(s, raw);
+        return global == null ? unknown() : global.command;
     }
     static boolean safeWebUrl(String text){
         if(text.length()>1000)return false;
@@ -101,7 +102,7 @@ final class Command {
     static boolean safeCloudCandidate(String raw){
         // Deliberately conservative filter. User still sees and approves the exact payload.
         String s=normalize(raw);
-        return !s.matches("(?s).*(?:otp|password|passcode|pin\\b|upi|banking|bank account|credit card|debit card|cvv|aadhaar|आधार|पासवर्ड|ओटीपी|पिन|भुगतान).*")
+        return !s.matches("(?s).*(?:otp|password|passcode|pin\\b|upi|banking|bank account|credit card|debit card|cvv|aadhaar|आधार|पासवर्ड|ओटीपी|पिन|भुगतान|contraseña|mot de passe|passwort|senha|كلمة المرور|kata sandi|パスワード).*")
             && !s.matches("(?s).*[0-9](?:[0-9 ()-]*[0-9]){5,}.*");
     }
     private static Command unknown(){ return new Command(Kind.UNKNOWN,0); }

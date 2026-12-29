@@ -49,3 +49,14 @@ Synthetic wake fixtures validate the feature algorithm, not keyword accuracy. Ne
 - Long-press and select a short range away from the top of the preview. Verify the editable draft contains that range. Narrow any selection over 2,000 characters and check that an existing draft is replaced only after confirmation.
 - Try a redirect, a non-text response and a document beyond the 512 KiB fetch limit. Confirm the reader explains the result and offers a separately reviewed source handoff.
 - Inspect the cloud consent and a staging payload. The consent can display the local source host, while the request text contains only the approved excerpt. A command-shaped excerpt stays in analysis mode.
+
+## Emulator instrumentation
+
+CI installs a development APK and a separately signed test APK on an API 30 and API 36 emulator. The same development key signs both for each job. The script requires an emulator serial and confirms four scenarios through the installed app UI.
+
+1. Home, research and settings navigation.
+2. Multilingual phrase entry and action review in Spanish, Hinglish, Hindi, Japanese and Arabic.
+3. Real Android Settings launches, Allow once, Always allow, shared-text isolation and individual grant revocation.
+4. Teaching a local Hindi routine with English and Spanish steps, then verifying step confirmation and stopping the routine.
+
+Run the suite against a dedicated emulator with `ANDROID_SERIAL=emulator-5554 bash scripts/emulator-smoke.sh`. The script resets Phonei app data on that emulator. Build-only validation uses `bash scripts/emulator-smoke.sh --build-only`. Physical microphone, recognition accuracy, wake, web and live AI provider checks require separate environments.
