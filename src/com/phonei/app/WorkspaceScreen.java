@@ -21,7 +21,11 @@ final class WorkspaceScreen {
                     draft(a,"☼",a.tr("Display","डिस्प्ले"),a.tr("Brightness and screen settings","चमक और स्क्रीन सेटिंग्स"),"Open display settings",UiDesign.Tone.DEVICE),
                     draft(a,"♪",a.tr("Sound","आवाज़"),a.tr("Volume and sound settings","वॉल्यूम और आवाज़ सेटिंग्स"),"Open sound settings",UiDesign.Tone.DEVICE),
                     draft(a,"▰",a.tr("Battery","बैटरी"),a.tr("Open battery settings","बैटरी सेटिंग्स खोलें"),"Open battery settings",UiDesign.Tone.DEVICE),
-                    draft(a,"⌑",a.tr("Storage","स्टोरेज"),a.tr("Open storage settings","स्टोरेज सेटिंग्स खोलें"),"Open storage settings",UiDesign.Tone.DEVICE));
+                    draft(a,"⌑",a.tr("Storage","स्टोरेज"),a.tr("Open storage settings","स्टोरेज सेटिंग्स खोलें"),"Open storage settings",UiDesign.Tone.DEVICE),
+                    draft(a,"◷",a.tr("Date & time","तारीख और समय"),a.tr("Open date and time settings","समय सेटिंग्स खोलें"),"Open date and time settings",UiDesign.Tone.DEVICE),
+                    draft(a,"↗",a.tr("Data usage","डेटा उपयोग"),a.tr("Open data usage settings","डेटा सेटिंग्स खोलें"),"Open data usage settings",UiDesign.Tone.DEVICE),
+                    draft(a,"✳",a.tr("Phonei notifications","Phonei नोटिफिकेशन"),a.tr("Open Phonei notification settings","Phonei नोटिफिकेशन सेटिंग्स खोलें"),"Open notification settings",UiDesign.Tone.DEVICE),
+                    draft(a,"◇",a.tr("System settings","सिस्टम सेटिंग्स"),a.tr("Open system settings","सिस्टम सेटिंग्स खोलें"),"Open settings",UiDesign.Tone.DEVICE));
                 ScreenWidgets.group(a,a.content,a.tr("Tools","उपकरण"));
                 ScreenWidgets.tiles(a,a.content,
                     draft(a,"◷",a.tr("Alarm","अलार्म"),a.tr("Edit a sample alarm time","अलार्म का समय बदलें"),"Set an alarm for 7 AM",UiDesign.Tone.DEVICE),
@@ -45,7 +49,7 @@ final class WorkspaceScreen {
                 ScreenWidgets.cards(a,a.content,
                     new ScreenWidgets.Card("↗",a.tr("Read a public page","सार्वजनिक पेज पढ़ें"),a.tr("HTTPS text preview on this phone","इस फ़ोन पर HTTPS टेक्स्ट देखें"),UiDesign.Tone.RESEARCH,()->askUrl(a)),
                     draft(a,"☁",a.tr("Weather","मौसम"),a.tr("Open weather search, not a live reading","मौसम खोज खोलें, लाइव रीडिंग नहीं"),"Weather",UiDesign.Tone.RESEARCH),
-                    new ScreenWidgets.Card("⌖",a.tr("Directions","दिशाएँ"),a.tr("Open your maps app","मैप ऐप खोलें"),UiDesign.Tone.RESEARCH,()->askPlace(a)));
+                    new ScreenWidgets.Card("⌖",a.tr("Find a place","जगह खोजें"),a.tr("Look up a place in your maps app","मैप ऐप में जगह खोजें"),UiDesign.Tone.RESEARCH,()->askPlace(a)));
                 a.label(a.content,a.tr("Pages and search requests use your phone connection. Send selected text to AI only after review.","पेज और खोज अनुरोध फ़ोन के कनेक्शन से चलते हैं। चुना टेक्स्ट जाँच के बाद ही AI को भेजें।"),14,a.muted);
                 break;
             default:

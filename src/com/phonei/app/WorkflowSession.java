@@ -17,7 +17,11 @@ final class WorkflowSession {
     boolean awaiting(){return !done()&&waiting;}
     boolean done(){return cancelled||index>=steps.size();}
     boolean complete(){return !cancelled&&index>=steps.size();}
-    void handedOff(){if(next()!=null)waiting=true;}
+    boolean recordHandoff(Command reviewedStep, DeviceHandoff.Outcome outcome) {
+        if (reviewedStep == null || next() != reviewedStep || outcome != DeviceHandoff.Outcome.OPENED) return false;
+        waiting = true;
+        return true;
+    }
     boolean confirmResult(boolean ok){
         if(!awaiting())return false;
         if(!ok){cancel();return false;}

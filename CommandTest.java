@@ -81,10 +81,10 @@ public class CommandTest {
         if(steps.size()!=3||RouteBook.steps("Open calculator;send OTP").size()!=0||RouteBook.steps("Open calculator;").size()!=0) throw new AssertionError("routine validation");
         WorkflowSession run=new WorkflowSession("morning",steps);
         if(run.confirmResult(true)||run.next().kind!=Command.Kind.WIFI) throw new AssertionError("premature confirmation");
-        run.handedOff();
+        run.recordHandoff(run.next(), DeviceHandoff.Outcome.OPENED);
         if(run.next()!=null||!run.awaiting())throw new AssertionError("must await verification");
         if(!run.confirmResult(true)||run.next().kind!=Command.Kind.CALCULATOR)throw new AssertionError("next step");
-        run.handedOff();run.confirmResult(false);
+        run.recordHandoff(run.next(), DeviceHandoff.Outcome.OPENED);run.confirmResult(false);
         if(!run.done()||run.complete()||run.next()!=null)throw new AssertionError("failed step");
         System.out.println(count+" parser checks + language, preference, wake features, alias, workflow and privacy checks passed");
     }

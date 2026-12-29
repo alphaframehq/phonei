@@ -24,6 +24,34 @@ public final class SourceCheckTest {
         check(plan("focus modes",false,routes,true,false).route==RequestRouter.Route.SUGGESTION_REVIEW,"fuzzy route review only");
         check(plan("focus modes",true,routes,false,true).route==RequestRouter.Route.CLOUD_ANALYSIS,"shared fuzzy alias safe");
         check(plan("focus mode",false,routes,true,false).steps.size()==2,"ordered typed routine");
+        Command weather=Command.parse("Weather");
+        Command lookUp=Command.parse("Search for parks & cafés #nearby");
+        Command map=Command.parse("Map नई दिल्ली & आस-पास");
+        check(DeviceHandoff.webAlternative(weather,DeviceHandoff.Outcome.NO_HANDLER)
+            .equals("https://www.google.com/search?q=weather"),"weather missing handler offers a web link");
+        check(DeviceHandoff.webAlternative(lookUp,DeviceHandoff.Outcome.NO_HANDLER)
+            .equals("https://www.google.com/search?q=parks+%26+caf%C3%A9s+%23nearby"),"search encodes reserved characters");
+        String mapsLink=DeviceHandoff.webAlternative(map,DeviceHandoff.Outcome.NO_HANDLER);
+        check(mapsLink.startsWith("https://www.google.com/maps/search/?api=1&query=%E0%A4")
+            && mapsLink.contains("+%26+"),"map fallback encodes Unicode and keeps the destination fixed");
+        check(DeviceHandoff.webAlternative(map,DeviceHandoff.Outcome.BLOCKED)==null,"Android block never offers web fallback");
+        check(DeviceHandoff.webAlternative(weather,DeviceHandoff.Outcome.OPENED)==null,"successful native action offers no replacement");
+        check(DeviceHandoff.webAlternative(Command.parse("Call 1234567890"),DeviceHandoff.Outcome.NO_HANDLER)==null,
+            "dial data never gets a web fallback");
+        WorkflowSession weatherRoutine=new WorkflowSession("Morning",Arrays.asList(weather,Command.parse("Open camera")));
+        check(!weatherRoutine.recordHandoff(weather,DeviceHandoff.Outcome.NO_HANDLER)
+            && weatherRoutine.next()==weather && !weatherRoutine.awaiting(),"missing handler keeps the same routine step pending");
+        check(!weatherRoutine.recordHandoff(weather,DeviceHandoff.Outcome.BLOCKED)
+            && !weatherRoutine.awaiting(),"blocked launch keeps the same routine step pending");
+        check(weatherRoutine.recordHandoff(weather,DeviceHandoff.Outcome.OPENED)
+            && weatherRoutine.awaiting() && weatherRoutine.ordinal()==1,"successful web launch waits for user confirmation");
+        check(!weatherRoutine.recordHandoff(weather,DeviceHandoff.Outcome.OPENED),"duplicate handoff does not change pending confirmation");
+        check(weatherRoutine.confirmResult(true) && weatherRoutine.next().kind==Command.Kind.CAMERA
+            && !weatherRoutine.recordHandoff(weather,DeviceHandoff.Outcome.OPENED),"confirmation advances and stale step cannot launch");
+        for(String shortcut:Arrays.asList("Open date and time settings","Open data usage settings","Open notification settings","Open settings")){
+            check(plan(shortcut,false,routes,true,false).route==RequestRouter.Route.ACTION_REVIEW,
+                "device shortcut reaches local review: "+shortcut);
+        }
         PageTrail nav=new PageTrail();
         nav.go("settings");nav.go("browser");nav.go("research");
         check(nav.back().equals("browser"),"workspace back returns to origin");
@@ -54,7 +82,7 @@ public final class SourceCheckTest {
             check(contrast(d.success,d.elevated)>=4.5,"ready readable");
             for(UiDesign.Tone tone:UiDesign.Tone.values())check(contrast(d.tint(tone),d.wash(tone))>=4.5,"tone contrast "+tone);
         }
-        System.out.println(count+" routing, adaptive-layout and palette contrast assertions passed");
+        System.out.println(count+" routing, handoff, navigation, layout and contrast assertions passed");
     }
     static double contrast(int a,int b){double x=lum(a),y=lum(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05);}
     static double lum(int value){return .2126*linear((value>>16)&255)+.7152*linear((value>>8)&255)+.0722*linear(value&255);}

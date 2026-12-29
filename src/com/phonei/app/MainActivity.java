@@ -316,6 +316,15 @@ public class MainActivity extends Activity {
         stopWake();
         String raw=input.getText().toString().trim();
         if(raw.isEmpty())return;
+        if(workflow!=null&&!workflow.done()){
+            if(!sharedDraft&&Command.parse(raw).kind==Command.Kind.CANCEL){
+                input.setText("");
+                cancelWorkflow();
+            }else{
+                append("assistant",tr("Finish or cancel your active routine first.","पहले सक्रिय रूटीन पूरी करें या रद्द करें।"));
+            }
+            return;
+        }
         stopSpeech();stopReading();
         input.setText("");((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(input.getWindowToken(),0);
         boolean analysis=sharedDraft;
@@ -327,11 +336,6 @@ public class MainActivity extends Activity {
             if(Command.safeCloudCandidate(raw)&&raw.length()>=8&&!raw.contains("://")&&raw.trim().split("\\s+").length>=2)
                 store.observeLanguage(observed);
             if(!previous.equals(uiLanguage()))home();
-        }
-        if(workflow!=null&&!workflow.done()){
-            if(!analysis&&Command.parse(raw).kind==Command.Kind.CANCEL)cancelWorkflow();
-            else append("assistant",tr("Finish or cancel your active routine first.","पहले सक्रिय रूटीन पूरी करें या रद्द करें।"));
-            return;
         }
         if(analysis){
             // Never parse or execute even a valid command contained in shared content.
@@ -394,26 +398,78 @@ public class MainActivity extends Activity {
     void review(Command c){
         if(c==null)return;
         if(c.kind==Command.Kind.READ_URL){readPage(c.arg);return;}
-        final WorkflowSession run=workflow;
-        DeviceActionFactory.Action action=DeviceActionFactory.create(c,getPackageName(),this::tr);
-        if(action==null)return;
-        final Intent intent=action.intent;String title=action.title;
-        String details=c.kind==Command.Kind.SMS?c.body:tr("Android will open the appropriate app. Check the result there.","Android संबंधित ऐप खोलेगा। परिणाम वहाँ देखें।");
-        activeDialog=dialogBuilder().setTitle(title).setMessage("Android handoff: "+c.kind.name()+"\n\n"+details)
+        WorkflowSession run = workflow;
+        DeviceActionFactory.Action action = DeviceActionFactory.create(c, getPackageName(), this::tr);
+        if (action == null) return;
+
+        String details = c.kind == Command.Kind.SMS
+            ? tr("Review the message in your SMS app before sending.","भेजने से पहले SMS ऐप में संदेश जाँचें।") + "\n\n" + c.body
+            : tr("Check the result in the app Android opens.","Android जो ऐप खोले उसमें परिणाम देखें।");
+        activeDialog = dialogBuilder().setTitle(action.title).setMessage(details)
             .setNegativeButton(tr("Cancel","रद्द"),(d,w)->append("assistant",tr("Cancelled.","रोक दिया।")))
             .setPositiveButton(safety("Continue","आगे बढ़ें"),(d,w)->{
-                if(!foreground||getSystemService(KeyguardManager.class).isDeviceLocked())return;
-                if(run!=null&&(workflow!=run||run.next()!=c))return;
-                try{startActivity(intent);store.observeAction(c.kind);if(run!=null)run.handedOff();append("assistant",tr("Request handed to Android. Check the other app.","अनुरोध Android को दिया। संबंधित ऐप में देखें।"));}
-                catch(ActivityNotFoundException|SecurityException e){
-                    if(c.kind==Command.Kind.SEARCH||c.kind==Command.Kind.WEATHER){
-                        try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://www.google.com/search?q="+Uri.encode(c.kind==Command.Kind.WEATHER?"weather":c.arg))));
-                            append("assistant",tr("Search opened in browser.","खोज ब्राउज़र में खुली।"));return;}catch(RuntimeException ignored){}
-                    }
-                    if(run!=null){run.cancel();workflow=null;}
-                    append("assistant",tr("No compatible app available for this request.","इस अनुरोध के लिए उपयुक्त ऐप नहीं है।"));
+                if (!canOpenReviewedAction(c, run)) return;
+
+                DeviceHandoff.Outcome outcome = launchDeviceIntent(action.intent);
+                String alternative = DeviceHandoff.webAlternative(c, outcome);
+                if (alternative != null) {
+                    reviewWebAlternative(c, run, alternative);
+                } else {
+                    reportHandoff(c, run, outcome);
                 }
-            }).create();activeDialog.show();
+            }).create();
+        activeDialog.show();
+    }
+
+    private boolean canOpenReviewedAction(Command command, WorkflowSession run) {
+        return foreground && page.equals("home") && !getSystemService(KeyguardManager.class).isDeviceLocked()
+            && workflow == run && (run == null || run.next() == command);
+    }
+
+    private DeviceHandoff.Outcome launchDeviceIntent(Intent intent) {
+        try {
+            startActivity(intent);
+            return DeviceHandoff.Outcome.OPENED;
+        } catch (ActivityNotFoundException e) {
+            return DeviceHandoff.Outcome.NO_HANDLER;
+        } catch (SecurityException e) {
+            return DeviceHandoff.Outcome.BLOCKED;
+        }
+    }
+
+    private void reviewWebAlternative(Command command, WorkflowSession run, String url) {
+        String query = command.kind == Command.Kind.WEATHER ? "weather" : command.arg;
+        String provider = command.kind == Command.Kind.MAP ? "Google Maps" : "Google Search";
+        activeDialog = dialogBuilder().setTitle(safety("Open on the web?","वेब पर खोलें?"))
+            .setMessage(tr("No app handled the original request. The web service below will receive this query if you continue.",
+                "मूल अनुरोध के लिए ऐप नहीं मिला। आगे बढ़ने पर नीचे की वेब सेवा को यह खोज मिलेगी।") + "\n\n"
+                + provider + " (www.google.com)\n" + query)
+            .setNegativeButton(tr("Cancel","रद्द"), (d,w)->{
+                if (workflow == run) reportHandoff(command, run, DeviceHandoff.Outcome.NO_HANDLER);
+            })
+            .setPositiveButton(safety("Open web link","वेब लिंक खोलें"), (d,w)->{
+                if (!canOpenReviewedAction(command, run)) return;
+                reportHandoff(command, run, launchDeviceIntent(new Intent(Intent.ACTION_VIEW, Uri.parse(url))));
+            }).create();
+        activeDialog.show();
+    }
+
+    private void reportHandoff(Command command, WorkflowSession run, DeviceHandoff.Outcome outcome) {
+        if (outcome == DeviceHandoff.Outcome.OPENED) {
+            if (run != null) run.recordHandoff(command, outcome);
+            store.observeAction(command.kind);
+            append("assistant",tr("Request handed to Android. Check the other app.","अनुरोध Android को दिया। संबंधित ऐप में देखें।"));
+            return;
+        }
+
+        String message = outcome == DeviceHandoff.Outcome.BLOCKED
+            ? tr("Android blocked this action.","Android ने यह कार्रवाई रोक दी।")
+            : tr("No compatible app available for this request.","इस अनुरोध के लिए उपयुक्त ऐप नहीं है।");
+        if (run != null) {
+            message += " " + tr("This step is pending. Review it again or cancel the routine.",
+                "यह चरण बाकी है। इसे फिर से देखें या रूटीन रद्द करें।");
+        }
+        append("assistant",message);
     }
 
     void cancelReader(){if(activeReader){activeReader=false;reader.cancel();if(send!=null)send.setText(tr("Send ↑","भेजें ↑"));}}
@@ -553,7 +609,13 @@ public class MainActivity extends Activity {
                 break;
             case "privacy":
                 base(tr("Permissions & privacy","अनुमतियाँ और गोपनीयता"),false);
-                row(tr("App permissions","ऐप अनुमतियाँ"),tr("Android app settings","Android ऐप सेटिंग्स"),()->startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+getPackageName()))));
+                row(tr("App permissions","ऐप अनुमतियाँ"),tr("Android app settings","Android ऐप सेटिंग्स"),()->{
+                    DeviceHandoff.Outcome outcome = launchDeviceIntent(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.parse("package:"+getPackageName())));
+                    if (outcome != DeviceHandoff.Outcome.OPENED) {
+                        Toast.makeText(this,tr("Android app settings could not be opened.","Android ऐप सेटिंग्स नहीं खुल सकीं।"),Toast.LENGTH_SHORT).show();
+                    }
+                });
                 row(tr("Clear saved chats","सहेजी गई चैट मिटाएँ"),tr("Also clears current conversation","वर्तमान चैट भी मिटेगी"),()->dialogBuilder().setTitle(tr("Clear saved chats?","सहेजी गई चैट मिटाएँ?")).setNegativeButton(tr("Cancel","रद्द"),null).setPositiveButton(tr("Clear","मिटाएँ"),(d,w)->{store.clearHistory();store.set("currentChat","[]");messages=new JSONArray();}).show());
                 label(content,tr("No accessibility access, contact database access, automatic telemetry or notification reading in this build. AI text is sent only after confirmation.","इस बिल्ड में एक्सेसिबिलिटी, संपर्क डेटाबेस, टेलीमेट्री या नोटिफिकेशन पढ़ना नहीं है। AI टेक्स्ट पुष्टि के बाद ही भेजा जाता है।"),14,muted);
                 break;

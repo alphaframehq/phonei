@@ -28,3 +28,10 @@ Synthetic wake fixtures validate the feature algorithm, not keyword accuracy. Ne
 
 ## Source-only UX revision
 54 extra deterministic checks cover analysis-only routing, private-text boundaries, navigation restoration/back, screen-width breakpoints, device tile reflow, large fonts, and palette contrast. Java source type-check against API 36 passed without packaging. Preview HTML syntax checked; browser runtime not checked due local executable unavailable. Test restored home, task workspaces, focused voice, menu, six engine settings and real stored-routine detail on hardware before next APK.
+
+## Android handoff recovery
+
+- If Android cannot handle a search, weather or map request, review the displayed web provider and query, then open or cancel the link. If Android blocks a launch, show the blocked result. Android recommends attempting the intent and handling unavailable activities. [Android package visibility guidance](https://developer.android.com/training/package-visibility/use-cases)
+- Test an encoded Unicode place name on a phone with an available browser and no app that handles the map intent. The link should open a place search. [Google Maps URLs](https://developers.google.com/maps/documentation/urls/get-started)
+- Test a saved routine with a weather step. A successful native or web handoff should wait for result confirmation. A failed or declined handoff should leave the step pending. Submit a separate draft while the routine is active and confirm its contents stay in the composer.
+- Verify the date and time, data usage, Phonei notification and system settings tiles reach the review dialog and open their respective Android settings where supported.
