@@ -68,7 +68,37 @@ public final class PhoneiSmoke extends Instrumentation {
         verifyReview("५ मिनट का टाइमर लगाओ", "Timer: 5 minutes");
         verifyReview("５分のタイマー", "Timer: 5 minutes");
         verifyReview("افتح الإعدادات", "Open system settings");
-        pass("Spanish, Hinglish, Hindi, Japanese and Arabic through the composer");
+        verifyOfflineSkills();
+        pass("Multilingual composer and built-in offline skills");
+    }
+
+    private void setIntelligenceMode(String mode){
+        tap("Menu");tap("Settings");tapWithScroll("Intelligence router");
+        tap("Intelligence mode");tap(mode);
+        expect("Offline skills");
+        tap("Back");tap("Back");expect("Send ↑");
+    }
+
+    private void verifyOfflineSkills(){
+        setIntelligenceMode("Offline");
+        send("calculate 2+3*4","Send ↑");expect("2+3*4 = 14");
+        send("convert 5 km to m","Send ↑");expect("5 km = 5000 m");
+        send("how can I change the brightness","Send ↑");
+        expect("Local suggestion");tap("Review");
+        expect("Open display settings");expect("Allow once");
+        if(find(ui.getRootInActiveWindow(),"Always allow",false)!=null)
+            throw new AssertionError("Offline suggestion exposed saved approval");
+        tap("Cancel");waitPackage(PHONEI);
+        send("tell me a fictional story","Send ↑");
+        expectContaining("Open-ended chat needs configured cloud AI.");
+        launch("how can I change the brightness");
+        expect("Analyze ↑");
+        send("how can I change the brightness","Analyze ↑");
+        expectContaining("Shared text stays analysis-only.");
+        if(find(ui.getRootInActiveWindow(),"Local suggestion",false)!=null)
+            throw new AssertionError("Shared text entered local suggestion review");
+        setIntelligenceMode("Cloud");
+        android.util.Log.i("PhoneiSmoke","Built-in offline arithmetic, conversion, fresh review and abstention assertions passed");
     }
 
     private void verifyApprovalsAndSharing() {

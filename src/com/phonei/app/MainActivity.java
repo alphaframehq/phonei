@@ -555,12 +555,40 @@ public class MainActivity extends Activity {
             case PRIVATE_BLOCK:
                 sessionUnknown++;append("assistant",tr("This request contains potentially sensitive information. It was not sent to AI.","इस अनुरोध में संवेदनशील जानकारी हो सकती है। इसे AI को नहीं भेजा गया।"));return;
             case OFFLINE_ONLY:
-                sessionUnknown++;append("assistant",tr("I can run local commands and your taught routes. Offline chat models are not installed in this build.","मैं लोकल कमांड और आपके सिखाए रास्ते चला सकता हूँ। इस बिल्ड में ऑफ़लाइन चैट मॉडल नहीं है।"));return;
+                sessionUnknown++;handleOfflineSkill(raw,analysis);return;
             case CLOUD_SETUP:
                 sessionUnknown++;append("assistant",tr("Cloud AI is not configured yet. Local commands work now. Configure the development server in Settings → Intelligence router.","क्लाउड AI का सेटअप बाकी है। लोकल कमांड चल रहे हैं। सेटिंग्स में सर्वर कॉन्फ़िगर करें।"));return;
             default:
                 sessionUnknown++;cloudPrompt(raw,plan.route==RequestRouter.Route.CLOUD_ANALYSIS?"analyze":"respond",sourceHost);
         }
+    }
+    private void handleOfflineSkill(String raw,boolean external){
+        if(external){
+            append("assistant",tr("Shared text stays analysis-only. Built-in offline skills do not analyze shared content.","साझा टेक्स्ट केवल विश्लेषण के लिए है। बिल्ट-इन ऑफ़लाइन कौशल साझा सामग्री का विश्लेषण नहीं करते।"));return;
+        }
+        OfflineSkillRouter.Decision skill=OfflineSkillRouter.route(raw,false);
+        switch(skill.kind){
+            case ANSWER:append("assistant",skill.answer);return;
+            case DIVIDE_BY_ZERO:append("assistant",tr("Cannot divide by zero.","शून्य से भाग नहीं दे सकते।"));return;
+            case HELP:append("assistant",tr("Offline skills: supported commands, saved routines, basic arithmetic, fixed unit conversions and reviewed device suggestions. Open-ended chat needs configured cloud AI.",
+                "ऑफ़लाइन कौशल: समर्थित कमांड, सहेजी रूटीन, सामान्य गणना, निश्चित इकाई बदलना और समीक्षा वाली डिवाइस सुझाव। सामान्य चैट के लिए क्लाउड AI सेटअप चाहिए।"));return;
+            case SUGGESTION:reviewOfflineSuggestion(skill.suggestion);return;
+            default:append("assistant",tr("I can run supported local commands, routines and built-in offline skills. Open-ended chat needs configured cloud AI.",
+                "समर्थित लोकल कमांड, रूटीन और बिल्ट-इन ऑफ़लाइन कौशल चला सकता हूँ। सामान्य चैट के लिए क्लाउड AI सेटअप चाहिए।"));
+        }
+    }
+    private void reviewOfflineSuggestion(Command command){
+        if(command==null||!routineForeground()||workflow!=null||teaching!=null||sharedDraft)return;
+        DeviceActionFactory.Action action=DeviceActionFactory.create(command,getPackageName(),this::safety);
+        if(action==null)return;
+        final AlertDialog dialog=dialogBuilder().setTitle(tr("Local suggestion","लोकल सुझाव"))
+            .setMessage(action.title+"\n\n"+tr("This built-in table suggests a possible action. Review it first; no saved approval is reused.",
+                "बिल्ट-इन तालिका संभावित कार्रवाई सुझाती है। पहले समीक्षा करें; सहेजी अनुमति इस्तेमाल नहीं होगी।"))
+            .setNegativeButton(tr("Cancel","रद्द"),null).setPositiveButton(tr("Review","देखें"),(d,w)->{
+                if(routineForeground()&&workflow==null&&teaching==null&&!sharedDraft&&store.str("mode","Cloud").equals("Offline"))
+                    review(command,false);
+            }).create();
+        activeDialog=dialog;dialog.show();
     }
     void cloudPrompt(String prompt,String role,String sourceHost){
         String server=store.str("server","");
@@ -859,6 +887,12 @@ public class MainActivity extends Activity {
             case "ai":
                 base(tr("Intelligence router","इंटेलिजेंस राउटर"),false);
                 choose(tr("Intelligence mode","बुद्धिमत्ता मोड"),"mode",new String[]{"Cloud","Offline"},"Cloud");
+                row(tr("Offline skills","ऑफ़लाइन कौशल"),OfflineSkillRouter.VERSION+" · "+tr("Built-in arithmetic, unit conversions and reviewed suggestions","बिल्ट-इन गणना, इकाई बदलना और समीक्षा वाले सुझाव"),()->{
+                    activeDialog=dialogBuilder().setTitle(tr("Offline skills","ऑफ़लाइन कौशल"))
+                        .setMessage(OfflineSkillRouter.VERSION+"\n\n"+tr("Local commands and learned routines use existing review. Try calculate 2+3*4 or convert 5 km to m. A small built-in weighted table can suggest supported device screens. It is not a chat model and never drives an action automatically.",
+                            "लोकल कमांड और सीखी रूटीन मौजूदा समीक्षा इस्तेमाल करती हैं। calculate 2+3*4 या convert 5 km to m आज़माएँ। छोटी बिल्ट-इन तालिका समर्थित डिवाइस स्क्रीन सुझा सकती है। यह चैट मॉडल नहीं है और अपने आप कार्रवाई नहीं चलाती।"))
+                        .setPositiveButton(tr("Close","बंद करें"),null).create();activeDialog.show();
+                });
                 row(tr("Development AI server","डेवलपमेंट AI सर्वर"),store.str("server","Not configured"),()->serverDialog());
                 label(content,tr("Local commands require no model. Optional local chat models and background wake service are not included. The trained wake detector is a foreground prototype.","लोकल कमांड को मॉडल की ज़रूरत नहीं। लोकल चैट मॉडल और बैकग्राउंड वेक सेवा नहीं हैं। सीखा वेक डिटेक्टर फ़ोरग्राउंड प्रयोग है।"),14,muted);
                 break;
