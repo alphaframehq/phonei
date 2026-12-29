@@ -313,14 +313,20 @@
     byId("reauth-fields").hidden=true;
     byId("revoke-password").value="";
     const dialog = byId("revoke-dialog");
+    // A preceding completed mutation may still be refreshing the list.
+    // Its hidden dialog's disabled buttons do not belong to this new review.
+    byId("revoke-confirm").disabled=false;
+    byId("revoke-cancel").disabled=false;
     byId("revoke-impact").textContent = t("revoke_confirm",{installation});
     dialog.showModal();
     byId("revoke-cancel").focus();
   }
   async function confirmRevoke() {
-    const installation = state.target;
-    if (!installation || !allowed("revoke")) return;
+    const installation = state.target, owner=revokeReturn, dialog=byId("revoke-dialog");
+    const owns=()=>!!owner&&revokeReturn===owner&&owner.generation===generation&&
+      !!state.session&&dialog.open&&state.target===installation;
     const confirm = byId("revoke-confirm"), cancel = byId("revoke-cancel");
+    if (!installation||!allowed("revoke")||!owns()||confirm.disabled)return;
     if (state.reauthNeeded && !byId("revoke-password").value) {
       byId("revoke-password").focus();
       return;
@@ -331,17 +337,24 @@
       if (state.reauthNeeded) {
         const secret=byId("revoke-password").value;
         byId("revoke-password").value="";
-        state.session=await api("/auth/reauth",{password:secret});
+        const session=await api("/auth/reauth",{password:secret});
+        if(!owns())return;
+        state.session=session;
         state.reauthNeeded=false;
         state.reauthError=null;
         byId("reauth-fields").hidden=true;
       }
+      if(!owns())return;
       await api("/installations/revoke",{installation_id:installation,confirm:true});
-      if(revokeReturn)revokeReturn.heading=true;
-      byId("revoke-dialog").close();
+      // The server may already have completed the admitted mutation. We
+      // only guard local presentation/continuation, never claim reversal.
+      if(!owns())return;
+      owner.heading=true;
+      dialog.close();
       notify("revoke_success");
       await refresh("installations");
     } catch(error) {
+      if(!owns())return;
       if (error instanceof ApiError && (error.code==="reauth_required" || error.code==="reauth_failed")) {
         keepDialog=true;
         state.reauthNeeded=true;
@@ -351,13 +364,20 @@
         byId("revoke-password").focus();
         return;
       }
-      if(revokeReturn)revokeReturn.heading=true;
-      if (byId("revoke-dialog").open) byId("revoke-dialog").close();
+      owner.heading=true;
+      if (dialog.open) dialog.close();
       handle(error);
       // The request may have completed even if an audit or network response failed.
       // Read fresh state; never automatically retry the mutation.
       if (state.session) await refresh("installations");
-    } finally { confirm.disabled=false; cancel.disabled=false; if(!keepDialog)state.target=null; }
+    } finally {
+      // A queued close or a later, explicitly opened modal owns its own
+      // controls. A stale completion must not mutate the replacement.
+      if(revokeReturn===owner&&owner.generation===generation){
+        confirm.disabled=false;cancel.disabled=false;
+        if(!keepDialog&&!dialog.open)state.target=null;
+      }
+    }
   }
 
   byId("login-form").addEventListener("submit",signin);
