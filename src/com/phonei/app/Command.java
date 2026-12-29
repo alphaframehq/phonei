@@ -90,7 +90,7 @@ final class Command {
         "(?is)(?:search" + SEP + "(?:for(?:" + SEP + "|$))?+|(?:google|सर्च)" + SEP + ")(.{1,400})");
     private static final Pattern MAP = Pattern.compile(
         "(?is)(?:maps?|directions" + SEP + "to|नक्शा)" + SEP + "(.{1,300})");
-    private static final Pattern CLAUSE_BOUNDARY = Pattern.compile("[;；؛、。\\r\\n\\u2028\\u2029]+");
+    private static final Pattern CLAUSE_BOUNDARY = Pattern.compile("[;；؛、。\\r\\n\\u0085\\u2028\\u2029]+");
     static Command parse(String text) {
         if(text==null || text.length()>2000 || unsafeReviewControls(text))return unknown();
         String raw=commandText(text);
@@ -153,7 +153,15 @@ final class Command {
             if(period!=null && h==12) return unknown();
             if(period!=null || suffix!=null){
                 if(h<1 || h>12) return unknown();
-                boolean pm=period==null?suffix.equals("pm"):!period.matches("subah|सुबह");
+                boolean pm;
+                if(period!=null&&period.matches("raat|रात")){
+                    // "At night" straddles midnight: 1–4 are the clear early-morning
+                    // hours, 8–11 the clear evening hours. Do not guess the boundary
+                    // 5–7 or 12; the user can specify AM/PM or an exact 24-hour time.
+                    if(h<=4)pm=false;
+                    else if(h>=8&&h<=11)pm=true;
+                    else return unknown();
+                }else pm=period==null?suffix.equals("pm"):!period.matches("subah|सुबह");
                 h=h%12+(pm?12:0);
             } else if(h>=1 && h<=12 && (m.group(3)==null||m.group(2).length()!=2)) return unknown();
             if(h<24 && min<60) return new Command(Kind.ALARM,h*60+min);

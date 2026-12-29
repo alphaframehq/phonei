@@ -57,6 +57,13 @@ run_profile() {
     grep -Fq "PHONEI_QA_PASS profile=$profile " "$log"
     grep -Eq '^INSTRUMENTATION_CODE: -1[[:space:]]*$' "$log"
 }
+if [[ "${PHONEI_LOCALE_ONLY:-false}" = true ]]; then
+    [[ "$sdk" = 36 && "${PHONEI_LOCALE_QA:-false}" = true ]]
+    run_profile compact-short-hindi-dark-large-font 640x1136 320 2.0 yes
+    run_profile compact-short-rtl-dark-large-font 640x1136 320 2.0 yes
+    run_profile compact-short-rtl-fallback-dark-large-font 640x1136 320 2.0 yes
+    exit 0
+fi
 if [[ "$sdk" = 30 ]]; then
     run_profile compact-light 720x1440 320 1.0 no
     run_profile voice-once 720x1440 320 1.0 no

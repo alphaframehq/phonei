@@ -80,3 +80,13 @@ presentation (synthetic callbacks, no acoustic claim). QEMU and exact dev/debug
 identity are required; missing recognition capability is a blocked/failing
 result, not success. The stream test checks provisional text before release,
 cancel/slot release and exactly-once final commit; it does not test TTS audio.
+
+## Installed acceptance split
+The next-batch push also runs the dedicated disposable API36 real TLS streaming
+UI job and a separate 320dp/200%-font Hindi/Arabic/partial-cache fallback job;
+this avoids hiding their evidence behind an earlier failure in the regular UX
+sequence. The release and device trust stores are unchanged. Callback voice QA
+remains explicit and blocked-capability is not a pass. The exact stream
+lease-order backend repair and parser time-boundary correction have focused
+and full synthetic/regression evidence; adaptive card visibility is measured
+by actual screenshots and reachable controls, not policy tests alone.

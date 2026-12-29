@@ -68,13 +68,20 @@ def upstream_handler(scenario):
                     self.end_headers()
                     return
                 self.send_response(200)
-                self.send_header("Content-Type","application/json" if mode=="wrong_type" else "text/event-stream")
+                self.send_header("Content-Type","application/json" if mode in ("wrong_type","wrong_type_stall") else "text/event-stream")
                 if mode=="encoding":
                     self.send_header("Content-Encoding","gzip")
                 if mode=="length":
                     self.send_header("Content-Length","999999")
                 self.send_header("Connection","close")
                 self.end_headers()
+                if mode=="wrong_type_stall":
+                    deadline=time.monotonic()+5
+                    while time.monotonic()<deadline:
+                        if select.select([self.connection],[],[],0.05)[0] and not self.connection.recv(1):
+                            scenario.closed.set()
+                            return
+                    return
                 if mode in ("wrong_type","encoding","length"):
                     return
                 self.wfile.write(event(chunk("नमस्ते")))
@@ -336,6 +343,97 @@ class StreamRuntimeTest(unittest.TestCase):
         for base in ("https://OPENROUTER.AI/api/v1","https://openrouter.ai./api/v1","https://www.openrouter.ai/api/v1"):
             with self.assertRaises(ValueError):
                 CompatibleProvider(base,"fixture-provider-key","fixture-model",main_stream_profile="openai_chat")
+
+    def test_preheader_error_releases_before_completed_reply_write(self):
+        self.scenario.mode="wrong_type_stall"
+        first_payload=self.payload()
+        writing=threading.Event()
+        release=threading.Event()
+        parent=handler_for(None,self.provider,None,sessions=self.store,stream_enabled=True)
+        class HeldError(parent):
+            def reply_bytes(self,status,data):
+                if status==502 and not writing.is_set():
+                    writing.set()
+                    if not release.wait(5):
+                        raise AssertionError("synthetic error write gate timed out")
+                super().reply_bytes(status,data)
+        gateway=start_server(HeldError,self.addCleanup)
+        result=[]
+        failures=[]
+        def first():
+            try:
+                connection,response=self.request(gateway=gateway,payload=first_payload)
+                with closing(connection),closing(response):
+                    result.append((response.status,json.loads(response.read())))
+            except Exception as exc:
+                failures.append(exc)
+        thread=threading.Thread(target=first,daemon=True)
+        thread.start()
+        try:
+            self.assertTrue(writing.wait(2))
+            self.assertTrue(self.scenario.closed.wait(2))
+            self.assertEqual(self.scenario.calls,1)
+            self.scenario.mode="normal"
+            self.error(409,gateway=gateway,payload=first_payload)
+            connection,response=self.live(gateway=gateway)
+            with closing(connection),closing(response):
+                self.assertEqual(self.records(response)[-1]["type"],"done")
+            self.assertEqual(self.scenario.calls,2)
+            self.assertEqual(self.store.status("Bearer "+self.token)["remaining_calls"],8)
+            self.assertFalse(result)
+        finally:
+            release.set()
+            thread.join(6)
+        self.assertFalse(thread.is_alive())
+        self.assertFalse(failures)
+        self.assertEqual(result,[(502,{"error":"AI provider streaming unavailable"})])
+
+    def test_validated_terminal_releases_before_done_or_error_socket_write(self):
+        for index, mode in enumerate(("normal","error")):
+            with self.subTest(mode=mode):
+                self.scenario.mode=mode
+                first_payload=self.payload()
+                writing=threading.Event()
+                release=threading.Event()
+                parent=handler_for(None,self.provider,None,sessions=self.store,stream_enabled=True)
+                class HeldTerminal(parent):
+                    def setup(self):
+                        super().setup()
+                        delegate=self.wfile
+                        class GateWriter:
+                            def write(self,data):
+                                if data.startswith(b'{"v":'):
+                                    frame=json.loads(data)
+                                    if frame["type"] in ("done","error") and not writing.is_set():
+                                        writing.set()
+                                        if not release.wait(5):
+                                            raise AssertionError("synthetic terminal write gate timed out")
+                                return delegate.write(data)
+                            def __getattr__(self,name):
+                                return getattr(delegate,name)
+                        self.wfile=GateWriter()
+                gateway=start_server(HeldTerminal,self.addCleanup)
+                conn,reply=self.live(gateway=gateway,payload=first_payload)
+                try:
+                    self.assertEqual(json.loads(reply.readline())["type"],"start")
+                    self.assertEqual(json.loads(reply.readline())["type"],"delta")
+                    self.assertTrue(writing.wait(2))
+                    self.scenario.mode="normal"
+                    before=self.scenario.calls
+                    self.error(409,gateway=gateway,payload=first_payload)
+                    other,response=self.live(gateway=gateway)
+                    with closing(other),closing(response):
+                        self.assertEqual(self.records(response)[-1]["type"],"done")
+                    self.assertEqual(self.scenario.calls,before+1)
+                    self.assertEqual(self.store.status("Bearer "+self.token)["remaining_calls"],8-2*index)
+                finally:
+                    release.set()
+                    try:
+                        result=self.records(reply)
+                    finally:
+                        reply.close()
+                        conn.close()
+                self.assertEqual(result[-1]["type"],"done" if mode=="normal" else "error")
 
     def test_pre_stream_http_type_encoding_length_and_no_redirect(self):
         for mode,status in (("wrong_type",502),("encoding",502),("length",502),("redirect",502),("rate",503)):

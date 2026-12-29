@@ -58,4 +58,19 @@ final class UiDesign {
         return height<540||width<370||fontScale>1.3f?2:4;
     }
     static int horizontalGutter(int availableDp){return availableDp<360?14:availableDp<600?18:24;}
+    /** Width of the actual allocated card cell, not the screen. Last single
+     * card receives the whole row; the chat and workspace rails have max widths. */
+    static int cardCellDp(int availableDp,int railMaxDp,int rowCount){
+        int columns=Math.max(1,rowCount);
+        int rail=Math.min(Math.max(0,availableDp),Math.max(0,railMaxDp));
+        int inner=Math.max(0,rail-2*horizontalGutter(availableDp));
+        return Math.max(0,inner-10*(columns-1))/columns;
+    }
+    /** Decorative 46dp mark + 18dp arrow, gaps and padding consume about 110dp.
+     * Keep a meaningful label/detail column scaled for the reader; do not hide
+     * actual titles, descriptions, or actions to fit the icons. */
+    static boolean textFirstCard(int cellDp,float fontScale){
+        float scale=Float.isFinite(fontScale)?Math.max(1f,fontScale):2f;
+        return cellDp-110<160*scale;
+    }
 }

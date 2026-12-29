@@ -362,20 +362,36 @@ def handler_for(access_token, provider, budget, *, sessions=None,
             else:
                 self.reply(401, {"error": "Activation denied"})
 
-        def stream_reply(self, selection, text, language, request_id):
+        def stream_reply(self, selection, text, language, request_id, release_stream):
             cancelled = threading.Event()
             self.close_connection = True
             try:
                 control = stream_control_factory(cancelled=cancelled.is_set)
                 upstream = provider.prepare_stream(selection,text,language,control)
             except (ValueError,TypeError):
+                release_stream()
                 self.reply(503,{"error":"AI provider streaming unavailable"})
                 return
             watch = DisconnectWatch(self.connection,upstream,control,cancelled)
+            finished = False
+            def finish_upstream():
+                nonlocal finished
+                if not finished:
+                    finished = True
+                    try:
+                        watch.close()
+                    finally:
+                        try:
+                            upstream.close()
+                        finally:
+                            release_stream()
             try:
                 try:
                     upstream.open()
                 except StreamFault as exc:
+                    # No valid SSE response: close the attempted upstream and
+                    # release capacity before exposing the completed HTTP error.
+                    finish_upstream()
                     if exc.code != "cancelled" and not cancelled.is_set():
                         status = 504 if exc.code=="timeout" else 503 if exc.code=="rate_limit" else 502
                         self.reply(status,{"error":"AI provider streaming unavailable"})
@@ -391,6 +407,11 @@ def handler_for(access_token, provider, budget, *, sessions=None,
                     for frame in frames:
                         if cancelled.is_set():
                             break
+                        # The pure framing generator has closed the upstream
+                        # before yielding its validated terminal. Do not retain
+                        # a provider slot while writing that completed record.
+                        if json.loads(frame)["type"] in ("done","error"):
+                            finish_upstream()
                         # Bound a stalled consumer; terminal error gets at most a short grace.
                         self.connection.settimeout(max(0.05,min(2,control.deadline-control.clock())))
                         self.wfile.write(frame)
@@ -401,8 +422,7 @@ def handler_for(access_token, provider, budget, *, sessions=None,
                 finally:
                     frames.close()
             finally:
-                watch.close()
-                upstream.close()
+                finish_upstream()
 
         def do_POST(self):
             if self.path == "/v1/session/activate":
@@ -486,13 +506,22 @@ def handler_for(access_token, provider, budget, *, sessions=None,
                 self.reply(status, {"error": error[status]})
                 return
             if streaming:
+                leased = True
+                def release_stream():
+                    nonlocal leased
+                    if leased:
+                        leased = False
+                        sessions.release_stream(lease)
                 try:
-                    self.stream_reply(selection,text,language,request_id)
+                    self.stream_reply(selection,text,language,request_id,release_stream)
                 except ProviderError as exc:
+                    release_stream()
                     status, message = public_error(exc)
                     self.reply(status, {"error": message})
                 finally:
-                    sessions.release_stream(lease)
+                    # Also covers downstream disconnect/EOF before a terminal
+                    # and unexpected setup failures. Never release twice.
+                    release_stream()
                 return
 
             # The nonstream provider slot protects actual work, not the
