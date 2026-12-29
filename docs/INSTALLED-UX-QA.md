@@ -15,6 +15,7 @@ When the preceding batch is green, compile `tests/emulator/PhoneiUxSmoke.java` a
 Run the existing app/test packaging and baseline smoke first, then an opt-in QA phase **on the same dedicated emulator**, preserving the `cases=4` baseline assertion. Never use a physical or personal device; the class rejects non-emulator/non-dev targets and existing app preferences. Change display settings only on the dedicated emulator.
 
 ```sh
+set -euo pipefail
 case "${ANDROID_SERIAL:?Set emulator serial}" in emulator-*) ;; *) exit 1 ;; esac
 old_font=$(adb shell settings get system font_scale | tr -d '\r')
 old_night=$(adb shell cmd uimode night | tr -d '\r' | awk '{print $NF}')
@@ -50,7 +51,7 @@ run_profile voice-once               720x1440 320 1.0 no
 
 Start with this matrix on API 36 and compact-light + unavailable-service fallback on API 30. Profile assertions check actual target configuration rather than trusting the requested overrides. Use a fresh fixture for each run. If the device image is slow, keep the extra suite opt-in until CI timing is measured. Shell examples are for an empty GitHub Actions emulator, where display overrides are restored to the original device defaults.
 
-Pull only filenames explicitly reported as `PHONEI_QA_SCREEN` and validated against the fixed profile/checkpoint allowlist from the test, e.g.:
+The test uses direct fixed UiAutomation commands for screenshot capture and file size validation, not shell quoting; this is compatible with the Android Runtime.exec implementation. Pull only filenames explicitly reported as `PHONEI_QA_SCREEN` and validated against the fixed profile/checkpoint allowlist from the test, e.g.:
 
 ```sh
 adb pull /data/local/tmp/phonei-qa/compact-light-home.png qa-artifacts/compact-light-home.png

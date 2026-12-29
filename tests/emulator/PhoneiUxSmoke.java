@@ -350,13 +350,16 @@ public final class PhoneiUxSmoke extends Instrumentation {
         if(permission?!packageName().contains("permissioncontroller"):!APP.equals(packageName()))
             throw new AssertionError("Foreground changed before screenshot");
         String path=DIR+"/"+profile+"-"+name+".png";
-        String result=shell("sh -c 'screencap -p "+path+" && test -s "+path+" && echo OK'");
-        if(!result.trim().endsWith("OK"))throw new AssertionError("Screenshot capture failed for "+name);
+        // UiAutomation can use Runtime.exec(String), which does not parse shell quotes.
+        // Use fixed, separate commands and remove only this run\'s stale checkpoint first.
+        shell("rm -f "+path);
+        shell("screencap -p "+path);
+        String size=shell("stat -c %s "+path).trim();
+        if(!size.matches("[0-9]+")||Long.parseLong(size)<=8)throw new AssertionError("Screenshot capture failed for "+name);
         screenshots++;evidence("PHONEI_QA_SCREEN "+profile+"-"+name+".png");
     }
     private String shell(String command) throws Exception{
-        try(ParcelFileDescriptor fd=ui.executeShellCommand(command);
-            InputStream in=new ParcelFileDescriptor.AutoCloseInputStream(fd);
+        try(InputStream in=new ParcelFileDescriptor.AutoCloseInputStream(ui.executeShellCommand(command));
             ByteArrayOutputStream out=new ByteArrayOutputStream()){
             byte[] buffer=new byte[4096];int count;
             while((count=in.read(buffer))!=-1){if(out.size()+count>65536)throw new AssertionError("Unexpected shell output");out.write(buffer,0,count);}
