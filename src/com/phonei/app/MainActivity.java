@@ -51,6 +51,8 @@ public class MainActivity extends Activity {
     UiDesign design;
     String page="home";
     final GatewaySession gatewaySession=new GatewaySession();
+    final GatewayStatusClient gatewayStatusClient=new GatewayStatusClient(run -> runOnUiThread(run));
+    AlertDialog gatewayStatusDialog;
     final PageTrail navigation=new PageTrail();
     JSONArray messages=new JSONArray();
     AlertDialog activeDialog;
@@ -184,13 +186,14 @@ public class MainActivity extends Activity {
         else if(page.equals("home"))updateState(sharedDraft ? analysisStatus() : modeStatus());
     }
     @Override protected void onPause(){
+        cancelGatewayStatus();
         foreground=false;stopSpeech();stopReading();stopWake();cancelPack();cancelReader();
         if(activeDialog!=null){activeDialog.dismiss();activeDialog=null;}
         if(menuDrawer!=null){menuDrawer.dismiss();menuDrawer=null;}
         // A cloud response may finish after leaving the screen. Cancel and ignore it.
         cancelCloud();persist();super.onPause();
     }
-    @Override protected void onDestroy(){cloud.close();reader.close();personalWake.close();stopSpeech();if(tts!=null)tts.shutdown();super.onDestroy();}
+    @Override protected void onDestroy(){gatewayStatusClient.close();cloud.close();reader.close();personalWake.close();stopSpeech();if(tts!=null)tts.shutdown();super.onDestroy();}
     @Override public void onBackPressed(){
         if(!page.equals("home"))backPage();
         else if(capturingWake){stopWake();updateState(tr("Stopped","रोक दिया"));}
@@ -247,6 +250,7 @@ public class MainActivity extends Activity {
 
     void go(String target){displayPage(navigation.go(target));}
     void displayPage(String target){
+        cancelGatewayStatus();
         if(!target.equals("home")&&page.equals("home")&&input!=null)draft=input.getText().toString();
         stopSpeech();stopReading();stopWake();cancelCloud();cancelPack();cancelReader();page=target;
         if(target.equals("home"))home();
@@ -677,6 +681,7 @@ public class MainActivity extends Activity {
         sw.setOnCheckedChangeListener((v,on)->{store.set(key,on);if(key.equals("personalize")&&!on){store.clearProfile();section(page);}else if(key.equals("historyEnabled")&&!on){store.clearHistory();store.set("currentChat","[]");}else if(key.equals("historyEnabled"))persist();});
     }
     void section(String name){
+        cancelGatewayStatus();
         page=name;
         switch(name){
             case "appearance":
@@ -703,6 +708,7 @@ public class MainActivity extends Activity {
                 base(tr("Intelligence router","इंटेलिजेंस राउटर"),false);
                 choose(tr("Intelligence mode","बुद्धिमत्ता मोड"),"mode",new String[]{"Cloud","Offline"},"Cloud");
                 row(tr("Development AI server","डेवलपमेंट AI सर्वर"),store.str("server","Not configured"),()->serverDialog());
+                row(tr("Check session status","सेशन की स्थिति देखें"),tr("Check expiry and remaining AI calls with your configured server.","अपने सर्वर से सेशन की अवधि और बची AI कॉल देखें।"),()->checkGatewayStatus());
                 label(content,tr("Local commands require no model. Optional local chat models and background wake service are not included. The trained wake detector is a foreground prototype.","लोकल कमांड को मॉडल की ज़रूरत नहीं। लोकल चैट मॉडल और बैकग्राउंड वेक सेवा नहीं हैं। सीखा वेक डिटेक्टर फ़ोरग्राउंड प्रयोग है।"),14,muted);
                 break;
             case "memory":
@@ -792,7 +798,50 @@ public class MainActivity extends Activity {
         });
     }
 
+    void cancelGatewayStatus(){
+        gatewayStatusClient.cancel();
+        AlertDialog dialog=gatewayStatusDialog;
+        gatewayStatusDialog=null;
+        if(dialog!=null)dialog.dismiss();
+    }
+    void checkGatewayStatus(){
+        cancelGatewayStatus();
+        String origin=GatewaySession.originOf(store.str("server",""));
+        if(store.str("mode","Cloud").equals("Offline")){
+            dialogBuilder().setTitle(tr("Session status","सेशन की स्थिति")).setMessage(tr("Cloud is disabled in Offline mode.","ऑफ़लाइन मोड में क्लाउड बंद है।")).setPositiveButton("OK",null).show();
+            return;
+        }
+        if(origin==null||gatewaySession.tokenFor(origin).isEmpty()){
+            dialogBuilder().setTitle(tr("Session status","सेशन की स्थिति")).setMessage(tr("Configure a server and a temporary installation token first.","पहले सर्वर और अस्थायी इंस्टॉलेशन टोकन सेट करें।")).setPositiveButton("OK",null).show();
+            return;
+        }
+        final AlertDialog dialog=dialogBuilder().setTitle(tr("Session status","सेशन की स्थिति"))
+            .setMessage(tr("Checking your configured server…","आपके सर्वर की स्थिति जाँच रहे हैं…"))
+            .setPositiveButton(tr("Close","बंद करें"),null).create();
+        gatewayStatusDialog=dialog;
+        dialog.setOnDismissListener(d->{if(gatewayStatusDialog==dialog){gatewayStatusDialog=null;gatewayStatusClient.cancel();}});
+        dialog.show();
+        gatewayStatusClient.check(origin,gatewaySession,(status,error)->{
+            if(gatewayStatusDialog!=dialog||!foreground||!page.equals("ai")
+                ||!GatewaySession.sameOrigin(origin,store.str("server",""))
+                ||store.str("mode","Cloud").equals("Offline"))return;
+            String message;
+            if(status!=null){
+                message=tr("Active · status snapshot","सक्रिय · स्थिति का स्नैपशॉट")
+                    +"\n\n"+tr("Expires (UTC): ","समाप्ति (UTC): ")+status.expiresAt
+                    +"\n"+tr("Remaining AI calls: ","बची AI कॉल: ")+status.remainingCalls
+                    +"\n"+tr("Quota resets (UTC): ","कोटा रीसेट (UTC): ")+status.quotaResetsAt
+                    +"\n\n"+tr("The server checks actual quota when you use AI.","AI उपयोग पर सर्वर वास्तविक कोटा जाँचता है।");
+            }else if(error==GatewayOnboarding.Code.REAUTHENTICATE||error==GatewayOnboarding.Code.INSTALLATION_REQUIRED){
+                message=tr("A valid installation token is required. Ask your server operator. Shared staging tokens do not support status checks.","वैध इंस्टॉलेशन टोकन चाहिए। सर्वर ऑपरेटर से पूछें। साझा स्टेजिंग टोकन से स्थिति नहीं जाँची जा सकती।");
+            }else{
+                message=tr("Session status unavailable. Check your connection and try again manually.","सेशन की स्थिति नहीं मिली। कनेक्शन जाँचें और फिर से स्वयं कोशिश करें।");
+            }
+            dialog.setMessage(message);
+        });
+    }
     void serverDialog(){
+        cancelGatewayStatus();
         LinearLayout box=vertical();box.setPadding(dp(20),dp(6),dp(20),dp(12));
         String savedOrigin=store.str("server","");
         EditText endpoint=new EditText(this);endpoint.setSingleLine(true);endpoint.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_URI);endpoint.setHint("https://ai.example.com");endpoint.setText(savedOrigin);box.addView(endpoint);
