@@ -67,8 +67,10 @@ Nonstream requests hold a provider-concurrency slot through response validation
 and bounded serialization, then release it exactly once before socket writing.
 The reservation remains counted, including failures or uncertain spend. This
 prevents a just-completed response from transiently blocking the next call;
-connection/write capacity is a separate gateway/edge limit. Streaming keeps its
-lease until completion, cancellation or downstream closure.
+connection/write capacity is a separate gateway/edge limit. Streaming holds its lease while the upstream is active. Once the upstream is
+closed, a validated terminal or completed pre-stream failure releases capacity
+before its socket write; cancellation/EOF/disconnect closes and releases via the
+final fallback. The request reservation remains counted.
 
 Implementation references: [Python secure token generation](https://docs.python.org/3.12/library/secrets.html)
 and [SQLite transaction semantics](https://sqlite.org/lang_transaction.html).
@@ -432,7 +434,9 @@ new work. No raw provider error, credential, tool or reasoning is forwarded.
 A genuine provider stop plus explicit sentinel (and documented OpenRouter usage
 frame) is required for completion. The runtime validates upstream HTTPS/SSE
 status/headers, uses bounded reads/write flushes, checks cancellation/deadlines
-and closes upstream on disconnect, with no unbounded queue. Partial/EOF/error
+and closes upstream on disconnect, with no unbounded queue. A validated terminal
+or pre-stream error is exposed only after upstream closure and lease release;
+partial deltas never release an active stream early. Partial/EOF/error
 is not complete; a disconnected or cancelled provider call may still incur cost.
 
 See [streaming contract and remaining release gates](../docs/STREAMING-TRANSPORT-PLAN.md)

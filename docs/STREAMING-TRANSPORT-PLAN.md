@@ -33,7 +33,9 @@ streaming and must not be reported as such.
   upstream attempt. Count a failed/uncertain or cancelled provider call as
   reserved; cancellation is not a refund guarantee. No automatic retry,
   fallback, hedge, reconnection, resume or second call on an uncertain
-  result. Release the concurrency lease exactly once in finally. The current `SessionStore` uses transactional SQLite dedupe/quota, a shared
+  result. Release the concurrency lease exactly once after upstream closure,
+  before a validated terminal or completed pre-stream error socket write;
+  cancellation, EOF and setup failures use the final cleanup fallback. The current `SessionStore` uses transactional SQLite dedupe/quota, a shared
   process-local global semaphore and one opaque stream lease per durable
   installation. It is not an implementation of the distributed scheduler below.
 - Before committing stream headers, map authorization, validation,
@@ -123,7 +125,9 @@ watermark, close both sides on a bounded backpressure deadline. Slow
 consumers may receive a safe error or EOF, never silently lose deltas.
 The runtime sets bounded connect/read/write timeouts, a bounded one-per-admitted-
 stream disconnect/deadline watcher interrupts established upstream TLS sockets,
-and closes/releases on cancellation, failure or completion. A stalled downstream
+and closes/releases on cancellation, failure or completion. A validated terminal
+or safe pre-stream failure is sent after the upstream has been closed and its
+lease released; the active stream holds capacity while producing deltas. A stalled downstream
 write has a bounded deadline and may terminate without a deliverable final frame.
 DNS resolution and initial socket establishment still require production hard
 end-to-end deadlines and edge propagation proof; no claim of instant provider
