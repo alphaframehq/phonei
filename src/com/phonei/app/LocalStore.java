@@ -68,6 +68,19 @@ final class LocalStore {
     private static UUID routeId(JSONObject metadata){
         try{return metadata==null?null:UUID.fromString(metadata.getString("id"));}catch(JSONException|IllegalArgumentException e){return null;}
     }
+    /** Snapshot stamp for a strictly read-only readiness report. Do not create metadata here. */
+    String routineReadinessStamp(String name,String expected){
+        if(routineStorageFailed||expected==null||!expected.equals(routes().get(name)))return null;
+        JSONObject metadata;
+        try{
+            JSONObject current=new JSONObject(str("routineMeta","{}"));
+            if(!current.has(name))return "legacy"; // Older records have no identity until a real edit/run.
+            metadata=current.optJSONObject(name);
+        }catch(JSONException invalid){return null;}
+        if(metadata==null)return null;
+        UUID id=routeId(metadata);long revision=metadata.optLong("revision",0);
+        return id==null||revision<1?null:id.toString()+":"+revision;
+    }
     private static JSONObject newRouteMeta(JSONObject previous){
         UUID id=routeId(previous);long revision=previous==null?0:previous.optLong("revision",0);
         if(id==null||revision<1||revision==Long.MAX_VALUE){id=UUID.randomUUID();revision=0;}

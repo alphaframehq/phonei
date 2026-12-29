@@ -10,11 +10,12 @@ compile(){
   else javac -source 8 -target 8 "$@"; fi
 }
 base=src/com/phonei/app
-compile -encoding UTF-8 -d "$out/tests" "$base"/{Command,LanguageEngine,PreferenceProfile,WakeFeatures,LocalLexicon,GlobalCommands,RouteBook,WorkflowSession,TeachSession,OneTimeActionPlan,OfflineSkillRouter,RoutineReminder,RoutineReminderBook,RoutineReminderLedger,DeviceHandoff,ResearchPage,ActionApproval,RequestRouter,UiDesign,PageTrail}.java CommandTest.java SourceCheckTest.java tests/routines/RoutineReminderBookTest.java tests/routines/RoutineReminderLedgerTest.java tests/routines/TeachSessionTest.java tests/routines/OfflineSkillRouterTest.java tests/routines/OneTimeActionPlanTest.java
+compile -encoding UTF-8 -d "$out/tests" "$base"/{Command,LanguageEngine,PreferenceProfile,WakeFeatures,LocalLexicon,GlobalCommands,RouteBook,WorkflowSession,TeachSession,OneTimeActionPlan,OfflineSkillRouter,RoutineReminder,RoutineReminderBook,RoutineReminderLedger,RoutineReadiness,DeviceHandoff,ResearchPage,ActionApproval,RequestRouter,UiDesign,PageTrail}.java CommandTest.java SourceCheckTest.java tests/routines/RoutineReminderBookTest.java tests/routines/RoutineReminderLedgerTest.java tests/routines/RoutineReadinessTest.java tests/routines/TeachSessionTest.java tests/routines/OfflineSkillRouterTest.java tests/routines/OneTimeActionPlanTest.java
 java -cp "$out/tests" com.phonei.app.CommandTest
 java -cp "$out/tests" com.phonei.app.SourceCheckTest
 java -cp "$out/tests" com.phonei.app.RoutineReminderBookTest
 java -cp "$out/tests" com.phonei.app.RoutineReminderLedgerTest
+java -cp "$out/tests" com.phonei.app.RoutineReadinessTest
 java -cp "$out/tests" com.phonei.app.TeachSessionTest
 java -cp "$out/tests" com.phonei.app.OfflineSkillRouterTest
 java -cp "$out/tests" com.phonei.app.OneTimeActionPlanTest

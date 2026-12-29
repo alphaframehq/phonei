@@ -93,6 +93,10 @@ final class WorkspaceScreen {
                     review.setContentDescription(reviewTitle+", "+name);
                     routine.addView(review,new LinearLayout.LayoutParams(-1,-2));a.gap(routine,8);
                     a.fullButton(routine,a.tr("Edit steps","चरण बदलें"),false,v->a.editRouteDialog(name));
+                    String dryRunTitle=a.tr("Check routine readiness","रूटीन की तैयारी जाँचें");
+                    android.widget.Button dryRun=a.button(dryRunTitle,false,v->a.showRoutineReadiness(name));
+                    dryRun.setContentDescription(dryRunTitle+", "+name);
+                    routine.addView(dryRun,new LinearLayout.LayoutParams(-1,-2));
                     RoutineReminder reminder=reminders==null?null:reminders.get(name);
                     if(reminder!=null){
                         a.gap(routine,6);

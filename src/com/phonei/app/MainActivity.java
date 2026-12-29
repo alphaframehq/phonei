@@ -1152,6 +1152,44 @@ public class MainActivity extends Activity {
                 if(!saved)Toast.makeText(this,tr("Reminder data could not be reset. Reopen Phonei and try again.","रिमाइंडर डेटा रीसेट नहीं हुआ। Phonei फिर खोलें।"),Toast.LENGTH_LONG).show();
             }).create();activeDialog.show();
     }
+    void showRoutineReadiness(String name){
+        if(!reminderForeground())return;
+        String target=store.routes().get(name),revision=store.routineReadinessStamp(name,target);
+        RoutineReadiness.Report report=RoutineReadiness.check(name,target,revision,command->{
+            DeviceActionFactory.Action action=DeviceActionFactory.create(command,getPackageName(),this::safety);
+            if(action==null)return RoutineReadiness.Availability.UNVERIFIED;
+            // Package visibility is intentionally narrow. A null resolver is not proof of absence.
+            return action.intent.resolveActivity(getPackageManager())==null
+                ?RoutineReadiness.Availability.NO_VISIBLE_HANDLER:RoutineReadiness.Availability.VISIBLE_HANDLER;
+        });
+        String current=store.routes().get(name);
+        if(!reminderForeground()||report==null||!report.stillCurrent(current,store.routineReadinessStamp(name,current))){
+            Toast.makeText(this,tr("Routine changed or unavailable. Reopen its card.","रूटीन बदली या उपलब्ध नहीं। कार्ड फिर खोलें।"),Toast.LENGTH_LONG).show();return;
+        }
+        StringBuilder message=new StringBuilder(report.name).append("\n\n")
+            .append(tr("Dry run only. No actions launched. Every real step still needs review.","केवल परीक्षण। कोई कार्रवाई नहीं चली। असली हर चरण की समीक्षा ज़रूरी है।"));
+        int number=0;
+        for(RoutineReadiness.Step step:report.steps){
+            DeviceActionFactory.Action action=DeviceActionFactory.create(step.command,getPackageName(),this::safety);
+            message.append("\n\n").append(++number).append(". ")
+                .append(action==null?tr("Unsupported handoff","असमर्थित कार्रवाई"):action.title).append("\n");
+            switch(step.availability){
+                case VISIBLE_HANDLER:message.append(tr("Compatible handler visible · result not checked","संगत ऐप दिख रहा है · परिणाम नहीं जाँचा"));break;
+                case NO_VISIBLE_HANDLER:message.append(tr("No compatible handler visible · actual availability unknown","संगत ऐप नहीं दिखा · असली उपलब्धता अज्ञात"));break;
+                default:message.append(tr("Handler could not be checked","संगत ऐप नहीं जाँचा जा सका"));
+            }
+            switch(step.effect){
+                case TIMED_ACTION:message.append("\n").append(tr("A real run can create a timer or alarm.","असली रन टाइमर या अलार्म बना सकता है।"));break;
+                case CAMERA:message.append("\n").append(tr("A real run opens the camera; no image was captured.","असली रन कैमरा खोलता है; कोई फ़ोटो नहीं ली गई।"));break;
+                case WEB_LOOKUP:message.append("\n").append(tr("A real weather search may use the network; web fallback needs separate review.","असली मौसम खोज नेटवर्क इस्तेमाल कर सकती है; वेब विकल्प की अलग समीक्षा ज़रूरी है।"));break;
+                default:break;
+            }
+            if(step.repeatsEarlier)message.append("\n").append(tr("Repeats an earlier step. Check whether you still need both.","पहला चरण दोहराता है। जाँचें कि दोनों ज़रूरी हैं।"));
+        }
+        message.append("\n\n").append(tr("Android can hide apps from this check. Availability can change, and results and permissions are not confirmed.","Android ऐप्स को इस जाँच से छिपा सकता है। उपलब्धता बदल सकती है; परिणाम और अनुमतियाँ पुष्ट नहीं हैं।"));
+        activeDialog=dialogBuilder().setTitle(tr("Routine readiness","रूटीन की तैयारी"))
+            .setMessage(message.toString()).setPositiveButton(tr("Close","बंद करें"),null).create();activeDialog.show();
+    }
     void showRoutineReminder(String name){
         if(!reminderForeground())return;
         Map<String,RoutineReminder> reminders=store.savedReminders();
