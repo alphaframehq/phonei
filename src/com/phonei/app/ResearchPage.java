@@ -138,6 +138,7 @@ final class ResearchPage {
             if(lt<0){visible.append(html,i,html.length());break;}
             visible.append(html,i,lt);
             if(html.startsWith("<!--",lt)){visible.append(' ');i=commentEnd(html,lt);continue;}
+            if(declarationAt(html,lt)){visible.append(' ');i=declarationEnd(html,lt);continue;}
             HtmlTag tag=tagAt(html,lt);
             if(tag==null){visible.append('<');i=lt+1;continue;}
             if(tag.end<0)break; // ambiguous malformed quoted tag
@@ -151,12 +152,23 @@ final class ResearchPage {
     }
 
     private static boolean inert(String name,boolean keepHead){
-        return name.equals("script")||name.equals("style")||name.equals("noscript")||name.equals("template")
-            || !keepHead&&(name.equals("head")||name.equals("title"));
+        switch(name){
+            case "script":case "style":case "noscript":case "template":
+            case "iframe":case "object":case "embed":case "svg":case "math":
+            case "textarea":case "canvas":case "audio":case "video":
+            case "xmp":case "plaintext":case "noembed":case "noframes":
+                return true;
+            default:return !keepHead&&(name.equals("head")||name.equals("title"));
+        }
     }
 
     private static boolean rawText(String name){
-        return name.equals("script")||name.equals("style")||name.equals("title")||name.equals("textarea");
+        switch(name){
+            case "script":case "style":case "title":case "textarea":
+            case "iframe":case "xmp":case "noembed":case "noframes":
+                return true;
+            default:return false;
+        }
     }
 
     private static boolean voidElement(String n){
@@ -175,15 +187,18 @@ final class ResearchPage {
 
     private static int skipElement(String html,HtmlTag start){
         if(voidElement(start.name))return start.end;
+        if(start.name.equals("plaintext"))return html.length();
         if(rawText(start.name))return rawEnd(html,start.end,start.name);
         int depth=1,i=start.end;
         while(i<html.length()){
             int lt=html.indexOf('<',i);
             if(lt<0)return html.length();
             if(html.startsWith("<!--",lt)){i=commentEnd(html,lt);continue;}
+            if(declarationAt(html,lt)){i=declarationEnd(html,lt);continue;}
             HtmlTag tag=tagAt(html,lt);
             if(tag==null){i=lt+1;continue;}
             if(tag.end<0)return html.length();
+            if(!tag.closing&&tag.name.equals("plaintext"))return html.length();
             if(!tag.closing&&rawText(tag.name)){i=rawEnd(html,tag.end,tag.name);continue;}
             if(tag.name.equals(start.name)){
                 if(tag.closing){if(--depth==0)return tag.end;}
@@ -195,23 +210,108 @@ final class ResearchPage {
     }
 
     private static int rawEnd(String html,int from,String name){
+        int[] close=rawClose(html,from,name);
+        return close==null?html.length():close[1];
+    }
+
+    /** Return the complete closing-tag span; incomplete or ambiguous raw text has no close. */
+    private static int[] rawClose(String html,int from,String name){
         int i=from;
         String close="</"+name;
         while(i<html.length()){
             int lt=html.indexOf('<',i);
-            if(lt<0)return html.length();
+            if(lt<0)return null;
             int boundary=lt+close.length();
             if(boundary<html.length()&&html.regionMatches(true,lt,close,0,close.length())){
                 char c=html.charAt(boundary);
                 if(c=='>'||c=='/'||Character.isWhitespace(c)){
                     HtmlTag tag=tagAt(html,lt);
-                    if(tag!=null&&tag.closing&&name.equals(tag.name))return tag.end<0?html.length():tag.end;
+                    if(tag!=null&&tag.closing&&name.equals(tag.name))return tag.end<0?null:new int[]{lt,tag.end};
                 }
             }
             i=lt+1;
         }
+        return null;
+    }
+
+    private static boolean declarationAt(String html,int lt){
+        return html.startsWith("<!",lt)||html.startsWith("<?",lt);
+    }
+
+    /** Conservative opaque declaration; never scan its quoted content as metadata. */
+    private static int declarationEnd(String html,int lt){
+        if(html.startsWith("<![CDATA[",lt)){
+            int close=html.indexOf("]]>",lt+9);
+            return close<0?html.length():close+3;
+        }
+        char quote=0;
+        for(int i=lt+2;i<html.length();i++){
+            char c=html.charAt(i);
+            if(quote!=0){if(c==quote)quote=0;continue;}
+            if(c=='\''||c=='"'){quote=c;continue;}
+            if(c=='>')return i+1;
+        }
         return html.length();
     }
+
+    /**
+     * Extract only an actual title element in an explicit document head.
+     * Untrusted publisher-provided title, not verified site identity. Refuse markup
+     * found in attributes, comments, raw/inert sections or the document body.
+     * Optional/invalid head markup conservatively has no title.
+     */
+    static String headTitle(String html){
+        boolean head=false, seenHtml=false;
+        int i=html.startsWith("\uFEFF")?1:0;
+        while(i<html.length()){
+            int lt=html.indexOf('<',i);
+            if(lt<0)return "";
+            for(int j=i;j<lt;j++)if(!Character.isWhitespace(html.charAt(j)))return "";
+            if(html.startsWith("<!--",lt)){i=commentEnd(html,lt);continue;}
+            if(declarationAt(html,lt)){i=declarationEnd(html,lt);continue;}
+            HtmlTag tag=tagAt(html,lt);
+            if(tag==null||tag.end<0||tag.closing)return "";
+            i=tag.end;
+            if(!head){
+                if(tag.name.equals("html")&&!seenHtml){seenHtml=true;continue;}
+                if(!tag.name.equals("head")||tag.hidden)return "";
+                head=true;continue;
+            }
+            if(tag.name.equals("title")){
+                int[] close=rawClose(html,tag.end,tag.name);
+                if(close==null||tag.hidden||close[0]-tag.end>1000)return "";
+                // Title is RCDATA; preserve literal angle brackets as text when the
+                // Android adapter decodes entities, rather than reinterpreting tags.
+                return html.substring(tag.end,close[0]).replace("<","&lt;").replace(">","&gt;");
+            }
+            switch(tag.name){
+                case "base":case "link":case "meta": continue;
+                case "script":case "style":case "template":case "noscript":
+                    int skipped=skipElement(html,tag);
+                    // HTML script-comment escape states can make a literal closing tag
+                    // ambiguous to this deliberately small scanner. Do not infer title
+                    // metadata after such a sequence inside skipped head content.
+                    for(int j=tag.end;j+4<=skipped;j++)
+                        if(html.startsWith("<!--",j))return "";
+                    i=skipped;continue;
+                default:return "";
+            }
+        }
+        return "";
+    }
+
+    /** Preserve plain-text layout and mark unexpected controls in ResearchPage. */
+    static String normalizeBody(String body, boolean html){
+        String lines=body.replace("\r\n","\n").replace('\r','\n');
+        if(html)lines=lines.replaceAll("[\\t ]+"," ").replaceAll("\\n{3,}","\n\n");
+        int first=0,last=lines.length();
+        while(first<last&&layoutWhitespace(lines.charAt(first)))first++;
+        while(last>first&&layoutWhitespace(lines.charAt(last-1)))last--;
+        // Plain text is source text, not HTML layout: keep indentation and spacing.
+        return first==last?"":html?lines.substring(first,last):lines;
+    }
+
+    private static boolean layoutWhitespace(char c){return c==' '||c=='\n'||c=='\t';}
 
     private static final class HtmlTag {
         final String name;

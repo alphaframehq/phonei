@@ -14,8 +14,6 @@ final class PhoneReader implements AutoCloseable {
     enum Failure { UNAVAILABLE, REDIRECT, UNSUPPORTED_TYPE, TOO_LARGE }
     interface Reply {void done(ResearchPage page, Failure failure);}
     private static final int MAX_BYTES = 524288;
-    private static final java.util.regex.Pattern TITLE = java.util.regex.Pattern.compile(
-        "(?is)<title\\b[^>]{0,300}>([^<]{0,1000})</title\\s*>");
     private static final class ReadFailure extends IOException {
         private static final long serialVersionUID = 1L;
         final Failure reason;
@@ -56,14 +54,14 @@ final class PhoneReader implements AutoCloseable {
                     }
                     String body = response.decode(buffer.toByteArray());
                     String title = "";
-                    if (response.mediaType.equals("text/html")) {
-                        body=ResearchPage.staticMarkup(body,true);
-                        java.util.regex.Matcher titleMatch = TITLE.matcher(body);
-                        if (titleMatch.find()) title = Html.fromHtml(titleMatch.group(1), Html.FROM_HTML_MODE_LEGACY).toString();
+                    boolean html = response.mediaType.equals("text/html");
+                    if (html) {
+                        String titleMarkup = ResearchPage.headTitle(body);
+                        if (!titleMarkup.isEmpty()) title = Html.fromHtml(titleMarkup, Html.FROM_HTML_MODE_LEGACY).toString();
                         body=ResearchPage.staticMarkup(body,false);
                         body=Html.fromHtml(body,Html.FROM_HTML_MODE_LEGACY).toString();
                     }
-                    body=body.replaceAll("[\\t\\x0B\\f\\r ]+"," ").replaceAll("\\n{3,}","\\n\\n").trim();
+                    body=ResearchPage.normalizeBody(body,html);
                     if(body.isEmpty())throw new IOException();
                     result = new ResearchPage(address, title, body);
                 }

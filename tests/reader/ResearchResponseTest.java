@@ -133,6 +133,66 @@ public final class ResearchResponseTest {
         String bodyMarkup=ResearchPage.staticMarkup(titleMarkup,false);
         check(bodyMarkup.contains("<p>body</p>")&&!bodyMarkup.contains("Real title"));
 
+        // Metadata is parsed from an explicit real head, never from quoted attributes
+        // or embedded/inert contents. RCDATA literals are escaped for the decoder.
+        String genuine = "<!DOCTYPE html><html data-example='<title>FALSE_HTML</title>'><head>"
+            + "<meta name='test' content='<title>FALSE_ATTRIBUTE</title>'>"
+            + "<!-- <title>FALSE_COMMENT</title> -->"
+            + "<script>var x='<title>FALSE_SCRIPT</title>';</script>"
+            + "<template><iframe><title>FALSE_IFRAME</title></iframe><title>FALSE_TEMPLATE</title></template>"
+            + "<style>title { content:'<title>FALSE_STYLE</title>' }</style>"
+            + "<TiTlE data-x='>'>हिन्दी &amp; العربية <b>literal</b></TITLE></head>"
+            + "<body><title>FALSE_BODY</title><p>Visible article.</p></body></html>";
+        expect("हिन्दी &amp; العربية &lt;b&gt;literal&lt;/b&gt;", ResearchPage.headTitle(genuine));
+        String bodyOnly=ResearchPage.staticMarkup(genuine,false);
+        check(bodyOnly.contains("Visible article.")&&!bodyOnly.contains("FALSE_BODY")&&!bodyOnly.contains("FALSE_TEMPLATE"));
+        expect("Real",ResearchPage.headTitle("<?meta value='<head><title>FALSE</title></head>'?><head><title>Real</title></head>"));
+        expect("",ResearchPage.headTitle("<body data-title='<title>FALSE</title>'><head><title>FALSE</title></head></body>"));
+        expect("",ResearchPage.headTitle("<head><textarea><title>FALSE</title></textarea></head>"));
+        expect("",ResearchPage.headTitle("<head><title hidden>FALSE</title></head>"));
+        expect("",ResearchPage.headTitle("<head><title>unclosed"));
+        expect("",ResearchPage.headTitle("<head><title>"+repeat('a',1001)+"</title></head>"));
+        expect("",ResearchPage.headTitle("<head></head><body><title>FALSE</title></body>"));
+        expect("",ResearchPage.headTitle("<title>Ambiguous optional head</title><p>body</p>"));
+        expect("",ResearchPage.headTitle("<head><script>unterminated <title>FALSE</title>"));
+        expect("",ResearchPage.headTitle("<head><script><!--<script></script><title>FALSE</title></script><title>Real</title></head>"));
+        expect("",ResearchPage.headTitle("<head><template><script><!--<script></script></template><title>FALSE</title></script></template></head>"));
+        StringBuilder manyHeadTags=new StringBuilder("<head>");
+        for(int i=0;i<14000;i++)manyHeadTags.append("<script>x</script>");
+        manyHeadTags.append("<title>Bounded</title></head>");
+        expect("Bounded",ResearchPage.headTitle(manyHeadTags.toString()));
+
+        String embedded="before<iframe src='https://example.org/never'><title>SECRET_FRAME</title></iframe>"
+            + "<object><object>SECRET_NESTED</object>SECRET_OBJECT</object>"
+            + "<svg><title>SECRET_SVG</title><text>SECRET_LABEL</text></svg>"
+            + "<math><mi>SECRET_MATH</mi></math><textarea>SECRET_FORM</textarea>"
+            + "<canvas>SECRET_CANVAS</canvas><audio>SECRET_AUDIO</audio><video>SECRET_VIDEO</video>"
+            + "<embed src='x'>after<p>visible</p>";
+        String extracted=ResearchPage.staticMarkup(embedded,false);
+        check(extracted.contains("before")&&extracted.contains("after")&&extracted.contains("visible"));
+        check(!extracted.contains("SECRET_")&&!extracted.contains("example.org"));
+        expect("before ",ResearchPage.staticMarkup("before<iframe>SECRET_UNCLOSED",false));
+        expect("before ",ResearchPage.staticMarkup("before<plaintext>SECRET</plaintext>SECRET_TAIL",false));
+        expect("before after",ResearchPage.staticMarkup("before<![CDATA[<title>SECRET_CDATA</title>]]>after",false));
+        expect("before after",ResearchPage.staticMarkup("before<?meta quote='<title>SECRET_DECL</title>'?>after",false));
+
+        expect(" first\nsecond\nthird\n\n\n\tindented  text ",ResearchPage.normalizeBody(" first\r\nsecond\rthird\n\n\n\tindented  text ",false));
+        expect("first\n\nsecond item",ResearchPage.normalizeBody(" first\n\n\nsecond\t  item ",true));
+        expect("",ResearchPage.normalizeBody(" \r\n\t ",false));
+        ResearchPage controls = new ResearchPage("https://example.org/page","",ResearchPage.normalizeBody("\u000bplain\u000c",false));
+        expect("[U+000B]plain[U+000C]",controls.text);
+        expect(controls.text,controls.openingExcerpt());
+
+        if(args.length==1){
+            // Optional offline controlled repo fixture; no DNS, socket or Android required.
+            byte[] bytes=java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(args[0]));
+            String fixture=ResearchResponse.inspect("text/html; charset=UTF-8",null).decode(bytes);
+            expect("Phonei reader QA fixture",ResearchPage.headTitle(fixture));
+            String previewMarkup=ResearchPage.staticMarkup(fixture,false);
+            check(previewMarkup.contains("PHONEI-READER-QA-VALID")&&!previewMarkup.contains("<title>"));
+            String served=ResearchResponse.inspect("text/plain; charset=utf-8",null).decode(bytes);
+            expect(served.replace("\r\n","\n").replace('\r','\n'),ResearchPage.normalizeBody(served,false));
+        } else if(args.length!=0)throw new IllegalArgumentException("Optional offline fixture path");
         System.out.println(checks + " research reader representation checks passed");
     }
 
