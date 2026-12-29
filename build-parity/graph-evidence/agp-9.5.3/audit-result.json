@@ -1,0 +1,2983 @@
+{
+  "declared_licenses": {
+    "androidx.databinding:databinding-common:9.5.3": [
+      {
+        "name": "The Apache Software License, Version 2.0",
+        "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+      }
+    ],
+    "androidx.databinding:databinding-compiler-common:9.5.3": [
+      {
+        "name": "The Apache Software License, Version 2.0",
+        "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+      }
+    ],
+    "com.android.databinding:baseLibrary:9.5.3": [
+      {
+        "name": "The Apache Software License, Version 2.0",
+        "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+      }
+    ],
+    "com.android.tools.analytics-library:crash:32.5.3": [
+      {
+        "name": "The Apache Software License, Version 2.0",
+        "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+      }
+    ],
+    "com.android.tools.analytics-library:protos:32.5.3": [
+      {
+        "name": "The Apache Software License, Version 2.0",
+        "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+      }
+    ],
+    "com.android.tools.analytics-library:shared:32.5.3": [
+      {
+        "name": "The Apache Software License, Version 2.0",
+        "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+      }
+    ],
+    "com.android.tools.analytics-library:tracker:32.5.3": [
+      {
+        "name": "The Apache Software License, Version 2.0",
+        "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+      }
+    ],
+    "com.android.tools.build.jetifier:jetifier-core:1.0.0-beta10": [],
+    "com.android.tools.build.jetifier:jetifier-processor:1.0.0-beta10": [],
+    "com.android.tools.build:aapt2-proto:9.5.3-16666295": [],
+    "com.android.tools.build:aapt2:9.5.3-16666295": [
+      {
+        "name": "The Apache Software License, Version 2.0",
+        "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+      }
+    ],
+    "com.android.tools.build:aaptcompiler:9.5.3": [],
+    "com.android.tools.build:apksig:9.5.3": [
+      {
+        "name": "The Apache Software License, Version 2.0",
+        "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+      }
+    ],
+    "com.android.tools.build:apkzlib:9.5.3": [
+      {
+        "name": "The Apache Software License, Version 2.0",
+        "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+      }
+    ],
+    "com.android.tools.build:builder-model:9.5.3": [],
+    "com.android.tools.build:builder-test-api:9.5.3": [],
+    "com.android.tools.build:builder:9.5.3": [],
+    "com.android.tools.build:bundletool:1.18.3": [
+      {
+        "name": "The Apache Software License, Version 2.0",
+        "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+      }
+    ],
+    "com.android.tools.build:gradle-api:9.5.3": [],
+    "com.android.tools.build:gradle-common-api:9.5.3": [],
+    "com.android.tools.build:gradle-settings-api:9.5.3": [],
+    "com.android.tools.build:gradle:9.5.3": [
+      {
+        "name": "The Apache Software License, Version 2.0",
+        "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+      }
+    ],
+    "com.android.tools.build:manifest-merger:32.5.3": [],
+    "com.android.tools.ddms:ddmlib:32.5.3": [
+      {
+        "name": "The Apache Software License, Version 2.0",
+        "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+      }
+    ],
+    "com.android.tools.layoutlib:layoutlib-api:32.5.3": [
+      {
+        "name": "The Apache Software License, Version 2.0",
+        "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+      }
+    ],
+    "com.android.tools.lint:lint-model:32.5.3": [
+      {
+        "name": "The Apache Software License, Version 2.0",
+        "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+      }
+    ],
+    "com.android.tools.lint:lint-typedef-remover:32.5.3": [
+      {
+        "name": "The Apache Software License, Version 2.0",
+        "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+      }
+    ],
+    "com.android.tools.utp:gradle-work-action-api:32.5.3": [],
+    "com.android.tools:annotations:32.5.3": [
+      {
+        "name": "The Apache Software License, Version 2.0",
+        "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+      }
+    ],
+    "com.android.tools:common:32.5.3": [
+      {
+        "name": "The Apache Software License, Version 2.0",
+        "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+      }
+    ],
+    "com.android.tools:dvlib:32.5.3": [
+      {
+        "name": "The Apache Software License, Version 2.0",
+        "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+      }
+    ],
+    "com.android.tools:repository:32.5.3": [
+      {
+        "name": "The Apache Software License, Version 2.0",
+        "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+      }
+    ],
+    "com.android.tools:sdk-common:32.5.3": [
+      {
+        "name": "The Apache Software License, Version 2.0",
+        "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+      }
+    ],
+    "com.android.tools:sdklib:32.5.3": [
+      {
+        "name": "The Apache Software License, Version 2.0",
+        "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+      }
+    ],
+    "com.android:signflinger:9.5.3": [
+      {
+        "name": "The Apache Software License, Version 2.0",
+        "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+      }
+    ],
+    "com.android:zipflinger:9.5.3": [
+      {
+        "name": "The Apache Software License, Version 2.0",
+        "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+      }
+    ],
+    "com.google.auto.value:auto-value-annotations:1.6.2": [
+      {
+        "name": "Apache 2.0",
+        "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+      }
+    ],
+    "com.google.code.findbugs:jsr305:3.0.2": [
+      {
+        "name": "The Apache Software License, Version 2.0",
+        "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+      }
+    ],
+    "com.google.code.gson:gson:2.11.0": [
+      {
+        "name": "Apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0.txt"
+      }
+    ],
+    "com.google.crypto.tink:tink:1.7.0": [
+      {
+        "name": "Apache License, Version 2.0",
+        "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+      }
+    ],
+    "com.google.dagger:dagger:2.28.3": [
+      {
+        "name": "Apache 2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0.txt"
+      }
+    ],
+    "com.google.errorprone:error_prone_annotations:2.36.0": [
+      {
+        "name": "Apache 2.0",
+        "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+      }
+    ],
+    "com.google.flatbuffers:flatbuffers-java:1.12.0": [
+      {
+        "name": "Apache License V2.0",
+        "url": "https://raw.githubusercontent.com/google/flatbuffers/master/LICENSE.txt"
+      }
+    ],
+    "com.google.guava:failureaccess:1.0.2": [
+      {
+        "name": "The Apache Software License, Version 2.0",
+        "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+      }
+    ],
+    "com.google.guava:guava:33.4.0-jre": [],
+    "com.google.guava:listenablefuture:9999.0-empty-to-avoid-conflict-with-guava": [
+      {
+        "name": "The Apache Software License, Version 2.0",
+        "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+      }
+    ],
+    "com.google.j2objc:j2objc-annotations:3.0.0": [
+      {
+        "name": "Apache License, Version 2.0",
+        "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+      }
+    ],
+    "com.google.jimfs:jimfs:1.1": [
+      {
+        "name": "The Apache Software License, Version 2.0",
+        "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+      }
+    ],
+    "com.google.protobuf:protobuf-java-util:3.25.5": [
+      {
+        "name": "BSD-3-Clause",
+        "url": "https://opensource.org/licenses/BSD-3-Clause"
+      }
+    ],
+    "com.google.protobuf:protobuf-java:3.25.5": [
+      {
+        "name": "BSD-3-Clause",
+        "url": "https://opensource.org/licenses/BSD-3-Clause"
+      }
+    ],
+    "com.googlecode.juniversalchardet:juniversalchardet:1.0.3": [
+      {
+        "name": "Mozilla Public License 1.1 (MPL 1.1)",
+        "url": "http://www.mozilla.org/MPL/MPL-1.1.html"
+      }
+    ],
+    "com.squareup:javapoet:1.13.0": [
+      {
+        "name": "Apache 2.0",
+        "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+      }
+    ],
+    "com.squareup:javawriter:2.5.0": [
+      {
+        "name": "Apache 2.0",
+        "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+      }
+    ],
+    "com.sun.istack:istack-commons-runtime:3.0.8": [],
+    "com.sun.xml.fastinfoset:FastInfoset:1.2.16": [
+      {
+        "name": "Apache License, Version 2.0",
+        "url": "http://www.opensource.org/licenses/apache2.0.php"
+      },
+      {
+        "name": "Eclipse Distribution License - v 1.0",
+        "url": "http://www.eclipse.org/org/documents/edl-v10.php"
+      }
+    ],
+    "commons-codec:commons-codec:1.17.1": [],
+    "commons-io:commons-io:2.16.1": [
+      {
+        "name": "Apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0.txt"
+      }
+    ],
+    "commons-logging:commons-logging:1.2": [
+      {
+        "name": "The Apache Software License, Version 2.0",
+        "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+      }
+    ],
+    "jakarta.activation:jakarta.activation-api:1.2.1": [],
+    "jakarta.xml.bind:jakarta.xml.bind-api:2.3.2": [
+      {
+        "name": "Eclipse Distribution License - v 1.0",
+        "url": "http://www.eclipse.org/org/documents/edl-v10.php"
+      }
+    ],
+    "javax.inject:javax.inject:1": [
+      {
+        "name": "The Apache Software License, Version 2.0",
+        "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+      }
+    ],
+    "net.java.dev.jna:jna-platform:5.6.0": [
+      {
+        "name": "LGPL, version 2.1",
+        "url": "http://www.gnu.org/licenses/licenses.html"
+      },
+      {
+        "name": "Apache License v2.0",
+        "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+      }
+    ],
+    "net.java.dev.jna:jna:5.6.0": [
+      {
+        "name": "LGPL, version 2.1",
+        "url": "http://www.gnu.org/licenses/licenses.html"
+      },
+      {
+        "name": "Apache License v2.0",
+        "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+      }
+    ],
+    "net.sf.jopt-simple:jopt-simple:4.9": [
+      {
+        "name": "The MIT License",
+        "url": "http://www.opensource.org/licenses/mit-license.php"
+      }
+    ],
+    "net.sf.kxml:kxml2:2.3.0": [
+      {
+        "name": "BSD style",
+        "url": "http://kxml.cvs.sourceforge.net/viewvc/kxml/kxml2/license.txt?view=markup"
+      },
+      {
+        "name": "Public Domain",
+        "url": "http://creativecommons.org/licenses/publicdomain"
+      }
+    ],
+    "org.apache.commons:commons-compress:1.27.1": [],
+    "org.apache.commons:commons-lang3:3.16.0": [],
+    "org.apache.httpcomponents:httpclient:4.5.14": [
+      {
+        "name": "Apache License, Version 2.0",
+        "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+      }
+    ],
+    "org.apache.httpcomponents:httpcore:4.4.16": [
+      {
+        "name": "Apache License, Version 2.0",
+        "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+      }
+    ],
+    "org.apache.httpcomponents:httpmime:4.5.6": [
+      {
+        "name": "Apache License, Version 2.0",
+        "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+      }
+    ],
+    "org.bitbucket.b_c:jose4j:0.9.5": [
+      {
+        "name": "The Apache Software License, Version 2.0",
+        "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+      }
+    ],
+    "org.bouncycastle:bcpkix-jdk18on:1.80.2": [
+      {
+        "name": "Bouncy Castle Licence",
+        "url": "https://www.bouncycastle.org/licence.html"
+      }
+    ],
+    "org.bouncycastle:bcprov-jdk18on:1.80.2": [
+      {
+        "name": "Bouncy Castle Licence",
+        "url": "https://www.bouncycastle.org/licence.html"
+      }
+    ],
+    "org.bouncycastle:bcutil-jdk18on:1.80.2": [
+      {
+        "name": "Bouncy Castle Licence",
+        "url": "https://www.bouncycastle.org/licence.html"
+      }
+    ],
+    "org.checkerframework:checker-qual:3.43.0": [],
+    "org.glassfish.jaxb:jaxb-runtime:2.3.2": [
+      {
+        "name": "Eclipse Distribution License - v 1.0",
+        "url": "http://www.eclipse.org/org/documents/edl-v10.php"
+      }
+    ],
+    "org.glassfish.jaxb:txw2:2.3.2": [
+      {
+        "name": "Eclipse Distribution License - v 1.0",
+        "url": "http://www.eclipse.org/org/documents/edl-v10.php"
+      }
+    ],
+    "org.jdom:jdom2:2.0.6": [
+      {
+        "name": "Similar to Apache License but with the acknowledgment clause removed",
+        "url": "https://raw.github.com/hunterhacker/jdom/master/LICENSE.txt"
+      }
+    ],
+    "org.jetbrains.kotlin:abi-tools-api:2.2.10": [
+      {
+        "name": "The Apache License, Version 2.0",
+        "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+      }
+    ],
+    "org.jetbrains.kotlin:fus-statistics-gradle-plugin:2.2.10": [],
+    "org.jetbrains.kotlin:kotlin-build-statistics:2.2.10": [
+      {
+        "name": "The Apache License, Version 2.0",
+        "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+      }
+    ],
+    "org.jetbrains.kotlin:kotlin-build-tools-api:2.2.10": [
+      {
+        "name": "The Apache License, Version 2.0",
+        "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+      }
+    ],
+    "org.jetbrains.kotlin:kotlin-compiler-runner:2.2.10": [
+      {
+        "name": "The Apache License, Version 2.0",
+        "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+      }
+    ],
+    "org.jetbrains.kotlin:kotlin-daemon-client:2.2.10": [
+      {
+        "name": "The Apache License, Version 2.0",
+        "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+      }
+    ],
+    "org.jetbrains.kotlin:kotlin-gradle-plugin-annotations:2.2.10": [],
+    "org.jetbrains.kotlin:kotlin-gradle-plugin-api:2.2.10": [],
+    "org.jetbrains.kotlin:kotlin-gradle-plugin-idea-proto:2.2.10": [],
+    "org.jetbrains.kotlin:kotlin-gradle-plugin-idea:2.2.10": [],
+    "org.jetbrains.kotlin:kotlin-gradle-plugin-model:2.2.10": [],
+    "org.jetbrains.kotlin:kotlin-gradle-plugin:2.2.10": [],
+    "org.jetbrains.kotlin:kotlin-klib-commonizer-api:2.2.10": [],
+    "org.jetbrains.kotlin:kotlin-native-utils:2.2.10": [
+      {
+        "name": "The Apache License, Version 2.0",
+        "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+      }
+    ],
+    "org.jetbrains.kotlin:kotlin-reflect:2.2.10": [
+      {
+        "name": "The Apache License, Version 2.0",
+        "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+      }
+    ],
+    "org.jetbrains.kotlin:kotlin-stdlib-jdk7:2.2.10": [
+      {
+        "name": "The Apache License, Version 2.0",
+        "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+      }
+    ],
+    "org.jetbrains.kotlin:kotlin-stdlib-jdk8:2.2.10": [
+      {
+        "name": "The Apache License, Version 2.0",
+        "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+      }
+    ],
+    "org.jetbrains.kotlin:kotlin-stdlib:2.2.10": [],
+    "org.jetbrains.kotlin:kotlin-tooling-core:2.2.10": [
+      {
+        "name": "The Apache License, Version 2.0",
+        "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+      }
+    ],
+    "org.jetbrains.kotlin:kotlin-util-io:2.2.10": [
+      {
+        "name": "The Apache License, Version 2.0",
+        "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+      }
+    ],
+    "org.jetbrains.kotlin:kotlin-util-klib-metadata:2.2.10": [
+      {
+        "name": "The Apache License, Version 2.0",
+        "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+      }
+    ],
+    "org.jetbrains.kotlin:kotlin-util-klib:2.2.10": [
+      {
+        "name": "The Apache License, Version 2.0",
+        "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+      }
+    ],
+    "org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.9.0": [],
+    "org.jetbrains:annotations:23.0.0": [
+      {
+        "name": "The Apache Software License, Version 2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0.txt"
+      }
+    ],
+    "org.jvnet.staxex:stax-ex:1.8.1": [
+      {
+        "name": "Eclipse Distribution License - v 1.0",
+        "url": "http://www.eclipse.org/org/documents/edl-v10.php"
+      }
+    ],
+    "org.ow2.asm:asm-analysis:9.9": [
+      {
+        "name": "BSD-3-Clause",
+        "url": "https://asm.ow2.io/license.html"
+      }
+    ],
+    "org.ow2.asm:asm-commons:9.9": [
+      {
+        "name": "BSD-3-Clause",
+        "url": "https://asm.ow2.io/license.html"
+      }
+    ],
+    "org.ow2.asm:asm-tree:9.9": [
+      {
+        "name": "BSD-3-Clause",
+        "url": "https://asm.ow2.io/license.html"
+      }
+    ],
+    "org.ow2.asm:asm-util:9.9": [
+      {
+        "name": "BSD-3-Clause",
+        "url": "https://asm.ow2.io/license.html"
+      }
+    ],
+    "org.ow2.asm:asm:9.9": [
+      {
+        "name": "BSD-3-Clause",
+        "url": "https://asm.ow2.io/license.html"
+      }
+    ],
+    "org.slf4j:slf4j-api:1.7.30": [
+      {
+        "name": "MIT License",
+        "url": "http://www.opensource.org/licenses/mit-license.php"
+      }
+    ],
+    "org.tensorflow:tensorflow-lite-metadata:0.2.0": [
+      {
+        "name": "The Apache Software License, Version 2.0",
+        "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+      }
+    ]
+  },
+  "records": [
+    {
+      "coordinate": "androidx.databinding:databinding-common:9.5.3",
+      "file": "databinding-common-9.5.3.jar",
+      "origin": "https://dl.google.com/dl/android/maven2/",
+      "publisher_sha256": "82816382a2a9dec4f0ab17c79cef08a9e4fe4b97d896ac20d7f215b6dd788b18",
+      "result": "publisher_sidecar_sha256",
+      "sha256": "82816382a2a9dec4f0ab17c79cef08a9e4fe4b97d896ac20d7f215b6dd788b18"
+    },
+    {
+      "actual_sha256": "1c7008883b2cd1fcecaf7dc51ffdfa2c148547191198128e9f7d54ac24b4b4a6",
+      "coordinate": "androidx.databinding:databinding-common:9.5.3",
+      "file": "databinding-common-9.5.3.pom",
+      "origin": "https://dl.google.com/dl/android/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "1c7008883b2cd1fcecaf7dc51ffdfa2c148547191198128e9f7d54ac24b4b4a6"
+    },
+    {
+      "coordinate": "androidx.databinding:databinding-compiler-common:9.5.3",
+      "file": "databinding-compiler-common-9.5.3.jar",
+      "origin": "https://dl.google.com/dl/android/maven2/",
+      "publisher_sha256": "1dfb301cceafe99ca488c90f07763e0855e8ab462b4b378f78072082bd08ce21",
+      "result": "publisher_sidecar_sha256",
+      "sha256": "1dfb301cceafe99ca488c90f07763e0855e8ab462b4b378f78072082bd08ce21"
+    },
+    {
+      "actual_sha256": "0dc23652b20b2a6bb29318ab99fbd3523d538c0327934c3895b57d7562524f61",
+      "coordinate": "androidx.databinding:databinding-compiler-common:9.5.3",
+      "file": "databinding-compiler-common-9.5.3.pom",
+      "origin": "https://dl.google.com/dl/android/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "0dc23652b20b2a6bb29318ab99fbd3523d538c0327934c3895b57d7562524f61"
+    },
+    {
+      "coordinate": "com.android:signflinger:9.5.3",
+      "file": "signflinger-9.5.3.jar",
+      "origin": "https://dl.google.com/dl/android/maven2/",
+      "publisher_sha256": "7d82126c9483b540173a65b0354fe27f067ec85c8e64676795873640a06b288d",
+      "result": "publisher_sidecar_sha256",
+      "sha256": "7d82126c9483b540173a65b0354fe27f067ec85c8e64676795873640a06b288d"
+    },
+    {
+      "actual_sha256": "1eaab399d208969dd1bfc220691cbc8d993ebf2034bf4d183e1f301b47f8247d",
+      "coordinate": "com.android:signflinger:9.5.3",
+      "file": "signflinger-9.5.3.pom",
+      "origin": "https://dl.google.com/dl/android/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "1eaab399d208969dd1bfc220691cbc8d993ebf2034bf4d183e1f301b47f8247d"
+    },
+    {
+      "coordinate": "com.android:zipflinger:9.5.3",
+      "file": "zipflinger-9.5.3.jar",
+      "origin": "https://dl.google.com/dl/android/maven2/",
+      "publisher_sha256": "0a1984d14cc8070f734ddcc5a947f122dfee364cdbe18595afb691aa803890e0",
+      "result": "publisher_sidecar_sha256",
+      "sha256": "0a1984d14cc8070f734ddcc5a947f122dfee364cdbe18595afb691aa803890e0"
+    },
+    {
+      "actual_sha256": "315dfed8a6012466a23d548f862f47b5aff7a0aed4f5876c246f76dca7fa05ad",
+      "coordinate": "com.android:zipflinger:9.5.3",
+      "file": "zipflinger-9.5.3.pom",
+      "origin": "https://dl.google.com/dl/android/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "315dfed8a6012466a23d548f862f47b5aff7a0aed4f5876c246f76dca7fa05ad"
+    },
+    {
+      "coordinate": "com.android.databinding:baseLibrary:9.5.3",
+      "file": "baseLibrary-9.5.3.jar",
+      "origin": "https://dl.google.com/dl/android/maven2/",
+      "publisher_sha256": "96ba2a5f000846d317acdd90de6a7429701ac56573de2ccc8423d2ba40446fd9",
+      "result": "publisher_sidecar_sha256",
+      "sha256": "96ba2a5f000846d317acdd90de6a7429701ac56573de2ccc8423d2ba40446fd9"
+    },
+    {
+      "actual_sha256": "937266edd81936681b4cfc3eb528662cc9e093a273b516ccb97a17d65a89dc1b",
+      "coordinate": "com.android.databinding:baseLibrary:9.5.3",
+      "file": "baseLibrary-9.5.3.pom",
+      "origin": "https://dl.google.com/dl/android/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "937266edd81936681b4cfc3eb528662cc9e093a273b516ccb97a17d65a89dc1b"
+    },
+    {
+      "coordinate": "com.android.tools:annotations:32.5.3",
+      "file": "annotations-32.5.3.jar",
+      "origin": "https://dl.google.com/dl/android/maven2/",
+      "publisher_sha256": "c2c8afae90aa72cf1b94e345f793f47e4c46336f1ed5b0503afc61326035163a",
+      "result": "publisher_sidecar_sha256",
+      "sha256": "c2c8afae90aa72cf1b94e345f793f47e4c46336f1ed5b0503afc61326035163a"
+    },
+    {
+      "actual_sha256": "2e494cdfae7901767f7f2e9e7279691cd7ae81a3f4cd1659c70a468abe3be6c3",
+      "coordinate": "com.android.tools:annotations:32.5.3",
+      "file": "annotations-32.5.3.pom",
+      "origin": "https://dl.google.com/dl/android/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "2e494cdfae7901767f7f2e9e7279691cd7ae81a3f4cd1659c70a468abe3be6c3"
+    },
+    {
+      "coordinate": "com.android.tools:common:32.5.3",
+      "file": "common-32.5.3.jar",
+      "origin": "https://dl.google.com/dl/android/maven2/",
+      "publisher_sha256": "5afc610d5f939fd47204da82a45974c38c6c72ce697059c1418ec65077236aea",
+      "result": "publisher_sidecar_sha256",
+      "sha256": "5afc610d5f939fd47204da82a45974c38c6c72ce697059c1418ec65077236aea"
+    },
+    {
+      "actual_sha256": "08a4b4e5d46bf02b69cb68cd7894657b54d2a00e3676903313295f9e4d47ef51",
+      "coordinate": "com.android.tools:common:32.5.3",
+      "file": "common-32.5.3.pom",
+      "origin": "https://dl.google.com/dl/android/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "08a4b4e5d46bf02b69cb68cd7894657b54d2a00e3676903313295f9e4d47ef51"
+    },
+    {
+      "coordinate": "com.android.tools:dvlib:32.5.3",
+      "file": "dvlib-32.5.3.jar",
+      "origin": "https://dl.google.com/dl/android/maven2/",
+      "publisher_sha256": "ff910a7349bc7f22ed2601ee48ad27a6c5bd27b59f82c4610a12d0a4c468bf45",
+      "result": "publisher_sidecar_sha256",
+      "sha256": "ff910a7349bc7f22ed2601ee48ad27a6c5bd27b59f82c4610a12d0a4c468bf45"
+    },
+    {
+      "actual_sha256": "644989911d790980666347baaaaac1240d05f1d4e43148101c8ae8a12b6041b0",
+      "coordinate": "com.android.tools:dvlib:32.5.3",
+      "file": "dvlib-32.5.3.pom",
+      "origin": "https://dl.google.com/dl/android/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "644989911d790980666347baaaaac1240d05f1d4e43148101c8ae8a12b6041b0"
+    },
+    {
+      "coordinate": "com.android.tools:repository:32.5.3",
+      "file": "repository-32.5.3.jar",
+      "origin": "https://dl.google.com/dl/android/maven2/",
+      "publisher_sha256": "fa476fc994561078ca07b2d22d720a98e58a6bbe4fb194e10018fef9f170523f",
+      "result": "publisher_sidecar_sha256",
+      "sha256": "fa476fc994561078ca07b2d22d720a98e58a6bbe4fb194e10018fef9f170523f"
+    },
+    {
+      "actual_sha256": "15adbc37b44da79096a47b310cf84c60b8b0b103b39264a1ea9d3ee299d47561",
+      "coordinate": "com.android.tools:repository:32.5.3",
+      "file": "repository-32.5.3.pom",
+      "origin": "https://dl.google.com/dl/android/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "15adbc37b44da79096a47b310cf84c60b8b0b103b39264a1ea9d3ee299d47561"
+    },
+    {
+      "coordinate": "com.android.tools:sdk-common:32.5.3",
+      "file": "sdk-common-32.5.3.jar",
+      "origin": "https://dl.google.com/dl/android/maven2/",
+      "publisher_sha256": "1c31ae4dad5fd22d6cabc938cbd24a4842c133cd2452f9daf8ca32489c909b09",
+      "result": "publisher_sidecar_sha256",
+      "sha256": "1c31ae4dad5fd22d6cabc938cbd24a4842c133cd2452f9daf8ca32489c909b09"
+    },
+    {
+      "actual_sha256": "be1e59fa6d91d4be7121f8e6f8734f3602071d0895fde8807b01297e58535076",
+      "coordinate": "com.android.tools:sdk-common:32.5.3",
+      "file": "sdk-common-32.5.3.pom",
+      "origin": "https://dl.google.com/dl/android/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "be1e59fa6d91d4be7121f8e6f8734f3602071d0895fde8807b01297e58535076"
+    },
+    {
+      "coordinate": "com.android.tools:sdklib:32.5.3",
+      "file": "sdklib-32.5.3.jar",
+      "origin": "https://dl.google.com/dl/android/maven2/",
+      "publisher_sha256": "49ecc5222ed52e365319135808932d7f279a221904aaec5ccfa75293734872d4",
+      "result": "publisher_sidecar_sha256",
+      "sha256": "49ecc5222ed52e365319135808932d7f279a221904aaec5ccfa75293734872d4"
+    },
+    {
+      "actual_sha256": "907ff157eda857d7f36032ba7f5cef24849095c14e46715c2c8c9243a2ff61a7",
+      "coordinate": "com.android.tools:sdklib:32.5.3",
+      "file": "sdklib-32.5.3.pom",
+      "origin": "https://dl.google.com/dl/android/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "907ff157eda857d7f36032ba7f5cef24849095c14e46715c2c8c9243a2ff61a7"
+    },
+    {
+      "coordinate": "com.android.tools.analytics-library:crash:32.5.3",
+      "file": "crash-32.5.3.jar",
+      "origin": "https://dl.google.com/dl/android/maven2/",
+      "publisher_sha256": "79c0e7d5332631bbad3c0058685e90270a4c2e307cb704d931fafc0d8fb03ad8",
+      "result": "publisher_sidecar_sha256",
+      "sha256": "79c0e7d5332631bbad3c0058685e90270a4c2e307cb704d931fafc0d8fb03ad8"
+    },
+    {
+      "actual_sha256": "dfc59a2f1525b83bca7287e3227a834c13308e879d4f37bb67ba3817b02c6c17",
+      "coordinate": "com.android.tools.analytics-library:crash:32.5.3",
+      "file": "crash-32.5.3.pom",
+      "origin": "https://dl.google.com/dl/android/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "dfc59a2f1525b83bca7287e3227a834c13308e879d4f37bb67ba3817b02c6c17"
+    },
+    {
+      "coordinate": "com.android.tools.analytics-library:protos:32.5.3",
+      "file": "protos-32.5.3.jar",
+      "origin": "https://dl.google.com/dl/android/maven2/",
+      "publisher_sha256": "14f8d58007454b193ff189f3ac6743373e384db3b32659e9314dd68d92d17876",
+      "result": "publisher_sidecar_sha256",
+      "sha256": "14f8d58007454b193ff189f3ac6743373e384db3b32659e9314dd68d92d17876"
+    },
+    {
+      "actual_sha256": "c4bfef50e30c238cfa931d5b4c8c526c3f8bf8484f3e03447337bba8a70c9497",
+      "coordinate": "com.android.tools.analytics-library:protos:32.5.3",
+      "file": "protos-32.5.3.pom",
+      "origin": "https://dl.google.com/dl/android/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "c4bfef50e30c238cfa931d5b4c8c526c3f8bf8484f3e03447337bba8a70c9497"
+    },
+    {
+      "coordinate": "com.android.tools.analytics-library:shared:32.5.3",
+      "file": "shared-32.5.3.jar",
+      "origin": "https://dl.google.com/dl/android/maven2/",
+      "publisher_sha256": "242df9109de08aeb36fbc77ab26db2ee46b9b022ac4ef53f1ab9cb08f7f4178e",
+      "result": "publisher_sidecar_sha256",
+      "sha256": "242df9109de08aeb36fbc77ab26db2ee46b9b022ac4ef53f1ab9cb08f7f4178e"
+    },
+    {
+      "actual_sha256": "dd2b23b51151916c4c54870156674a7f4356eb38c532c2e0106079f19428494d",
+      "coordinate": "com.android.tools.analytics-library:shared:32.5.3",
+      "file": "shared-32.5.3.pom",
+      "origin": "https://dl.google.com/dl/android/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "dd2b23b51151916c4c54870156674a7f4356eb38c532c2e0106079f19428494d"
+    },
+    {
+      "coordinate": "com.android.tools.analytics-library:tracker:32.5.3",
+      "file": "tracker-32.5.3.jar",
+      "origin": "https://dl.google.com/dl/android/maven2/",
+      "publisher_sha256": "95920c769ad175cd10f534b76e959ce646628ddef4809d151c20fa20bd5a6aea",
+      "result": "publisher_sidecar_sha256",
+      "sha256": "95920c769ad175cd10f534b76e959ce646628ddef4809d151c20fa20bd5a6aea"
+    },
+    {
+      "actual_sha256": "9c8f5c55fcc4b4f99a9646ced462398e48b86bb3423b44c74d2f1055851ca46c",
+      "coordinate": "com.android.tools.analytics-library:tracker:32.5.3",
+      "file": "tracker-32.5.3.pom",
+      "origin": "https://dl.google.com/dl/android/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "9c8f5c55fcc4b4f99a9646ced462398e48b86bb3423b44c74d2f1055851ca46c"
+    },
+    {
+      "coordinate": "com.android.tools.build:aapt2:9.5.3-16666295",
+      "evidence": "official_publisher_pin_already_checked",
+      "file": "aapt2-9.5.3-16666295-linux.jar",
+      "origin": "https://dl.google.com/dl/android/maven2/",
+      "publisher_sha256": "fa1014cb1431622d292ef55ba870e75882ea19987bec541698b912f446a2d08f",
+      "result": "publisher_sidecar_sha256",
+      "sha256": "fa1014cb1431622d292ef55ba870e75882ea19987bec541698b912f446a2d08f"
+    },
+    {
+      "actual_sha256": "969c8502435057e4e55abf0c31de8ae2e915719846e43b0736ce3e8eb6099062",
+      "coordinate": "com.android.tools.build:aapt2:9.5.3-16666295",
+      "evidence": "official_publisher_pin_already_checked",
+      "file": "aapt2-9.5.3-16666295.pom",
+      "origin": "https://dl.google.com/dl/android/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "969c8502435057e4e55abf0c31de8ae2e915719846e43b0736ce3e8eb6099062"
+    },
+    {
+      "coordinate": "com.android.tools.build:aapt2-proto:9.5.3-16666295",
+      "file": "aapt2-proto-9.5.3-16666295.jar",
+      "origin": "https://dl.google.com/dl/android/maven2/",
+      "publisher_sha256": [
+        "b1831a9100faeb46aa353bac5b144518baea6eb69162658969e22e629f5f8f54"
+      ],
+      "result": "publisher_module_sha256",
+      "sha256": "b1831a9100faeb46aa353bac5b144518baea6eb69162658969e22e629f5f8f54"
+    },
+    {
+      "actual_sha256": "904aa734a65ef9218f6577afb355d7bae8df70b825d603c1aa06624d7b2173b7",
+      "coordinate": "com.android.tools.build:aapt2-proto:9.5.3-16666295",
+      "file": "aapt2-proto-9.5.3-16666295.module",
+      "origin": "https://dl.google.com/dl/android/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "904aa734a65ef9218f6577afb355d7bae8df70b825d603c1aa06624d7b2173b7"
+    },
+    {
+      "coordinate": "com.android.tools.build:aaptcompiler:9.5.3",
+      "file": "aaptcompiler-9.5.3.jar",
+      "origin": "https://dl.google.com/dl/android/maven2/",
+      "publisher_sha256": [
+        "03996df36082f10f1c71ee57fd753d45935bc9352e6295294b472adeffeb35c8"
+      ],
+      "result": "publisher_module_sha256",
+      "sha256": "03996df36082f10f1c71ee57fd753d45935bc9352e6295294b472adeffeb35c8"
+    },
+    {
+      "actual_sha256": "eb737effe604a0ee7a6c925a394b55ac365915947e18ca606d855d72cd2dcdf4",
+      "coordinate": "com.android.tools.build:aaptcompiler:9.5.3",
+      "file": "aaptcompiler-9.5.3.module",
+      "origin": "https://dl.google.com/dl/android/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "eb737effe604a0ee7a6c925a394b55ac365915947e18ca606d855d72cd2dcdf4"
+    },
+    {
+      "coordinate": "com.android.tools.build:apksig:9.5.3",
+      "file": "apksig-9.5.3.jar",
+      "origin": "https://dl.google.com/dl/android/maven2/",
+      "publisher_sha256": "7ae2e5980c77d853e3513074ee7c822bbdcdcde1668889d17faa7fe8bc8aa821",
+      "result": "publisher_sidecar_sha256",
+      "sha256": "7ae2e5980c77d853e3513074ee7c822bbdcdcde1668889d17faa7fe8bc8aa821"
+    },
+    {
+      "actual_sha256": "9444236a37c919711d5c7b94961eefda7b8e9771cfb2a2354301142a8750c9cb",
+      "coordinate": "com.android.tools.build:apksig:9.5.3",
+      "file": "apksig-9.5.3.pom",
+      "origin": "https://dl.google.com/dl/android/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "9444236a37c919711d5c7b94961eefda7b8e9771cfb2a2354301142a8750c9cb"
+    },
+    {
+      "coordinate": "com.android.tools.build:apkzlib:9.5.3",
+      "file": "apkzlib-9.5.3.jar",
+      "origin": "https://dl.google.com/dl/android/maven2/",
+      "publisher_sha256": "667a2e9dfff56ebd2db44d87459d661858579e9e966365c7ef8f861db3d631b2",
+      "result": "publisher_sidecar_sha256",
+      "sha256": "667a2e9dfff56ebd2db44d87459d661858579e9e966365c7ef8f861db3d631b2"
+    },
+    {
+      "actual_sha256": "30c01e7d0cacbc15688427a0819db0971a03451ba17caf46851fc64710602ee7",
+      "coordinate": "com.android.tools.build:apkzlib:9.5.3",
+      "file": "apkzlib-9.5.3.pom",
+      "origin": "https://dl.google.com/dl/android/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "30c01e7d0cacbc15688427a0819db0971a03451ba17caf46851fc64710602ee7"
+    },
+    {
+      "coordinate": "com.android.tools.build:builder:9.5.3",
+      "file": "builder-9.5.3.jar",
+      "origin": "https://dl.google.com/dl/android/maven2/",
+      "publisher_sha256": [
+        "840fdabd493f6245253ac9aa4f9470df2959f5d2335568b52ba41904c69e25e7"
+      ],
+      "result": "publisher_module_sha256",
+      "sha256": "840fdabd493f6245253ac9aa4f9470df2959f5d2335568b52ba41904c69e25e7"
+    },
+    {
+      "actual_sha256": "d43fa89635880e76ae945e21f7b7ced26739608fa1565d14242b1c79a7e2cdf7",
+      "coordinate": "com.android.tools.build:builder:9.5.3",
+      "file": "builder-9.5.3.module",
+      "origin": "https://dl.google.com/dl/android/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "d43fa89635880e76ae945e21f7b7ced26739608fa1565d14242b1c79a7e2cdf7"
+    },
+    {
+      "coordinate": "com.android.tools.build:builder-model:9.5.3",
+      "file": "builder-model-9.5.3.jar",
+      "origin": "https://dl.google.com/dl/android/maven2/",
+      "publisher_sha256": [
+        "ae70ff71f3fd5f04779ab516d6107cc8d19c1e07c95cd437e3bc8e6a3aecdb5c"
+      ],
+      "result": "publisher_module_sha256",
+      "sha256": "ae70ff71f3fd5f04779ab516d6107cc8d19c1e07c95cd437e3bc8e6a3aecdb5c"
+    },
+    {
+      "actual_sha256": "5ea21e0dd11733943ac11970a36f169e52e48fe692201b214558c786087e9e74",
+      "coordinate": "com.android.tools.build:builder-model:9.5.3",
+      "file": "builder-model-9.5.3.module",
+      "origin": "https://dl.google.com/dl/android/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "5ea21e0dd11733943ac11970a36f169e52e48fe692201b214558c786087e9e74"
+    },
+    {
+      "coordinate": "com.android.tools.build:builder-test-api:9.5.3",
+      "file": "builder-test-api-9.5.3.jar",
+      "origin": "https://dl.google.com/dl/android/maven2/",
+      "publisher_sha256": [
+        "3cdf0caf8b2a104eb6239d4ea3e95a6c20ba2e76fa0ad1134c8e93e7757bd432"
+      ],
+      "result": "publisher_module_sha256",
+      "sha256": "3cdf0caf8b2a104eb6239d4ea3e95a6c20ba2e76fa0ad1134c8e93e7757bd432"
+    },
+    {
+      "actual_sha256": "af53d9718f6b8b7e325d0bc29b6cb30700e022afb6285954417000dc7f4a69a2",
+      "coordinate": "com.android.tools.build:builder-test-api:9.5.3",
+      "file": "builder-test-api-9.5.3.module",
+      "origin": "https://dl.google.com/dl/android/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "af53d9718f6b8b7e325d0bc29b6cb30700e022afb6285954417000dc7f4a69a2"
+    },
+    {
+      "coordinate": "com.android.tools.build:bundletool:1.18.3",
+      "file": "bundletool-1.18.3.jar",
+      "origin": "https://dl.google.com/dl/android/maven2/",
+      "publisher_sha256": "ccad18514fd97db010856b2bbed40f481f8ba9349368c97ae54d72e3567d0171",
+      "result": "publisher_sidecar_sha256",
+      "sha256": "ccad18514fd97db010856b2bbed40f481f8ba9349368c97ae54d72e3567d0171"
+    },
+    {
+      "actual_sha256": "fa674b39b96cae98015f3850f366cfeb00fe6c7aea2d90b20c017b90e0996dae",
+      "coordinate": "com.android.tools.build:bundletool:1.18.3",
+      "file": "bundletool-1.18.3.pom",
+      "origin": "https://dl.google.com/dl/android/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "fa674b39b96cae98015f3850f366cfeb00fe6c7aea2d90b20c017b90e0996dae"
+    },
+    {
+      "coordinate": "com.android.tools.build:gradle:9.5.3",
+      "file": "gradle-9.5.3.jar",
+      "origin": "https://dl.google.com/dl/android/maven2/",
+      "publisher_sha256": [
+        "1fe359f8e9cd9dcd8d54c4f6547e43a24cf3a968064e34755a472c4eb410adcd"
+      ],
+      "result": "publisher_module_sha256",
+      "sha256": "1fe359f8e9cd9dcd8d54c4f6547e43a24cf3a968064e34755a472c4eb410adcd"
+    },
+    {
+      "actual_sha256": "db3d5b05c656ec40396effe1293298e2b13104e316c4bcb6a19dbafad8c86d05",
+      "coordinate": "com.android.tools.build:gradle:9.5.3",
+      "evidence": "official_publisher_pin_already_checked",
+      "file": "gradle-9.5.3.module",
+      "origin": "https://dl.google.com/dl/android/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "db3d5b05c656ec40396effe1293298e2b13104e316c4bcb6a19dbafad8c86d05"
+    },
+    {
+      "coordinate": "com.android.tools.build:gradle-api:9.5.3",
+      "file": "gradle-api-9.5.3.jar",
+      "origin": "https://dl.google.com/dl/android/maven2/",
+      "publisher_sha256": [
+        "1ead6b4c0d0f18947f06d5f08f1aedfda25f8ed96886d8d6670f303930d03ffd"
+      ],
+      "result": "publisher_module_sha256",
+      "sha256": "1ead6b4c0d0f18947f06d5f08f1aedfda25f8ed96886d8d6670f303930d03ffd"
+    },
+    {
+      "actual_sha256": "775f584b72265711537f08747f8dafb6f65b291c2ecbb9980fafab05938a2f55",
+      "coordinate": "com.android.tools.build:gradle-api:9.5.3",
+      "file": "gradle-api-9.5.3.module",
+      "origin": "https://dl.google.com/dl/android/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "775f584b72265711537f08747f8dafb6f65b291c2ecbb9980fafab05938a2f55"
+    },
+    {
+      "coordinate": "com.android.tools.build:gradle-common-api:9.5.3",
+      "file": "gradle-common-api-9.5.3.jar",
+      "origin": "https://dl.google.com/dl/android/maven2/",
+      "publisher_sha256": [
+        "4d0ba07b257875ca6381316ff463a76feeaad6fb39d810ba27db6dfe890667a3"
+      ],
+      "result": "publisher_module_sha256",
+      "sha256": "4d0ba07b257875ca6381316ff463a76feeaad6fb39d810ba27db6dfe890667a3"
+    },
+    {
+      "actual_sha256": "1a0e579dd67919d6e1841c920e5349a814a68fb9b5318279ab8efe84a7a8af12",
+      "coordinate": "com.android.tools.build:gradle-common-api:9.5.3",
+      "file": "gradle-common-api-9.5.3.module",
+      "origin": "https://dl.google.com/dl/android/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "1a0e579dd67919d6e1841c920e5349a814a68fb9b5318279ab8efe84a7a8af12"
+    },
+    {
+      "coordinate": "com.android.tools.build:gradle-settings-api:9.5.3",
+      "file": "gradle-settings-api-9.5.3.jar",
+      "origin": "https://dl.google.com/dl/android/maven2/",
+      "publisher_sha256": [
+        "22847e89f125294c301d51ee5b601bf541a4e0c53830cdcfea830046cdc62267"
+      ],
+      "result": "publisher_module_sha256",
+      "sha256": "22847e89f125294c301d51ee5b601bf541a4e0c53830cdcfea830046cdc62267"
+    },
+    {
+      "actual_sha256": "b6e5b767e7a586b408230db821485d94296cdc516e33415eaca876b57c7e125c",
+      "coordinate": "com.android.tools.build:gradle-settings-api:9.5.3",
+      "file": "gradle-settings-api-9.5.3.module",
+      "origin": "https://dl.google.com/dl/android/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "b6e5b767e7a586b408230db821485d94296cdc516e33415eaca876b57c7e125c"
+    },
+    {
+      "coordinate": "com.android.tools.build:manifest-merger:32.5.3",
+      "file": "manifest-merger-32.5.3.jar",
+      "origin": "https://dl.google.com/dl/android/maven2/",
+      "publisher_sha256": [
+        "d76a84a56e4dd1e5d29e3862a5a603a8d5b29e0f7f09f8e22ca5ee7811d9515d"
+      ],
+      "result": "publisher_module_sha256",
+      "sha256": "d76a84a56e4dd1e5d29e3862a5a603a8d5b29e0f7f09f8e22ca5ee7811d9515d"
+    },
+    {
+      "actual_sha256": "ac4062cebf685202522c749440aa5df28dd56b5c7dc36d962095f9556250c16b",
+      "coordinate": "com.android.tools.build:manifest-merger:32.5.3",
+      "file": "manifest-merger-32.5.3.module",
+      "origin": "https://dl.google.com/dl/android/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "ac4062cebf685202522c749440aa5df28dd56b5c7dc36d962095f9556250c16b"
+    },
+    {
+      "coordinate": "com.android.tools.build.jetifier:jetifier-core:1.0.0-beta10",
+      "evidence": "reused_prior_exact_publisher_proof",
+      "file": "jetifier-core-1.0.0-beta10.jar",
+      "origin": "https://dl.google.com/dl/android/maven2/",
+      "publisher_sha256": [
+        "26abb4a13927d9062169c504c9e94fe80e9ae3a4f7b5ab8875ab007536a91f5e"
+      ],
+      "result": "publisher_module_sha256",
+      "sha256": "26abb4a13927d9062169c504c9e94fe80e9ae3a4f7b5ab8875ab007536a91f5e"
+    },
+    {
+      "actual_sha256": "f0917589a42d276163f10040ab5842e91883dcbdb1d48bfd1f1fcaa72c1ca7b7",
+      "coordinate": "com.android.tools.build.jetifier:jetifier-core:1.0.0-beta10",
+      "evidence": "reused_prior_exact_official_bytes",
+      "file": "jetifier-core-1.0.0-beta10.module",
+      "origin": "https://dl.google.com/dl/android/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "f0917589a42d276163f10040ab5842e91883dcbdb1d48bfd1f1fcaa72c1ca7b7"
+    },
+    {
+      "coordinate": "com.android.tools.build.jetifier:jetifier-processor:1.0.0-beta10",
+      "evidence": "reused_prior_exact_publisher_proof",
+      "file": "jetifier-processor-1.0.0-beta10.jar",
+      "origin": "https://dl.google.com/dl/android/maven2/",
+      "publisher_sha256": [
+        "c5067a7b928237a1271a5e9cb5710e9f80b4973293945bc51e3a4c864ea4bfed"
+      ],
+      "result": "publisher_module_sha256",
+      "sha256": "c5067a7b928237a1271a5e9cb5710e9f80b4973293945bc51e3a4c864ea4bfed"
+    },
+    {
+      "actual_sha256": "36c25576b19993df360170528cc62b7246c37776d6158154a67cdf8fc2d58e13",
+      "coordinate": "com.android.tools.build.jetifier:jetifier-processor:1.0.0-beta10",
+      "evidence": "reused_prior_exact_official_bytes",
+      "file": "jetifier-processor-1.0.0-beta10.module",
+      "origin": "https://dl.google.com/dl/android/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "36c25576b19993df360170528cc62b7246c37776d6158154a67cdf8fc2d58e13"
+    },
+    {
+      "coordinate": "com.android.tools.ddms:ddmlib:32.5.3",
+      "file": "ddmlib-32.5.3.jar",
+      "origin": "https://dl.google.com/dl/android/maven2/",
+      "publisher_sha256": "a816d5bb12077fcb320c949cf46956a83e68fbeb915581863b77f0f252271d65",
+      "result": "publisher_sidecar_sha256",
+      "sha256": "a816d5bb12077fcb320c949cf46956a83e68fbeb915581863b77f0f252271d65"
+    },
+    {
+      "actual_sha256": "27a2c1b0a769419681a58f497e6aa9b657ef20eb91d64ffdea329809713b0828",
+      "coordinate": "com.android.tools.ddms:ddmlib:32.5.3",
+      "file": "ddmlib-32.5.3.pom",
+      "origin": "https://dl.google.com/dl/android/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "27a2c1b0a769419681a58f497e6aa9b657ef20eb91d64ffdea329809713b0828"
+    },
+    {
+      "coordinate": "com.android.tools.layoutlib:layoutlib-api:32.5.3",
+      "file": "layoutlib-api-32.5.3.jar",
+      "origin": "https://dl.google.com/dl/android/maven2/",
+      "publisher_sha256": "24d9d0877a956ebd6e586640147bc6bd52ce904f0e6ab740be0899271e354543",
+      "result": "publisher_sidecar_sha256",
+      "sha256": "24d9d0877a956ebd6e586640147bc6bd52ce904f0e6ab740be0899271e354543"
+    },
+    {
+      "actual_sha256": "a38f116cb90636ee756502fce66578e973959b350bea5f55ed09c1de1d77f516",
+      "coordinate": "com.android.tools.layoutlib:layoutlib-api:32.5.3",
+      "file": "layoutlib-api-32.5.3.pom",
+      "origin": "https://dl.google.com/dl/android/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "a38f116cb90636ee756502fce66578e973959b350bea5f55ed09c1de1d77f516"
+    },
+    {
+      "coordinate": "com.android.tools.lint:lint-model:32.5.3",
+      "file": "lint-model-32.5.3.jar",
+      "origin": "https://dl.google.com/dl/android/maven2/",
+      "publisher_sha256": "81ac1f03f390f0aa8308d389a8bbe4238f9bd843ff705556f68564f6ee257cf1",
+      "result": "publisher_sidecar_sha256",
+      "sha256": "81ac1f03f390f0aa8308d389a8bbe4238f9bd843ff705556f68564f6ee257cf1"
+    },
+    {
+      "actual_sha256": "2b5209a1e52266cc778251c1a7c7964f625c8a76d0fbdae5d0d0b530d79d9230",
+      "coordinate": "com.android.tools.lint:lint-model:32.5.3",
+      "file": "lint-model-32.5.3.pom",
+      "origin": "https://dl.google.com/dl/android/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "2b5209a1e52266cc778251c1a7c7964f625c8a76d0fbdae5d0d0b530d79d9230"
+    },
+    {
+      "coordinate": "com.android.tools.lint:lint-typedef-remover:32.5.3",
+      "file": "lint-typedef-remover-32.5.3.jar",
+      "origin": "https://dl.google.com/dl/android/maven2/",
+      "publisher_sha256": "e281e90a6ffc831800e64517be8f1b230a6367bec226f1b0ce1a80d4573deade",
+      "result": "publisher_sidecar_sha256",
+      "sha256": "e281e90a6ffc831800e64517be8f1b230a6367bec226f1b0ce1a80d4573deade"
+    },
+    {
+      "actual_sha256": "260d61f15142039a138cae66afc9a5baeebbbf6de8b9c8a4ae32b49bbc123b46",
+      "coordinate": "com.android.tools.lint:lint-typedef-remover:32.5.3",
+      "file": "lint-typedef-remover-32.5.3.pom",
+      "origin": "https://dl.google.com/dl/android/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "260d61f15142039a138cae66afc9a5baeebbbf6de8b9c8a4ae32b49bbc123b46"
+    },
+    {
+      "coordinate": "com.android.tools.utp:gradle-work-action-api:32.5.3",
+      "file": "gradle-work-action-api-32.5.3.jar",
+      "origin": "https://dl.google.com/dl/android/maven2/",
+      "publisher_sha256": [
+        "f49b686853141f58bf34651d492efccc4abac5de049abac1f99107b874723c20"
+      ],
+      "result": "publisher_module_sha256",
+      "sha256": "f49b686853141f58bf34651d492efccc4abac5de049abac1f99107b874723c20"
+    },
+    {
+      "actual_sha256": "0bedc2947dae72ebdf8c0efa5346a03e467b8e1c79c6798e1fdcba1c7feca98d",
+      "coordinate": "com.android.tools.utp:gradle-work-action-api:32.5.3",
+      "file": "gradle-work-action-api-32.5.3.module",
+      "origin": "https://dl.google.com/dl/android/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "0bedc2947dae72ebdf8c0efa5346a03e467b8e1c79c6798e1fdcba1c7feca98d"
+    },
+    {
+      "actual_sha256": "05f740c6648165db00cf618dd56c200c4725e358e6d54f5853e0bec15734ea0a",
+      "coordinate": "com.google.auto:auto-parent:6",
+      "evidence": "reused_prior_exact_official_bytes",
+      "file": "auto-parent-6.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "05f740c6648165db00cf618dd56c200c4725e358e6d54f5853e0bec15734ea0a"
+    },
+    {
+      "coordinate": "com.google.auto.value:auto-value-annotations:1.6.2",
+      "evidence": "reused_same_day_publisher_404",
+      "file": "auto-value-annotations-1.6.2.jar",
+      "http": "404",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "sha256_unavailable_TOFU",
+      "sha256": "b48b04ddba40e8ac33bf036f06fc43995fc5084bd94bdaace807ce27d3bea3fb"
+    },
+    {
+      "actual_sha256": "1c76cd462fc96e7aa96dc70ce82f0d54063d6df16db35c9c7d9cc0d1a99d3fff",
+      "coordinate": "com.google.auto.value:auto-value-annotations:1.6.2",
+      "evidence": "reused_prior_exact_official_bytes",
+      "file": "auto-value-annotations-1.6.2.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "1c76cd462fc96e7aa96dc70ce82f0d54063d6df16db35c9c7d9cc0d1a99d3fff"
+    },
+    {
+      "actual_sha256": "27b640c82179f5cff62009c0b72033d9bc60f60e9902a66802274b7fe37fc81c",
+      "coordinate": "com.google.auto.value:auto-value-parent:1.6.2",
+      "evidence": "reused_prior_exact_official_bytes",
+      "file": "auto-value-parent-1.6.2.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "27b640c82179f5cff62009c0b72033d9bc60f60e9902a66802274b7fe37fc81c"
+    },
+    {
+      "coordinate": "com.google.code.findbugs:jsr305:3.0.2",
+      "evidence": "reused_same_day_publisher_404",
+      "file": "jsr305-3.0.2.jar",
+      "http": "404",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "sha256_unavailable_TOFU",
+      "sha256": "766ad2a0783f2687962c8ad74ceecc38a28b9f72a2d085ee438b7813e928d0c7"
+    },
+    {
+      "actual_sha256": "19889dbdf1b254b2601a5ee645b8147a974644882297684c798afe5d63d78dfe",
+      "coordinate": "com.google.code.findbugs:jsr305:3.0.2",
+      "evidence": "reused_prior_exact_official_bytes",
+      "file": "jsr305-3.0.2.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "19889dbdf1b254b2601a5ee645b8147a974644882297684c798afe5d63d78dfe"
+    },
+    {
+      "coordinate": "com.google.code.gson:gson:2.11.0",
+      "evidence": "reused_same_day_publisher_404",
+      "file": "gson-2.11.0.jar",
+      "http": "404",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "sha256_unavailable_TOFU",
+      "sha256": "57928d6e5a6edeb2abd3770a8f95ba44dce45f3b23b7a9dc2b309c581552a78b"
+    },
+    {
+      "actual_sha256": "c0e547bea998888e6e25c5886a90e762272bc88b5275343dd2c05ded6ca2e360",
+      "coordinate": "com.google.code.gson:gson:2.11.0",
+      "evidence": "reused_prior_exact_official_bytes",
+      "file": "gson-2.11.0.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "c0e547bea998888e6e25c5886a90e762272bc88b5275343dd2c05ded6ca2e360"
+    },
+    {
+      "actual_sha256": "8acb1f3b72a6f026916ac0735bad9aab0293d527edb7b365327def13a9367b7a",
+      "coordinate": "com.google.code.gson:gson-parent:2.11.0",
+      "evidence": "reused_prior_exact_official_bytes",
+      "file": "gson-parent-2.11.0.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "8acb1f3b72a6f026916ac0735bad9aab0293d527edb7b365327def13a9367b7a"
+    },
+    {
+      "coordinate": "com.google.crypto.tink:tink:1.7.0",
+      "evidence": "reused_same_day_publisher_404",
+      "file": "tink-1.7.0.jar",
+      "http": "404",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "sha256_unavailable_TOFU",
+      "sha256": "88970a456a08ba4c66b01b23e5846ca1095cc14e54cb48363e5d2e15a1307308"
+    },
+    {
+      "actual_sha256": "2aee3523715f8f2cd10b2603c8d19e561ac758310b7e2c9853946d2c5e7b4bf7",
+      "coordinate": "com.google.crypto.tink:tink:1.7.0",
+      "evidence": "reused_prior_exact_official_bytes",
+      "file": "tink-1.7.0.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "2aee3523715f8f2cd10b2603c8d19e561ac758310b7e2c9853946d2c5e7b4bf7"
+    },
+    {
+      "coordinate": "com.google.dagger:dagger:2.28.3",
+      "evidence": "reused_same_day_publisher_404",
+      "file": "dagger-2.28.3.jar",
+      "http": "404",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "sha256_unavailable_TOFU",
+      "sha256": "f1dd23f8ae34a8e91366723991ead0d6499d1a3e9163ce550c200b02d76a872b"
+    },
+    {
+      "actual_sha256": "265ba959a8e13c3a06133f04b539169c1018daffd4d33f53c453ab4cb386f570",
+      "coordinate": "com.google.dagger:dagger:2.28.3",
+      "evidence": "reused_prior_exact_official_bytes",
+      "file": "dagger-2.28.3.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "265ba959a8e13c3a06133f04b539169c1018daffd4d33f53c453ab4cb386f570"
+    },
+    {
+      "actual_sha256": "920135797dcca5917b5a5c017642a58d340a4cd1bcd12f56f892a5663bd7bddc",
+      "coordinate": "com.google.errorprone:error_prone_annotations:2.18.0",
+      "evidence": "reused_prior_exact_official_bytes",
+      "file": "error_prone_annotations-2.18.0.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "920135797dcca5917b5a5c017642a58d340a4cd1bcd12f56f892a5663bd7bddc"
+    },
+    {
+      "actual_sha256": "4ca5a35d61235e16549ac346d1e34551cdf0fe27e84aa57e03cbeb255ea4e5da",
+      "coordinate": "com.google.errorprone:error_prone_annotations:2.27.0",
+      "evidence": "reused_prior_exact_official_bytes",
+      "file": "error_prone_annotations-2.27.0.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "4ca5a35d61235e16549ac346d1e34551cdf0fe27e84aa57e03cbeb255ea4e5da"
+    },
+    {
+      "actual_sha256": "3edce6b711ba368efe16b9b7aacb0214fbd648414cb9b965953a2e7ed89a819a",
+      "coordinate": "com.google.errorprone:error_prone_annotations:2.3.1",
+      "evidence": "reused_prior_exact_official_bytes",
+      "file": "error_prone_annotations-2.3.1.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "3edce6b711ba368efe16b9b7aacb0214fbd648414cb9b965953a2e7ed89a819a"
+    },
+    {
+      "coordinate": "com.google.errorprone:error_prone_annotations:2.36.0",
+      "file": "error_prone_annotations-2.36.0.jar",
+      "http": "404",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "sha256_unavailable_TOFU",
+      "sha256": "77440e270b0bc9a249903c5a076c36a722c4886ca4f42675f2903a1c53ed61a5"
+    },
+    {
+      "actual_sha256": "d79cfd37c85f76d6b754c7501ee1dc8447b7b2642c2382d778252166bd331e9c",
+      "coordinate": "com.google.errorprone:error_prone_annotations:2.36.0",
+      "file": "error_prone_annotations-2.36.0.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "d79cfd37c85f76d6b754c7501ee1dc8447b7b2642c2382d778252166bd331e9c"
+    },
+    {
+      "actual_sha256": "47f22e99c7bf466391def16f8377985e5d3ba6f5bbcf65853644805513e15fad",
+      "coordinate": "com.google.errorprone:error_prone_parent:2.18.0",
+      "evidence": "reused_prior_exact_official_bytes",
+      "file": "error_prone_parent-2.18.0.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "47f22e99c7bf466391def16f8377985e5d3ba6f5bbcf65853644805513e15fad"
+    },
+    {
+      "actual_sha256": "fa81829d049559df6927f9c9a6fd6bbd09f8b50e6d4736ae72c8300b6c3d7654",
+      "coordinate": "com.google.errorprone:error_prone_parent:2.27.0",
+      "evidence": "reused_prior_exact_official_bytes",
+      "file": "error_prone_parent-2.27.0.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "fa81829d049559df6927f9c9a6fd6bbd09f8b50e6d4736ae72c8300b6c3d7654"
+    },
+    {
+      "actual_sha256": "767525d9a81129cd081968382980336327be4162b1e2251a182911daa733c123",
+      "coordinate": "com.google.errorprone:error_prone_parent:2.3.1",
+      "evidence": "reused_prior_exact_official_bytes",
+      "file": "error_prone_parent-2.3.1.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "767525d9a81129cd081968382980336327be4162b1e2251a182911daa733c123"
+    },
+    {
+      "actual_sha256": "3a4cfc8a6bed61eb48e969796fc31ea0d270b63e670599946a61883adb7094dc",
+      "coordinate": "com.google.errorprone:error_prone_parent:2.36.0",
+      "file": "error_prone_parent-2.36.0.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "3a4cfc8a6bed61eb48e969796fc31ea0d270b63e670599946a61883adb7094dc"
+    },
+    {
+      "coordinate": "com.google.flatbuffers:flatbuffers-java:1.12.0",
+      "evidence": "reused_same_day_publisher_404",
+      "file": "flatbuffers-java-1.12.0.jar",
+      "http": "404",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "sha256_unavailable_TOFU",
+      "sha256": "3f8c088b4dd04a9858721f2e162508c94db0dd86f961e306ee63ef2eda871bf7"
+    },
+    {
+      "actual_sha256": "cb226baf546260770f21e8152a6aa88ba15230d739f750df480f2a668d43e0eb",
+      "coordinate": "com.google.flatbuffers:flatbuffers-java:1.12.0",
+      "evidence": "reused_prior_exact_official_bytes",
+      "file": "flatbuffers-java-1.12.0.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "cb226baf546260770f21e8152a6aa88ba15230d739f750df480f2a668d43e0eb"
+    },
+    {
+      "coordinate": "com.google.guava:failureaccess:1.0.2",
+      "evidence": "reused_same_day_publisher_404",
+      "file": "failureaccess-1.0.2.jar",
+      "http": "404",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "sha256_unavailable_TOFU",
+      "sha256": "8a8f81cf9b359e3f6dfa691a1e776985c061ef2f223c9b2c80753e1b458e8064"
+    },
+    {
+      "actual_sha256": "19ebc6f4bdb4edbb3d07b6ee994f846b54ef295582a9b5634719ffa9f31d03b2",
+      "coordinate": "com.google.guava:failureaccess:1.0.2",
+      "evidence": "reused_prior_exact_official_bytes",
+      "file": "failureaccess-1.0.2.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "19ebc6f4bdb4edbb3d07b6ee994f846b54ef295582a9b5634719ffa9f31d03b2"
+    },
+    {
+      "coordinate": "com.google.guava:guava:33.4.0-jre",
+      "file": "guava-33.4.0-jre.jar",
+      "http": "404",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "sha256_unavailable_TOFU",
+      "sha256": "b918c98a7e44dbe94ebd9fe3e40cddaadb5a93e6a78eb6008b42df237241e538"
+    },
+    {
+      "actual_sha256": "820e817e86c493aa7affd6cbb991ee60925b6c8b74541f742cb22070f6f20459",
+      "coordinate": "com.google.guava:guava:33.4.0-jre",
+      "file": "guava-33.4.0-jre.module",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "820e817e86c493aa7affd6cbb991ee60925b6c8b74541f742cb22070f6f20459"
+    },
+    {
+      "actual_sha256": "f8698ab46ca996ce889c1afc8ca4f25eb8ac6b034dc898d4583742360016cc04",
+      "coordinate": "com.google.guava:guava-parent:26.0-android",
+      "evidence": "reused_prior_exact_official_bytes",
+      "file": "guava-parent-26.0-android.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "f8698ab46ca996ce889c1afc8ca4f25eb8ac6b034dc898d4583742360016cc04"
+    },
+    {
+      "actual_sha256": "3a499ed34a0d9ee0f1bcc39230021a1cd4e2f7dd0426ab6844f585465d41dcd7",
+      "coordinate": "com.google.guava:guava-parent:33.4.0-jre",
+      "file": "guava-parent-33.4.0-jre.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "3a499ed34a0d9ee0f1bcc39230021a1cd4e2f7dd0426ab6844f585465d41dcd7"
+    },
+    {
+      "coordinate": "com.google.guava:listenablefuture:9999.0-empty-to-avoid-conflict-with-guava",
+      "evidence": "reused_same_day_publisher_404",
+      "file": "listenablefuture-9999.0-empty-to-avoid-conflict-with-guava.jar",
+      "http": "404",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "sha256_unavailable_TOFU",
+      "sha256": "b372a037d4230aa57fbeffdef30fd6123f9c0c2db85d0aced00c91b974f33f99"
+    },
+    {
+      "actual_sha256": "18d4b1db26153d4e55079ce1f76bb1fe05cdb862ef9954a88cbcc4ff38b8679b",
+      "coordinate": "com.google.guava:listenablefuture:9999.0-empty-to-avoid-conflict-with-guava",
+      "evidence": "reused_prior_exact_official_bytes",
+      "file": "listenablefuture-9999.0-empty-to-avoid-conflict-with-guava.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "18d4b1db26153d4e55079ce1f76bb1fe05cdb862ef9954a88cbcc4ff38b8679b"
+    },
+    {
+      "actual_sha256": "37f87798b18385113c918bfa9e1276fe50735ef8fa849b5800c519d54dbf11f8",
+      "coordinate": "com.google.j2objc:j2objc-annotations:2.8",
+      "evidence": "reused_prior_exact_official_bytes",
+      "file": "j2objc-annotations-2.8.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "37f87798b18385113c918bfa9e1276fe50735ef8fa849b5800c519d54dbf11f8"
+    },
+    {
+      "coordinate": "com.google.j2objc:j2objc-annotations:3.0.0",
+      "evidence": "reused_same_day_publisher_404",
+      "file": "j2objc-annotations-3.0.0.jar",
+      "http": "404",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "sha256_unavailable_TOFU",
+      "sha256": "88241573467ddca44ffd4d74aa04c2bbfd11bf7c17e0c342c94c9de7a70a7c64"
+    },
+    {
+      "actual_sha256": "23b3d039e168ad89dd114698e6dd7be383f4a2c577b8877d82c73a6515e74a17",
+      "coordinate": "com.google.j2objc:j2objc-annotations:3.0.0",
+      "evidence": "reused_prior_exact_official_bytes",
+      "file": "j2objc-annotations-3.0.0.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "23b3d039e168ad89dd114698e6dd7be383f4a2c577b8877d82c73a6515e74a17"
+    },
+    {
+      "coordinate": "com.google.jimfs:jimfs:1.1",
+      "evidence": "reused_same_day_publisher_404",
+      "file": "jimfs-1.1.jar",
+      "http": "404",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "sha256_unavailable_TOFU",
+      "sha256": "c4828e28d7c0a930af9387510b3bada7daa5c04d7c25a75c7b8b081f1c257ddd"
+    },
+    {
+      "actual_sha256": "efa86e5cd922f17b472fdfcae57234d8d4ac3e148b6250737dfce454af7a7a44",
+      "coordinate": "com.google.jimfs:jimfs:1.1",
+      "evidence": "reused_prior_exact_official_bytes",
+      "file": "jimfs-1.1.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "efa86e5cd922f17b472fdfcae57234d8d4ac3e148b6250737dfce454af7a7a44"
+    },
+    {
+      "actual_sha256": "c71555751e57e0ef912870e8ac9625ae782502a6a5b9c19ccf83b2a97d8b26bd",
+      "coordinate": "com.google.jimfs:jimfs-parent:1.1",
+      "evidence": "reused_prior_exact_official_bytes",
+      "file": "jimfs-parent-1.1.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "c71555751e57e0ef912870e8ac9625ae782502a6a5b9c19ccf83b2a97d8b26bd"
+    },
+    {
+      "actual_sha256": "080e2984173238b50e064c226afffbb1b0233520295c790a7fd3d6ae4593f063",
+      "coordinate": "com.google.protobuf:protobuf-bom:3.25.5",
+      "evidence": "reused_prior_exact_official_bytes",
+      "file": "protobuf-bom-3.25.5.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "080e2984173238b50e064c226afffbb1b0233520295c790a7fd3d6ae4593f063"
+    },
+    {
+      "coordinate": "com.google.protobuf:protobuf-java:3.25.5",
+      "evidence": "reused_same_day_publisher_404",
+      "file": "protobuf-java-3.25.5.jar",
+      "http": "404",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "sha256_unavailable_TOFU",
+      "sha256": "8540247fad9e06baefa8fb45eb313802d019f485f14300e0f9d6b556ed88e753"
+    },
+    {
+      "actual_sha256": "e752032157a7a39be9be3786684075452a46cd586b2865abd33e707568a4c8af",
+      "coordinate": "com.google.protobuf:protobuf-java:3.25.5",
+      "evidence": "reused_prior_exact_official_bytes",
+      "file": "protobuf-java-3.25.5.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "e752032157a7a39be9be3786684075452a46cd586b2865abd33e707568a4c8af"
+    },
+    {
+      "coordinate": "com.google.protobuf:protobuf-java-util:3.25.5",
+      "evidence": "reused_same_day_publisher_404",
+      "file": "protobuf-java-util-3.25.5.jar",
+      "http": "404",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "sha256_unavailable_TOFU",
+      "sha256": "dacc58b2c3d2fa8d4bddc1acb881e78d6cf7c137dd78bc1d67f6aca732436a8d"
+    },
+    {
+      "actual_sha256": "a09d190eaa6a79616bc5f4b5404e94b0cab559803a98c8a090c4099962f41f92",
+      "coordinate": "com.google.protobuf:protobuf-java-util:3.25.5",
+      "evidence": "reused_prior_exact_official_bytes",
+      "file": "protobuf-java-util-3.25.5.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "a09d190eaa6a79616bc5f4b5404e94b0cab559803a98c8a090c4099962f41f92"
+    },
+    {
+      "actual_sha256": "64cc0e3ad6e85f5aec8f9dcf9341d1379e9525364ff53e23e16d8d5824673ef7",
+      "coordinate": "com.google.protobuf:protobuf-parent:3.25.5",
+      "evidence": "reused_prior_exact_official_bytes",
+      "file": "protobuf-parent-3.25.5.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "64cc0e3ad6e85f5aec8f9dcf9341d1379e9525364ff53e23e16d8d5824673ef7"
+    },
+    {
+      "coordinate": "com.googlecode.juniversalchardet:juniversalchardet:1.0.3",
+      "evidence": "reused_same_day_publisher_404",
+      "file": "juniversalchardet-1.0.3.jar",
+      "http": "404",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "sha256_unavailable_TOFU",
+      "sha256": "757bfe906193b8b651e79dc26cd67d6b55d0770a2cdfb0381591504f779d4a76"
+    },
+    {
+      "actual_sha256": "7846399b35c7cd642a9b3a000c3e2d62d04eb37a4547b6933cc8b18bcc2f086b",
+      "coordinate": "com.googlecode.juniversalchardet:juniversalchardet:1.0.3",
+      "file": "juniversalchardet-1.0.3.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "7846399b35c7cd642a9b3a000c3e2d62d04eb37a4547b6933cc8b18bcc2f086b"
+    },
+    {
+      "coordinate": "com.squareup:javapoet:1.13.0",
+      "file": "javapoet-1.13.0.jar",
+      "http": "404",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "sha256_unavailable_TOFU",
+      "sha256": "4c7517e848a71b36d069d12bb3bf46a70fd4cda3105d822b0ed2e19c00b69291"
+    },
+    {
+      "actual_sha256": "54a34fa8502a46bc90efdb49262600591fa80bf9a34f5a4c798311aec16ca977",
+      "coordinate": "com.squareup:javapoet:1.13.0",
+      "file": "javapoet-1.13.0.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "54a34fa8502a46bc90efdb49262600591fa80bf9a34f5a4c798311aec16ca977"
+    },
+    {
+      "coordinate": "com.squareup:javawriter:2.5.0",
+      "evidence": "reused_same_day_publisher_404",
+      "file": "javawriter-2.5.0.jar",
+      "http": "404",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "sha256_unavailable_TOFU",
+      "sha256": "fcfb09fb0ea0aa97d3cfe7ea792398081348e468f126b3603cb3803f240197f0"
+    },
+    {
+      "actual_sha256": "e1abd7f1116cf5e0c59947693e2189208ec94296b2a3394c959e3511d399a7b0",
+      "coordinate": "com.squareup:javawriter:2.5.0",
+      "file": "javawriter-2.5.0.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "e1abd7f1116cf5e0c59947693e2189208ec94296b2a3394c959e3511d399a7b0"
+    },
+    {
+      "actual_sha256": "360883bf64486ecef161b8f282f6503536dd1a670d53a0a871c8fb20170e6795",
+      "coordinate": "com.sun.activation:all:1.2.1",
+      "file": "all-1.2.1.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "360883bf64486ecef161b8f282f6503536dd1a670d53a0a871c8fb20170e6795"
+    },
+    {
+      "coordinate": "com.sun.istack:istack-commons:3.0.8",
+      "file": "istack-commons-3.0.8.pom",
+      "http": "unavailable_curl_28",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "metadata_unavailable",
+      "sha256": "a0f0517e8512f0fbcc7b8295c12f6566a3d0c2d86d655639dc662ef8c0c7ebe5"
+    },
+    {
+      "coordinate": "com.sun.istack:istack-commons-runtime:3.0.8",
+      "evidence": "reused_same_day_publisher_404",
+      "file": "istack-commons-runtime-3.0.8.jar",
+      "http": "404",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "sha256_unavailable_TOFU",
+      "sha256": "4ffabb06be454a05e4398e20c77fa2b6308d4b88dfbef7ca30a76b5b7d5505ef"
+    },
+    {
+      "actual_sha256": "c2e014d34cb84ed287d064986c45c305a4124228a7337eccf6c421d14d708f1c",
+      "coordinate": "com.sun.istack:istack-commons-runtime:3.0.8",
+      "evidence": "reused_prior_exact_official_bytes",
+      "file": "istack-commons-runtime-3.0.8.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "c2e014d34cb84ed287d064986c45c305a4124228a7337eccf6c421d14d708f1c"
+    },
+    {
+      "actual_sha256": "1a7dec2b27e7e055744cdb8cf1b90def4fd473acd1b804eff098139358959bd7",
+      "coordinate": "com.sun.xml.bind:jaxb-bom-ext:2.3.2",
+      "evidence": "reused_prior_exact_official_bytes",
+      "file": "jaxb-bom-ext-2.3.2.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "1a7dec2b27e7e055744cdb8cf1b90def4fd473acd1b804eff098139358959bd7"
+    },
+    {
+      "actual_sha256": "20dd6dc34ab7549ac40da1d82e92222ec4347ad0ec0cb118ef6c5703bed53a18",
+      "coordinate": "com.sun.xml.bind.mvn:jaxb-parent:2.3.2",
+      "evidence": "reused_prior_exact_official_bytes",
+      "file": "jaxb-parent-2.3.2.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "20dd6dc34ab7549ac40da1d82e92222ec4347ad0ec0cb118ef6c5703bed53a18"
+    },
+    {
+      "actual_sha256": "b24f8d51f184a68bc1b86d48c0e3cfefeb21a44ede1c5f7303c58ae0488533ec",
+      "coordinate": "com.sun.xml.bind.mvn:jaxb-runtime-parent:2.3.2",
+      "evidence": "reused_prior_exact_official_bytes",
+      "file": "jaxb-runtime-parent-2.3.2.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "b24f8d51f184a68bc1b86d48c0e3cfefeb21a44ede1c5f7303c58ae0488533ec"
+    },
+    {
+      "actual_sha256": "b55d3efa9b158f483a30e92c78ccb600f93314733d089eba9b74436f01b314a4",
+      "coordinate": "com.sun.xml.bind.mvn:jaxb-txw-parent:2.3.2",
+      "evidence": "reused_prior_exact_official_bytes",
+      "file": "jaxb-txw-parent-2.3.2.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "b55d3efa9b158f483a30e92c78ccb600f93314733d089eba9b74436f01b314a4"
+    },
+    {
+      "coordinate": "com.sun.xml.fastinfoset:FastInfoset:1.2.16",
+      "evidence": "reused_same_day_publisher_404",
+      "file": "FastInfoset-1.2.16.jar",
+      "http": "404",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "sha256_unavailable_TOFU",
+      "sha256": "056f3a1e144409f21ed16afc26805f58e9a21f3fce1543c42d400719d250c511"
+    },
+    {
+      "actual_sha256": "e147d258ab6e6691f70599a952400e6e6c7558f8c9c028dbe1be23178308e830",
+      "coordinate": "com.sun.xml.fastinfoset:FastInfoset:1.2.16",
+      "evidence": "reused_prior_exact_official_bytes",
+      "file": "FastInfoset-1.2.16.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "e147d258ab6e6691f70599a952400e6e6c7558f8c9c028dbe1be23178308e830"
+    },
+    {
+      "actual_sha256": "90582425adc1f40b41362dafb95173931225acaa5e79620d5e6bd52f646292ba",
+      "coordinate": "com.sun.xml.fastinfoset:fastinfoset-project:1.2.16",
+      "evidence": "reused_prior_exact_official_bytes",
+      "file": "fastinfoset-project-1.2.16.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "90582425adc1f40b41362dafb95173931225acaa5e79620d5e6bd52f646292ba"
+    },
+    {
+      "coordinate": "commons-codec:commons-codec:1.17.1",
+      "file": "commons-codec-1.17.1.jar",
+      "http": "404",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "sha256_unavailable_TOFU",
+      "sha256": "f9f6cb103f2ddc3c99a9d80ada2ae7bf0685111fd6bffccb72033d1da4e6ff23"
+    },
+    {
+      "coordinate": "commons-codec:commons-codec:1.17.1",
+      "file": "commons-codec-1.17.1.pom",
+      "http": "unavailable_curl_28",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "metadata_unavailable",
+      "sha256": "7fa0db4d8150daf932958b8aea89ee24abb4d18e2316a5de535278fc131512a0"
+    },
+    {
+      "coordinate": "commons-io:commons-io:2.16.1",
+      "evidence": "reused_same_day_publisher_404",
+      "file": "commons-io-2.16.1.jar",
+      "http": "404",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "sha256_unavailable_TOFU",
+      "sha256": "f41f7baacd716896447ace9758621f62c1c6b0a91d89acee488da26fc477c84f"
+    },
+    {
+      "actual_sha256": "5777d292251c7895c04a4c57015683ec3b353a12486c9b3e7178e9b0b3c38fff",
+      "coordinate": "commons-io:commons-io:2.16.1",
+      "evidence": "reused_prior_exact_official_bytes",
+      "file": "commons-io-2.16.1.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "5777d292251c7895c04a4c57015683ec3b353a12486c9b3e7178e9b0b3c38fff"
+    },
+    {
+      "coordinate": "commons-logging:commons-logging:1.2",
+      "evidence": "reused_same_day_publisher_404",
+      "file": "commons-logging-1.2.jar",
+      "http": "404",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "sha256_unavailable_TOFU",
+      "sha256": "daddea1ea0be0f56978ab3006b8ac92834afeefbd9b7e4e6316fca57df0fa636"
+    },
+    {
+      "actual_sha256": "c91ab5aa570d86f6fd07cc158ec6bc2c50080402972ee9179fe24100739fbb20",
+      "coordinate": "commons-logging:commons-logging:1.2",
+      "evidence": "reused_prior_exact_official_bytes",
+      "file": "commons-logging-1.2.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "c91ab5aa570d86f6fd07cc158ec6bc2c50080402972ee9179fe24100739fbb20"
+    },
+    {
+      "coordinate": "jakarta.activation:jakarta.activation-api:1.2.1",
+      "evidence": "reused_same_day_publisher_404",
+      "file": "jakarta.activation-api-1.2.1.jar",
+      "http": "404",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "sha256_unavailable_TOFU",
+      "sha256": "8b0a0f52fa8b05c5431921a063ed866efaa41dadf2e3a7ee3e1961f2b0d9645b"
+    },
+    {
+      "actual_sha256": "42585cb07dda7f23aa04eb5e0940061944a246a67ad3d16942fbe569ff03cd31",
+      "coordinate": "jakarta.activation:jakarta.activation-api:1.2.1",
+      "evidence": "reused_prior_exact_official_bytes",
+      "file": "jakarta.activation-api-1.2.1.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "42585cb07dda7f23aa04eb5e0940061944a246a67ad3d16942fbe569ff03cd31"
+    },
+    {
+      "coordinate": "jakarta.xml.bind:jakarta.xml.bind-api:2.3.2",
+      "evidence": "reused_same_day_publisher_404",
+      "file": "jakarta.xml.bind-api-2.3.2.jar",
+      "http": "404",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "sha256_unavailable_TOFU",
+      "sha256": "69156304079bdeed9fc0ae3b39389f19b3cc4ba4443bc80508995394ead742ea"
+    },
+    {
+      "actual_sha256": "b537b388dbab4cc0690b9d2fb0c74124d672531734567acf6e53130eab131ad6",
+      "coordinate": "jakarta.xml.bind:jakarta.xml.bind-api:2.3.2",
+      "evidence": "reused_prior_exact_official_bytes",
+      "file": "jakarta.xml.bind-api-2.3.2.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "b537b388dbab4cc0690b9d2fb0c74124d672531734567acf6e53130eab131ad6"
+    },
+    {
+      "actual_sha256": "15a55b7d537c9f9970aead28d2af97c059f65ff6102f76bbd29f1247dd8a6dfb",
+      "coordinate": "jakarta.xml.bind:jakarta.xml.bind-api-parent:2.3.2",
+      "evidence": "reused_prior_exact_official_bytes",
+      "file": "jakarta.xml.bind-api-parent-2.3.2.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "15a55b7d537c9f9970aead28d2af97c059f65ff6102f76bbd29f1247dd8a6dfb"
+    },
+    {
+      "coordinate": "javax.inject:javax.inject:1",
+      "evidence": "reused_same_day_publisher_404",
+      "file": "javax.inject-1.jar",
+      "http": "404",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "sha256_unavailable_TOFU",
+      "sha256": "91c77044a50c481636c32d916fd89c9118a72195390452c81065080f957de7ff"
+    },
+    {
+      "actual_sha256": "943e12b100627804638fa285805a0ab788a680266531e650921ebfe4621a8bfa",
+      "coordinate": "javax.inject:javax.inject:1",
+      "evidence": "reused_prior_exact_official_bytes",
+      "file": "javax.inject-1.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "943e12b100627804638fa285805a0ab788a680266531e650921ebfe4621a8bfa"
+    },
+    {
+      "coordinate": "net.java.dev.jna:jna:5.6.0",
+      "evidence": "reused_same_day_publisher_404",
+      "file": "jna-5.6.0.jar",
+      "http": "404",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "sha256_unavailable_TOFU",
+      "sha256": "5557e235a8aa2f9766d5dc609d67948f2a8832c2d796cea9ef1d6cbe0b3b7eaf"
+    },
+    {
+      "actual_sha256": "5fe81b0255978f24616d37b10608b79498a5f3073e1d9b2038d8736a831f2608",
+      "coordinate": "net.java.dev.jna:jna:5.6.0",
+      "evidence": "reused_prior_exact_official_bytes",
+      "file": "jna-5.6.0.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "5fe81b0255978f24616d37b10608b79498a5f3073e1d9b2038d8736a831f2608"
+    },
+    {
+      "coordinate": "net.java.dev.jna:jna-platform:5.6.0",
+      "evidence": "reused_same_day_publisher_404",
+      "file": "jna-platform-5.6.0.jar",
+      "http": "404",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "sha256_unavailable_TOFU",
+      "sha256": "9ecea8bf2b1b39963939d18b70464eef60c508fed8820f9dcaba0c35518eabf7"
+    },
+    {
+      "actual_sha256": "1beb35cb4184e6c906a7e32eaebd852dd3da0a263962e99134ab945832394e28",
+      "coordinate": "net.java.dev.jna:jna-platform:5.6.0",
+      "evidence": "reused_prior_exact_official_bytes",
+      "file": "jna-platform-5.6.0.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "1beb35cb4184e6c906a7e32eaebd852dd3da0a263962e99134ab945832394e28"
+    },
+    {
+      "coordinate": "net.sf.jopt-simple:jopt-simple:4.9",
+      "evidence": "reused_same_day_publisher_404",
+      "file": "jopt-simple-4.9.jar",
+      "http": "404",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "sha256_unavailable_TOFU",
+      "sha256": "26c5856e954b5f864db76f13b86919b59c6eecf9fd930b96baa8884626baf2f5"
+    },
+    {
+      "actual_sha256": "7af7e2d8b24b4798f04c2b7da24c9fbd1b7557b4e017c2054481565916079092",
+      "coordinate": "net.sf.jopt-simple:jopt-simple:4.9",
+      "evidence": "reused_prior_exact_official_bytes",
+      "file": "jopt-simple-4.9.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "7af7e2d8b24b4798f04c2b7da24c9fbd1b7557b4e017c2054481565916079092"
+    },
+    {
+      "coordinate": "net.sf.kxml:kxml2:2.3.0",
+      "evidence": "reused_same_day_publisher_404",
+      "file": "kxml2-2.3.0.jar",
+      "http": "404",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "sha256_unavailable_TOFU",
+      "sha256": "f264dd9f79a1fde10ce5ecc53221eff24be4c9331c830b7d52f2f08a7b633de2"
+    },
+    {
+      "actual_sha256": "31ce606f4e9518936299bb0d27c978fa61e185fd1de7c9874fe959a53e34a685",
+      "coordinate": "net.sf.kxml:kxml2:2.3.0",
+      "evidence": "reused_prior_exact_official_bytes",
+      "file": "kxml2-2.3.0.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "31ce606f4e9518936299bb0d27c978fa61e185fd1de7c9874fe959a53e34a685"
+    },
+    {
+      "actual_sha256": "ff513db0361fd41237bef4784968bc15aae478d4ec0a9496f811072ccaf3841d",
+      "coordinate": "org.apache:apache:13",
+      "evidence": "reused_prior_exact_official_bytes",
+      "file": "apache-13.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "ff513db0361fd41237bef4784968bc15aae478d4ec0a9496f811072ccaf3841d"
+    },
+    {
+      "actual_sha256": "7831307285fd475bbc36b20ae38e7882f11c3153b1d5930f852d44eda8f33c17",
+      "coordinate": "org.apache:apache:18",
+      "evidence": "reused_prior_exact_official_bytes",
+      "file": "apache-18.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "7831307285fd475bbc36b20ae38e7882f11c3153b1d5930f852d44eda8f33c17"
+    },
+    {
+      "actual_sha256": "af10c108da014f17cafac7b52b2b4b5a3a1c18265fa2af97a325d9143537b380",
+      "coordinate": "org.apache:apache:21",
+      "evidence": "reused_prior_exact_official_bytes",
+      "file": "apache-21.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "af10c108da014f17cafac7b52b2b4b5a3a1c18265fa2af97a325d9143537b380"
+    },
+    {
+      "actual_sha256": "555d0c9eaa69c042aff924927b9381e8f8174136d355eead445224452e6291cc",
+      "coordinate": "org.apache:apache:31",
+      "evidence": "reused_prior_exact_official_bytes",
+      "file": "apache-31.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "555d0c9eaa69c042aff924927b9381e8f8174136d355eead445224452e6291cc"
+    },
+    {
+      "coordinate": "org.apache:apache:32",
+      "file": "apache-32.pom",
+      "http": "unavailable_curl_28",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "metadata_unavailable",
+      "sha256": "cfd872c0ec27f53ae68f43dbc0fecded8add773079a53afbd390e407b42ce72f"
+    },
+    {
+      "coordinate": "org.apache:apache:33",
+      "file": "apache-33.pom",
+      "http": "unavailable_curl_28",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "metadata_unavailable",
+      "sha256": "d78bd8524c5f8380a190a6525686629a95dfe512df21111383a6d8c0923a4415"
+    },
+    {
+      "coordinate": "org.apache.commons:commons-compress:1.27.1",
+      "file": "commons-compress-1.27.1.jar",
+      "http": "404",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "sha256_unavailable_TOFU",
+      "sha256": "293d80f54b536b74095dcd7ea3cf0a29bbfc3402519281332495f4420d370d16"
+    },
+    {
+      "coordinate": "org.apache.commons:commons-compress:1.27.1",
+      "file": "commons-compress-1.27.1.pom",
+      "http": "unavailable_curl_28",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "metadata_unavailable",
+      "sha256": "df8cc1a8387d4ce842363b7209fdc6d35df9763839fd3fcab558a0f83f9d841c"
+    },
+    {
+      "coordinate": "org.apache.commons:commons-lang3:3.16.0",
+      "file": "commons-lang3-3.16.0.jar",
+      "http": "404",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "sha256_unavailable_TOFU",
+      "sha256": "08709dd74d602b705ce4017d26544210056a4ba583d5b20c09373406fe7a00f8"
+    },
+    {
+      "coordinate": "org.apache.commons:commons-lang3:3.16.0",
+      "file": "commons-lang3-3.16.0.pom",
+      "http": "unavailable_curl_28",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "metadata_unavailable",
+      "sha256": "e280383956c2e72c1deb3a307b3b75f05ee43649b7d43f0215f7b6c7b15eea2c"
+    },
+    {
+      "actual_sha256": "3a2e69d06d641d1f3b293126dc9e2e4ea6563bf8c36c87e0ab6fa4292d04b79c",
+      "coordinate": "org.apache.commons:commons-parent:34",
+      "evidence": "reused_prior_exact_official_bytes",
+      "file": "commons-parent-34.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "3a2e69d06d641d1f3b293126dc9e2e4ea6563bf8c36c87e0ab6fa4292d04b79c"
+    },
+    {
+      "actual_sha256": "d50da9c39bdca823d618d1b4a03b73f196497fcb8616fd0da727c8623592a9bb",
+      "coordinate": "org.apache.commons:commons-parent:69",
+      "evidence": "reused_prior_exact_official_bytes",
+      "file": "commons-parent-69.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "d50da9c39bdca823d618d1b4a03b73f196497fcb8616fd0da727c8623592a9bb"
+    },
+    {
+      "coordinate": "org.apache.commons:commons-parent:71",
+      "file": "commons-parent-71.pom",
+      "http": "unavailable_curl_28",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "metadata_unavailable",
+      "sha256": "95b7be70f316ae4ca22f6fbdd08de2182e87cd874a650de7c3d3386a747a82a3"
+    },
+    {
+      "coordinate": "org.apache.commons:commons-parent:72",
+      "file": "commons-parent-72.pom",
+      "http": "unavailable_curl_28",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "metadata_unavailable",
+      "sha256": "4345debfc767b1aeac68abdd72fc67d18b521d4b390372a11b63ff0c586b2320"
+    },
+    {
+      "coordinate": "org.apache.httpcomponents:httpclient:4.5.14",
+      "evidence": "reused_same_day_publisher_404",
+      "file": "httpclient-4.5.14.jar",
+      "http": "404",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "sha256_unavailable_TOFU",
+      "sha256": "c8bc7e1c51a6d4ce72f40d2ebbabf1c4b68bfe76e732104b04381b493478e9d6"
+    },
+    {
+      "actual_sha256": "f18355af4cf80a8a4ef04ebd742a47e90a7eaf080c725b2095dbc4fc5dbdefb7",
+      "coordinate": "org.apache.httpcomponents:httpclient:4.5.14",
+      "evidence": "reused_prior_exact_official_bytes",
+      "file": "httpclient-4.5.14.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "f18355af4cf80a8a4ef04ebd742a47e90a7eaf080c725b2095dbc4fc5dbdefb7"
+    },
+    {
+      "actual_sha256": "5bad1de4f101447659f89d089868ccbad64a68cc503d2d65410b51f6904aa061",
+      "coordinate": "org.apache.httpcomponents:httpcomponents-client:4.5.14",
+      "evidence": "reused_prior_exact_official_bytes",
+      "file": "httpcomponents-client-4.5.14.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "5bad1de4f101447659f89d089868ccbad64a68cc503d2d65410b51f6904aa061"
+    },
+    {
+      "actual_sha256": "b042b41f2391edb00d35f7f4e509aed2123648c1d246ce58d0f7b905c9fe1f73",
+      "coordinate": "org.apache.httpcomponents:httpcomponents-client:4.5.6",
+      "evidence": "reused_prior_exact_official_bytes",
+      "file": "httpcomponents-client-4.5.6.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "b042b41f2391edb00d35f7f4e509aed2123648c1d246ce58d0f7b905c9fe1f73"
+    },
+    {
+      "actual_sha256": "f2d75a2c2d423ad18539bf21656d56f88a4091944a662fcaf159d5ae283db7f7",
+      "coordinate": "org.apache.httpcomponents:httpcomponents-core:4.4.16",
+      "evidence": "reused_prior_exact_official_bytes",
+      "file": "httpcomponents-core-4.4.16.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "f2d75a2c2d423ad18539bf21656d56f88a4091944a662fcaf159d5ae283db7f7"
+    },
+    {
+      "actual_sha256": "caaf967d94afb21753f36082c6086206bd1f48825ff596932cceba72b65d39fa",
+      "coordinate": "org.apache.httpcomponents:httpcomponents-parent:10",
+      "evidence": "reused_prior_exact_official_bytes",
+      "file": "httpcomponents-parent-10.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "caaf967d94afb21753f36082c6086206bd1f48825ff596932cceba72b65d39fa"
+    },
+    {
+      "actual_sha256": "a901f87b115c55070c7ee43efff63e20e7b02d30af2443ae292bf1f4e532d3aa",
+      "coordinate": "org.apache.httpcomponents:httpcomponents-parent:11",
+      "evidence": "reused_prior_exact_official_bytes",
+      "file": "httpcomponents-parent-11.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "a901f87b115c55070c7ee43efff63e20e7b02d30af2443ae292bf1f4e532d3aa"
+    },
+    {
+      "coordinate": "org.apache.httpcomponents:httpcore:4.4.16",
+      "evidence": "reused_same_day_publisher_404",
+      "file": "httpcore-4.4.16.jar",
+      "http": "404",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "sha256_unavailable_TOFU",
+      "sha256": "6c9b3dd142a09dc468e23ad39aad6f75a0f2b85125104469f026e52a474e464f"
+    },
+    {
+      "actual_sha256": "3cbad849b35dacfe6cec31adada2c623c026c3261141b0d26eec7e399c6cd7fa",
+      "coordinate": "org.apache.httpcomponents:httpcore:4.4.16",
+      "evidence": "reused_prior_exact_official_bytes",
+      "file": "httpcore-4.4.16.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "3cbad849b35dacfe6cec31adada2c623c026c3261141b0d26eec7e399c6cd7fa"
+    },
+    {
+      "coordinate": "org.apache.httpcomponents:httpmime:4.5.6",
+      "evidence": "reused_same_day_publisher_404",
+      "file": "httpmime-4.5.6.jar",
+      "http": "404",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "sha256_unavailable_TOFU",
+      "sha256": "0b2b1102c18d3c7e05a77214b9b7501a6f6056174ae5604e0e256776eda7553e"
+    },
+    {
+      "actual_sha256": "dfbfd6ffe2a784ca9817c46365aa7f8a578320b805bde39d6f55a0b09d8aa8ca",
+      "coordinate": "org.apache.httpcomponents:httpmime:4.5.6",
+      "evidence": "reused_prior_exact_official_bytes",
+      "file": "httpmime-4.5.6.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "dfbfd6ffe2a784ca9817c46365aa7f8a578320b805bde39d6f55a0b09d8aa8ca"
+    },
+    {
+      "coordinate": "org.bitbucket.b_c:jose4j:0.9.5",
+      "evidence": "reused_same_day_publisher_404",
+      "file": "jose4j-0.9.5.jar",
+      "http": "404",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "sha256_unavailable_TOFU",
+      "sha256": "808fb3166f3e67dad9811c331029ab1681242fd52b735bc3f33f281167fcc72e"
+    },
+    {
+      "actual_sha256": "bad024180a1b469cbd94e5f2db12841bcac5443d9545607f673cfde677c1d872",
+      "coordinate": "org.bitbucket.b_c:jose4j:0.9.5",
+      "evidence": "reused_prior_exact_official_bytes",
+      "file": "jose4j-0.9.5.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "bad024180a1b469cbd94e5f2db12841bcac5443d9545607f673cfde677c1d872"
+    },
+    {
+      "actual_sha256": "dd652f7a3141dd8ad81406ae5efc9ebeb47c99c0ab136931d1cd087bccd80474",
+      "coordinate": "org.bouncycastle:bc-jdk18on-bom:1.80.2",
+      "file": "bc-jdk18on-bom-1.80.2.module",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "dd652f7a3141dd8ad81406ae5efc9ebeb47c99c0ab136931d1cd087bccd80474"
+    },
+    {
+      "actual_sha256": "5f59cc51b21d92ddc08cc93b488983ea43dd211fe8d950335ef31bcdd7b15b47",
+      "coordinate": "org.bouncycastle:bc-jdk18on-bom:1.80.2",
+      "file": "bc-jdk18on-bom-1.80.2.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "5f59cc51b21d92ddc08cc93b488983ea43dd211fe8d950335ef31bcdd7b15b47"
+    },
+    {
+      "coordinate": "org.bouncycastle:bcpkix-jdk18on:1.80.2",
+      "file": "bcpkix-jdk18on-1.80.2.jar",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "publisher_sha256": "d43bacacb557e7e9dd6e03f03ca56213214a646cee584e2c657b0e0b0db4a3f5",
+      "result": "publisher_sidecar_sha256",
+      "sha256": "d43bacacb557e7e9dd6e03f03ca56213214a646cee584e2c657b0e0b0db4a3f5"
+    },
+    {
+      "actual_sha256": "2b25ccf35996649783bc78c29f4778e140e33f7cef3965c3dcac0db541474340",
+      "coordinate": "org.bouncycastle:bcpkix-jdk18on:1.80.2",
+      "file": "bcpkix-jdk18on-1.80.2.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "2b25ccf35996649783bc78c29f4778e140e33f7cef3965c3dcac0db541474340"
+    },
+    {
+      "coordinate": "org.bouncycastle:bcprov-jdk18on:1.80.2",
+      "file": "bcprov-jdk18on-1.80.2.jar",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "publisher_sha256": "b33227f07dce264daf1aac2e798ef109a4901f31abedac53635746dd93679d3b",
+      "result": "publisher_sidecar_sha256",
+      "sha256": "b33227f07dce264daf1aac2e798ef109a4901f31abedac53635746dd93679d3b"
+    },
+    {
+      "actual_sha256": "12a505a717a3bc7647f7d8edea77732c9c6dcb53c4df62a3bb58b7a54228a28f",
+      "coordinate": "org.bouncycastle:bcprov-jdk18on:1.80.2",
+      "file": "bcprov-jdk18on-1.80.2.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "12a505a717a3bc7647f7d8edea77732c9c6dcb53c4df62a3bb58b7a54228a28f"
+    },
+    {
+      "coordinate": "org.bouncycastle:bcutil-jdk18on:1.80.2",
+      "file": "bcutil-jdk18on-1.80.2.jar",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "publisher_sha256": "bc78d32d7ffb141ee27e4fb77df04259d842c899e7e8eaf912f990d7253bd3b4",
+      "result": "publisher_sidecar_sha256",
+      "sha256": "bc78d32d7ffb141ee27e4fb77df04259d842c899e7e8eaf912f990d7253bd3b4"
+    },
+    {
+      "actual_sha256": "2688be1af499d525096114cc2f51c7a7a4ca23c3d27317b71e18c1c96bec03d1",
+      "coordinate": "org.bouncycastle:bcutil-jdk18on:1.80.2",
+      "file": "bcutil-jdk18on-1.80.2.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "2688be1af499d525096114cc2f51c7a7a4ca23c3d27317b71e18c1c96bec03d1"
+    },
+    {
+      "actual_sha256": "33ac6a0f1341ae96647c7d4465f4aa3d24fe97d2697bcee2ceae6fc8b5ef2c3c",
+      "coordinate": "org.checkerframework:checker-qual:2.5.8",
+      "file": "checker-qual-2.5.8.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "33ac6a0f1341ae96647c7d4465f4aa3d24fe97d2697bcee2ceae6fc8b5ef2c3c"
+    },
+    {
+      "coordinate": "org.checkerframework:checker-qual:3.43.0",
+      "evidence": "reused_prior_exact_publisher_proof",
+      "file": "checker-qual-3.43.0.jar",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "publisher_sha256": "3fbc2e98f05854c3df16df9abaa955b91b15b3ecac33623208ed6424640ef0f6",
+      "result": "publisher_sidecar_sha256",
+      "sha256": "3fbc2e98f05854c3df16df9abaa955b91b15b3ecac33623208ed6424640ef0f6"
+    },
+    {
+      "actual_sha256": "f8163327245ab8625532948c72a930548cd97f34d6c3fe860fa6aec5a34d79b4",
+      "coordinate": "org.checkerframework:checker-qual:3.43.0",
+      "file": "checker-qual-3.43.0.module",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "f8163327245ab8625532948c72a930548cd97f34d6c3fe860fa6aec5a34d79b4"
+    },
+    {
+      "actual_sha256": "7495a07a797e88e43c3bc1a87421bd8b1fc55e32291fa18e4e32d8031ddc873f",
+      "coordinate": "org.eclipse.ee4j:project:1.0.2",
+      "file": "project-1.0.2.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "7495a07a797e88e43c3bc1a87421bd8b1fc55e32291fa18e4e32d8031ddc873f"
+    },
+    {
+      "actual_sha256": "916b4794d8d8220a59a3fdf6a64dbe794aeb23395e888b81ae36a9b5a2c591a6",
+      "coordinate": "org.eclipse.ee4j:project:1.0.5",
+      "file": "project-1.0.5.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "916b4794d8d8220a59a3fdf6a64dbe794aeb23395e888b81ae36a9b5a2c591a6"
+    },
+    {
+      "actual_sha256": "a1018bb54678ed9f5acb2f7a4084e385ff510201f4e9dbf5f75dc6a675f66be7",
+      "coordinate": "org.glassfish.jaxb:jaxb-bom:2.3.2",
+      "evidence": "reused_prior_exact_official_bytes",
+      "file": "jaxb-bom-2.3.2.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "a1018bb54678ed9f5acb2f7a4084e385ff510201f4e9dbf5f75dc6a675f66be7"
+    },
+    {
+      "coordinate": "org.glassfish.jaxb:jaxb-runtime:2.3.2",
+      "evidence": "reused_same_day_publisher_404",
+      "file": "jaxb-runtime-2.3.2.jar",
+      "http": "404",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "sha256_unavailable_TOFU",
+      "sha256": "e6e0a1e89fb6ff786279e6a0082d5cef52dc2ebe67053d041800737652b4fd1b"
+    },
+    {
+      "actual_sha256": "9448a5ad7fa68a6083dfbe4f42c8c83e082b9202a105401fc68e944c26548b34",
+      "coordinate": "org.glassfish.jaxb:jaxb-runtime:2.3.2",
+      "evidence": "reused_prior_exact_official_bytes",
+      "file": "jaxb-runtime-2.3.2.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "9448a5ad7fa68a6083dfbe4f42c8c83e082b9202a105401fc68e944c26548b34"
+    },
+    {
+      "coordinate": "org.glassfish.jaxb:txw2:2.3.2",
+      "evidence": "reused_same_day_publisher_404",
+      "file": "txw2-2.3.2.jar",
+      "http": "404",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "sha256_unavailable_TOFU",
+      "sha256": "4a6a9f483388d461b81aa9a28c685b8b74c0597993bf1884b04eddbca95f48fe"
+    },
+    {
+      "actual_sha256": "a79dd002fb038183ff286a2635be2e68c103b87e0e64717d8d44bfd017fd33ea",
+      "coordinate": "org.glassfish.jaxb:txw2:2.3.2",
+      "evidence": "reused_prior_exact_official_bytes",
+      "file": "txw2-2.3.2.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "a79dd002fb038183ff286a2635be2e68c103b87e0e64717d8d44bfd017fd33ea"
+    },
+    {
+      "coordinate": "org.jdom:jdom2:2.0.6",
+      "evidence": "reused_same_day_publisher_404",
+      "file": "jdom2-2.0.6.jar",
+      "http": "404",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "sha256_unavailable_TOFU",
+      "sha256": "1345f11ba606d15603d6740551a8c21947c0215640770ec67271fe78bea97cf5"
+    },
+    {
+      "actual_sha256": "47b23a79fe336b741b82434c6e049d68165256e405e75c10921fd72fa8a65d8d",
+      "coordinate": "org.jdom:jdom2:2.0.6",
+      "evidence": "reused_prior_exact_official_bytes",
+      "file": "jdom2-2.0.6.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "47b23a79fe336b741b82434c6e049d68165256e405e75c10921fd72fa8a65d8d"
+    },
+    {
+      "coordinate": "org.jetbrains:annotations:23.0.0",
+      "evidence": "reused_same_day_publisher_404",
+      "file": "annotations-23.0.0.jar",
+      "http": "404",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "sha256_unavailable_TOFU",
+      "sha256": "7b0f19724082cbfcbc66e5abea2b9bc92cf08a1ea11e191933ed43801eb3cd05"
+    },
+    {
+      "actual_sha256": "c9490f655132328df2cfbcfdf743f53fc3916d6c1d10437175a6ca6e3a67771c",
+      "coordinate": "org.jetbrains:annotations:23.0.0",
+      "evidence": "reused_prior_exact_official_bytes",
+      "file": "annotations-23.0.0.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "c9490f655132328df2cfbcfdf743f53fc3916d6c1d10437175a6ca6e3a67771c"
+    },
+    {
+      "coordinate": "org.jetbrains.kotlin:abi-tools-api:2.2.10",
+      "file": "abi-tools-api-2.2.10.jar",
+      "http": "404",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "sha256_unavailable_TOFU",
+      "sha256": "de9b34e9bacda1d0f6857d3e01dcd2852c9498f6611a832c5807fbacc7c1ccdc"
+    },
+    {
+      "actual_sha256": "c6f377dcf03cdb7385fa082ca11c8d2d0892753f22eabe5d53b1ae8b01af2d62",
+      "coordinate": "org.jetbrains.kotlin:abi-tools-api:2.2.10",
+      "file": "abi-tools-api-2.2.10.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "c6f377dcf03cdb7385fa082ca11c8d2d0892753f22eabe5d53b1ae8b01af2d62"
+    },
+    {
+      "coordinate": "org.jetbrains.kotlin:fus-statistics-gradle-plugin:2.2.10",
+      "file": "fus-statistics-gradle-plugin-2.2.10-gradle813.jar",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "publisher_sha256": [
+        "5b6e2c379cb83f3eed18094f3de5e1e168f71be73f26b6618efcd39cd90324c3"
+      ],
+      "result": "publisher_module_sha256",
+      "sha256": "5b6e2c379cb83f3eed18094f3de5e1e168f71be73f26b6618efcd39cd90324c3"
+    },
+    {
+      "actual_sha256": "1ccdc7960dcba31e3a7dc8885b89c4347c7a85685bcd664d55bf89347b96176c",
+      "coordinate": "org.jetbrains.kotlin:fus-statistics-gradle-plugin:2.2.10",
+      "file": "fus-statistics-gradle-plugin-2.2.10.module",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "1ccdc7960dcba31e3a7dc8885b89c4347c7a85685bcd664d55bf89347b96176c"
+    },
+    {
+      "coordinate": "org.jetbrains.kotlin:kotlin-build-statistics:2.2.10",
+      "file": "kotlin-build-statistics-2.2.10.jar",
+      "http": "404",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "sha256_unavailable_TOFU",
+      "sha256": "4650ac8d0d3bd1563343d66f03570b437887c8209434dfb261ee3baab2201780"
+    },
+    {
+      "actual_sha256": "524f0679cc96597a02bed5dc3a68e2802968925aa7536aba0db394416bd44dee",
+      "coordinate": "org.jetbrains.kotlin:kotlin-build-statistics:2.2.10",
+      "file": "kotlin-build-statistics-2.2.10.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "524f0679cc96597a02bed5dc3a68e2802968925aa7536aba0db394416bd44dee"
+    },
+    {
+      "coordinate": "org.jetbrains.kotlin:kotlin-build-tools-api:2.2.10",
+      "file": "kotlin-build-tools-api-2.2.10.jar",
+      "http": "404",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "sha256_unavailable_TOFU",
+      "sha256": "6f5ca321fcc74e0f8b0c73228aabb5e2f3e22badd07eb214209247d5cbf3e13f"
+    },
+    {
+      "actual_sha256": "03839cac3ed75ca1b39cafca9c2dc978d4a648a361a4afeb39315091d2d299fd",
+      "coordinate": "org.jetbrains.kotlin:kotlin-build-tools-api:2.2.10",
+      "file": "kotlin-build-tools-api-2.2.10.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "03839cac3ed75ca1b39cafca9c2dc978d4a648a361a4afeb39315091d2d299fd"
+    },
+    {
+      "coordinate": "org.jetbrains.kotlin:kotlin-compiler-runner:2.2.10",
+      "file": "kotlin-compiler-runner-2.2.10.jar",
+      "http": "unavailable_curl_28",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "sha256_unavailable_TOFU",
+      "sha256": "6ac159f175510bf81989a87b03cf7bb1e790e961f48ad0e0848b58c87785e52c"
+    },
+    {
+      "actual_sha256": "f1f161e1071304f55ee6b942576c26bfe94541d86f7e3b80dc302fb733545b2e",
+      "coordinate": "org.jetbrains.kotlin:kotlin-compiler-runner:2.2.10",
+      "file": "kotlin-compiler-runner-2.2.10.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "f1f161e1071304f55ee6b942576c26bfe94541d86f7e3b80dc302fb733545b2e"
+    },
+    {
+      "coordinate": "org.jetbrains.kotlin:kotlin-daemon-client:2.2.10",
+      "file": "kotlin-daemon-client-2.2.10.jar",
+      "http": "unavailable_curl_28",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "sha256_unavailable_TOFU",
+      "sha256": "2e18ccb9ae8388a32c16c9fee68093d7a204ff714fd3717423824b8b8537f0df"
+    },
+    {
+      "actual_sha256": "3d3cf92935b16ceefdd9b2143d5ccd2c5d5476a4f4df054eaba06d10bef82ebc",
+      "coordinate": "org.jetbrains.kotlin:kotlin-daemon-client:2.2.10",
+      "file": "kotlin-daemon-client-2.2.10.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "3d3cf92935b16ceefdd9b2143d5ccd2c5d5476a4f4df054eaba06d10bef82ebc"
+    },
+    {
+      "coordinate": "org.jetbrains.kotlin:kotlin-gradle-plugin:2.2.10",
+      "file": "kotlin-gradle-plugin-2.2.10-gradle813.jar",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "publisher_sha256": [
+        "bd6b97bd9e563bb57db55a98eaad4306e3f0b39c8a0f9be76e476b22ad51f3b8"
+      ],
+      "result": "publisher_module_sha256",
+      "sha256": "bd6b97bd9e563bb57db55a98eaad4306e3f0b39c8a0f9be76e476b22ad51f3b8"
+    },
+    {
+      "actual_sha256": "d0aa54915c5b57407a3c1740b0c530cf9657bf587d6d1018b79a8fa67f6a8821",
+      "coordinate": "org.jetbrains.kotlin:kotlin-gradle-plugin:2.2.10",
+      "file": "kotlin-gradle-plugin-2.2.10.module",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "d0aa54915c5b57407a3c1740b0c530cf9657bf587d6d1018b79a8fa67f6a8821"
+    },
+    {
+      "coordinate": "org.jetbrains.kotlin:kotlin-gradle-plugin-annotations:2.2.10",
+      "file": "kotlin-gradle-plugin-annotations-2.2.10.jar",
+      "http": "unavailable_curl_28",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "sha256_unavailable_TOFU",
+      "sha256": "bb84505ddf5f3d6788f0300de99f365c62c98a5cecf2a058278451aa10300036"
+    },
+    {
+      "coordinate": "org.jetbrains.kotlin:kotlin-gradle-plugin-annotations:2.2.10",
+      "file": "kotlin-gradle-plugin-annotations-2.2.10.pom",
+      "http": "unavailable_curl_28",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "metadata_unavailable",
+      "sha256": "d68b80360f231a17be162cd6d5f74c777561b0b96c0758a36e16275206579ead"
+    },
+    {
+      "coordinate": "org.jetbrains.kotlin:kotlin-gradle-plugin-api:2.2.10",
+      "file": "kotlin-gradle-plugin-api-2.2.10-gradle813.jar",
+      "http": "unavailable_curl_28",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "sha256_unavailable_TOFU",
+      "sha256": "9411be7345c4161a97d39796041d3b4c5e9d70cea744404f181199256265bfb5"
+    },
+    {
+      "coordinate": "org.jetbrains.kotlin:kotlin-gradle-plugin-api:2.2.10",
+      "file": "kotlin-gradle-plugin-api-2.2.10.jar",
+      "http": "unavailable_curl_28",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "sha256_unavailable_TOFU",
+      "sha256": "9411be7345c4161a97d39796041d3b4c5e9d70cea744404f181199256265bfb5"
+    },
+    {
+      "coordinate": "org.jetbrains.kotlin:kotlin-gradle-plugin-api:2.2.10",
+      "file": "kotlin-gradle-plugin-api-2.2.10.module",
+      "http": "unavailable_curl_28",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "metadata_unavailable",
+      "sha256": "d1e1306a627f8e2766423312892bd627acfe565ba9e31ab1d86bfddbd8c0d530"
+    },
+    {
+      "coordinate": "org.jetbrains.kotlin:kotlin-gradle-plugin-idea:2.2.10",
+      "file": "kotlin-gradle-plugin-idea-2.2.10.jar",
+      "http": "unavailable_curl_28",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "sha256_unavailable_TOFU",
+      "sha256": "ec969c5f0b099f823846232238f9bd64f3d3741e62ea9050ad2e432fad79d0a0"
+    },
+    {
+      "coordinate": "org.jetbrains.kotlin:kotlin-gradle-plugin-idea:2.2.10",
+      "file": "kotlin-gradle-plugin-idea-2.2.10.module",
+      "http": "unavailable_curl_28",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "metadata_unavailable",
+      "sha256": "bf692dff0af33f4199b828303add8318c93bcf8b5e51d87ca06cdcb79d91fb52"
+    },
+    {
+      "coordinate": "org.jetbrains.kotlin:kotlin-gradle-plugin-idea-proto:2.2.10",
+      "file": "kotlin-gradle-plugin-idea-proto-2.2.10.jar",
+      "http": "unavailable_curl_28",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "sha256_unavailable_TOFU",
+      "sha256": "efa9a91c17f464d7973de2273b7af8571cd334200baac107b91fc84effc54c1f"
+    },
+    {
+      "coordinate": "org.jetbrains.kotlin:kotlin-gradle-plugin-idea-proto:2.2.10",
+      "file": "kotlin-gradle-plugin-idea-proto-2.2.10.pom",
+      "http": "unavailable_curl_28",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "metadata_unavailable",
+      "sha256": "935bfa694894e99f8dd5630cd3781f01ae1900d63dd9f6ed21455c9789ef4710"
+    },
+    {
+      "coordinate": "org.jetbrains.kotlin:kotlin-gradle-plugin-model:2.2.10",
+      "file": "kotlin-gradle-plugin-model-2.2.10.jar",
+      "http": "unavailable_curl_28",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "sha256_unavailable_TOFU",
+      "sha256": "90be3a572be6cee45e5cd65f216d446b26942b0e4c5aa7b6cb8733a79fd5a84c"
+    },
+    {
+      "coordinate": "org.jetbrains.kotlin:kotlin-gradle-plugin-model:2.2.10",
+      "file": "kotlin-gradle-plugin-model-2.2.10.module",
+      "http": "unavailable_curl_28",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "metadata_unavailable",
+      "sha256": "a831bbebeec454793a3dceae0137eec4cb1080c7dc1fd76f46da28cec6398dc6"
+    },
+    {
+      "coordinate": "org.jetbrains.kotlin:kotlin-gradle-plugins-bom:2.2.10",
+      "file": "kotlin-gradle-plugins-bom-2.2.10.module",
+      "http": "unavailable_curl_28",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "metadata_unavailable",
+      "sha256": "e4b7dd0b5570aa7ae6597d1f479bcea94e78e12735fa86f80afa95e7014efed6"
+    },
+    {
+      "coordinate": "org.jetbrains.kotlin:kotlin-gradle-plugins-bom:2.2.10",
+      "file": "kotlin-gradle-plugins-bom-2.2.10.pom",
+      "http": "unavailable_curl_28",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "metadata_unavailable",
+      "sha256": "c0a5a21a4e6eec4d8bb6a2c491fac42f35ab9f08dd2af6bedb085715ac805296"
+    },
+    {
+      "coordinate": "org.jetbrains.kotlin:kotlin-klib-commonizer-api:2.2.10",
+      "file": "kotlin-klib-commonizer-api-2.2.10.jar",
+      "http": "404",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "sha256_unavailable_TOFU",
+      "sha256": "cc6b3278a16df1ea6f7720cdc1126ea216b4ae642f3454dea7a36b7d903aea41"
+    },
+    {
+      "coordinate": "org.jetbrains.kotlin:kotlin-klib-commonizer-api:2.2.10",
+      "file": "kotlin-klib-commonizer-api-2.2.10.pom",
+      "http": "unavailable_curl_28",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "metadata_unavailable",
+      "sha256": "578a716f344221e85396e793876a4853992f275cfe5590f09e328662af2223ec"
+    },
+    {
+      "coordinate": "org.jetbrains.kotlin:kotlin-native-utils:2.2.10",
+      "file": "kotlin-native-utils-2.2.10.jar",
+      "http": "404",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "sha256_unavailable_TOFU",
+      "sha256": "98c7231c8561fe7befb35500f270b150e1ee0e833bfb0309163384f14878dde6"
+    },
+    {
+      "actual_sha256": "00c77adf6f1afa278af18d2d3c43944188c6e88a342bcca863a73ac4d28ea73d",
+      "coordinate": "org.jetbrains.kotlin:kotlin-native-utils:2.2.10",
+      "file": "kotlin-native-utils-2.2.10.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "00c77adf6f1afa278af18d2d3c43944188c6e88a342bcca863a73ac4d28ea73d"
+    },
+    {
+      "coordinate": "org.jetbrains.kotlin:kotlin-reflect:2.2.10",
+      "file": "kotlin-reflect-2.2.10.jar",
+      "http": "404",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "sha256_unavailable_TOFU",
+      "sha256": "c48db4f8cd1bfd67f72d59255065fb41bfda43ca2942dac4d9deb897aa126ba4"
+    },
+    {
+      "actual_sha256": "ae46614906414404cefc41a467435205d6dee67a2390598328a639ad2bacbd11",
+      "coordinate": "org.jetbrains.kotlin:kotlin-reflect:2.2.10",
+      "file": "kotlin-reflect-2.2.10.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "ae46614906414404cefc41a467435205d6dee67a2390598328a639ad2bacbd11"
+    },
+    {
+      "coordinate": "org.jetbrains.kotlin:kotlin-stdlib:2.2.10",
+      "file": "kotlin-stdlib-2.2.10.jar",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "publisher_sha256": [
+        "9c67cc79efd6b9215b49d2a4308f5f3433537376c7c88e89bdd6729bd096e61a"
+      ],
+      "result": "publisher_module_sha256",
+      "sha256": "9c67cc79efd6b9215b49d2a4308f5f3433537376c7c88e89bdd6729bd096e61a"
+    },
+    {
+      "actual_sha256": "db78df08283591cb67c8b9d2796109eb52b6088d4dfe102b545f20118249713f",
+      "coordinate": "org.jetbrains.kotlin:kotlin-stdlib:2.2.10",
+      "file": "kotlin-stdlib-2.2.10.module",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "db78df08283591cb67c8b9d2796109eb52b6088d4dfe102b545f20118249713f"
+    },
+    {
+      "coordinate": "org.jetbrains.kotlin:kotlin-stdlib-jdk7:2.2.10",
+      "file": "kotlin-stdlib-jdk7-2.2.10.jar",
+      "http": "404",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "sha256_unavailable_TOFU",
+      "sha256": "cf95eccc6cc784dff479dee0b8834f3584b93292cc5d91972e82f5d7b9e13e3b"
+    },
+    {
+      "actual_sha256": "be494907e0e19c78bb821154afa1776d5ad7a058b4ab30090f74354b0e1338de",
+      "coordinate": "org.jetbrains.kotlin:kotlin-stdlib-jdk7:2.2.10",
+      "file": "kotlin-stdlib-jdk7-2.2.10.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "be494907e0e19c78bb821154afa1776d5ad7a058b4ab30090f74354b0e1338de"
+    },
+    {
+      "coordinate": "org.jetbrains.kotlin:kotlin-stdlib-jdk8:2.2.10",
+      "file": "kotlin-stdlib-jdk8-2.2.10.jar",
+      "http": "404",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "sha256_unavailable_TOFU",
+      "sha256": "8974bfdd08b1d81843fe8d11f0729ab6e5b3c1f88d671ebe0c006358129ce149"
+    },
+    {
+      "actual_sha256": "2569cf5a980724f140157501db36dffab919cd0d443d2e14b5a35a2f96f84fac",
+      "coordinate": "org.jetbrains.kotlin:kotlin-stdlib-jdk8:2.2.10",
+      "file": "kotlin-stdlib-jdk8-2.2.10.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "2569cf5a980724f140157501db36dffab919cd0d443d2e14b5a35a2f96f84fac"
+    },
+    {
+      "coordinate": "org.jetbrains.kotlin:kotlin-tooling-core:2.2.10",
+      "file": "kotlin-tooling-core-2.2.10.jar",
+      "http": "404",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "sha256_unavailable_TOFU",
+      "sha256": "74014ec4f3ef78ce7da7e3e6964f2c526a3121d5c58fef8ca2979e5f344582f4"
+    },
+    {
+      "actual_sha256": "41ab85d6788048f1922defb240d351ac3fe1882c70bab03ae6aee5209f2773d9",
+      "coordinate": "org.jetbrains.kotlin:kotlin-tooling-core:2.2.10",
+      "file": "kotlin-tooling-core-2.2.10.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "41ab85d6788048f1922defb240d351ac3fe1882c70bab03ae6aee5209f2773d9"
+    },
+    {
+      "coordinate": "org.jetbrains.kotlin:kotlin-util-io:2.2.10",
+      "file": "kotlin-util-io-2.2.10.jar",
+      "http": "404",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "sha256_unavailable_TOFU",
+      "sha256": "682be217196dd053860f5bea804a0a11fcb777e55eb8a79512659424808d65d3"
+    },
+    {
+      "actual_sha256": "bd6437f55351786336098c28a60b9cc4c7b055a7f64a7e7251cc5957bc0c7388",
+      "coordinate": "org.jetbrains.kotlin:kotlin-util-io:2.2.10",
+      "file": "kotlin-util-io-2.2.10.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "bd6437f55351786336098c28a60b9cc4c7b055a7f64a7e7251cc5957bc0c7388"
+    },
+    {
+      "coordinate": "org.jetbrains.kotlin:kotlin-util-klib:2.2.10",
+      "file": "kotlin-util-klib-2.2.10.jar",
+      "http": "404",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "sha256_unavailable_TOFU",
+      "sha256": "9e6d04a60e9b63a51741293c2ec181ddb78b92104d4a10647d4371045a037041"
+    },
+    {
+      "actual_sha256": "3a3f4de603e5c1912d5a22b9bddc169543e44c57375b41b8bf3dd0d3eb22cc18",
+      "coordinate": "org.jetbrains.kotlin:kotlin-util-klib:2.2.10",
+      "file": "kotlin-util-klib-2.2.10.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "3a3f4de603e5c1912d5a22b9bddc169543e44c57375b41b8bf3dd0d3eb22cc18"
+    },
+    {
+      "coordinate": "org.jetbrains.kotlin:kotlin-util-klib-metadata:2.2.10",
+      "file": "kotlin-util-klib-metadata-2.2.10.jar",
+      "http": "404",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "sha256_unavailable_TOFU",
+      "sha256": "2a07067dcc13481bad4f45e0858123ab930ee04329f86192b9b2f9989f814560"
+    },
+    {
+      "actual_sha256": "5d364eec2d4af72fac5e6fec3acb5f975d64a629703277754435400dbbc3bf4d",
+      "coordinate": "org.jetbrains.kotlin:kotlin-util-klib-metadata:2.2.10",
+      "file": "kotlin-util-klib-metadata-2.2.10.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "5d364eec2d4af72fac5e6fec3acb5f975d64a629703277754435400dbbc3bf4d"
+    },
+    {
+      "actual_sha256": "bea5511e9001f2c593ab5080df131b219ab5e2085cc5979ce583eacd4946fd78",
+      "coordinate": "org.jetbrains.kotlinx:kotlinx-coroutines-bom:1.9.0",
+      "evidence": "reused_prior_exact_official_bytes",
+      "file": "kotlinx-coroutines-bom-1.9.0.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "bea5511e9001f2c593ab5080df131b219ab5e2085cc5979ce583eacd4946fd78"
+    },
+    {
+      "actual_sha256": "ad534034a953b4e12cbeeb874c66adf8b1ca14df15fe0d2e6547aa34e86dfeca",
+      "coordinate": "org.jetbrains.kotlinx:kotlinx-coroutines-core:1.9.0",
+      "evidence": "reused_prior_exact_official_bytes",
+      "file": "kotlinx-coroutines-core-1.9.0.module",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "ad534034a953b4e12cbeeb874c66adf8b1ca14df15fe0d2e6547aa34e86dfeca"
+    },
+    {
+      "coordinate": "org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.9.0",
+      "evidence": "reused_prior_exact_publisher_proof",
+      "file": "kotlinx-coroutines-core-jvm-1.9.0.jar",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "publisher_sha256": [
+        "ad89c2892235e670f222d819cb3d81188143cb19a05b59df9889ae4269f5c70a"
+      ],
+      "result": "publisher_module_sha256",
+      "sha256": "ad89c2892235e670f222d819cb3d81188143cb19a05b59df9889ae4269f5c70a"
+    },
+    {
+      "actual_sha256": "b321a899e40d3ce345707aa2cfda9983ad0dcc69fea74a9b8bf906a16c1cf8a9",
+      "coordinate": "org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.9.0",
+      "evidence": "reused_prior_exact_official_bytes",
+      "file": "kotlinx-coroutines-core-jvm-1.9.0.module",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "b321a899e40d3ce345707aa2cfda9983ad0dcc69fea74a9b8bf906a16c1cf8a9"
+    },
+    {
+      "actual_sha256": "de23b114b3e4119a8fe6eb17bed5a3852816698bace67071579d6d927ebb080a",
+      "coordinate": "org.junit:junit-bom:5.10.2",
+      "evidence": "reused_prior_exact_official_bytes",
+      "file": "junit-bom-5.10.2.module",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "de23b114b3e4119a8fe6eb17bed5a3852816698bace67071579d6d927ebb080a"
+    },
+    {
+      "actual_sha256": "169dd904a4b0f6520cffe658cc62292bfe9f3c14a989fa92120724cde43a9968",
+      "coordinate": "org.junit:junit-bom:5.10.2",
+      "evidence": "reused_prior_exact_official_bytes",
+      "file": "junit-bom-5.10.2.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "169dd904a4b0f6520cffe658cc62292bfe9f3c14a989fa92120724cde43a9968"
+    },
+    {
+      "actual_sha256": "86477abcf490d6ca059aa9973cb108d22a506f49d1a5569bb32cc6cbf43c2cce",
+      "coordinate": "org.junit:junit-bom:5.11.0-M2",
+      "file": "junit-bom-5.11.0-M2.module",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "86477abcf490d6ca059aa9973cb108d22a506f49d1a5569bb32cc6cbf43c2cce"
+    },
+    {
+      "actual_sha256": "4a3ffc4a4edcfec2cb5d619922706a9407161798571939f854dfda73e4e17cc8",
+      "coordinate": "org.junit:junit-bom:5.11.0-M2",
+      "file": "junit-bom-5.11.0-M2.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "4a3ffc4a4edcfec2cb5d619922706a9407161798571939f854dfda73e4e17cc8"
+    },
+    {
+      "coordinate": "org.jvnet.staxex:stax-ex:1.8.1",
+      "evidence": "reused_same_day_publisher_404",
+      "file": "stax-ex-1.8.1.jar",
+      "http": "404",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "sha256_unavailable_TOFU",
+      "sha256": "20522549056e9e50aa35ef0b445a2e47a53d06be0b0a9467d704e2483ffb049a"
+    },
+    {
+      "actual_sha256": "8fc84f36ce6da6ce8c893b6538199a7f69a69a0706d9b17a3ee6a3a09452eed6",
+      "coordinate": "org.jvnet.staxex:stax-ex:1.8.1",
+      "evidence": "reused_prior_exact_official_bytes",
+      "file": "stax-ex-1.8.1.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "8fc84f36ce6da6ce8c893b6538199a7f69a69a0706d9b17a3ee6a3a09452eed6"
+    },
+    {
+      "actual_sha256": "321ddbb7ee6fe4f53dea6b4cd6db74154d6bfa42391c1f763b361b9f485acf05",
+      "coordinate": "org.ow2:ow2:1.5.1",
+      "evidence": "reused_prior_exact_official_bytes",
+      "file": "ow2-1.5.1.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "321ddbb7ee6fe4f53dea6b4cd6db74154d6bfa42391c1f763b361b9f485acf05"
+    },
+    {
+      "coordinate": "org.ow2.asm:asm:9.9",
+      "file": "asm-9.9.jar",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "publisher_sha256": "03d99a74ad1ee5c71334ef67437f4ef4fe3488caa7c96d8645abc73c8e2017d4",
+      "result": "publisher_sidecar_sha256",
+      "sha256": "03d99a74ad1ee5c71334ef67437f4ef4fe3488caa7c96d8645abc73c8e2017d4"
+    },
+    {
+      "actual_sha256": "cf861ef1e745d57154af79ae14df340ed5341e5dcd0157cefcd2eb7f1aa05c57",
+      "coordinate": "org.ow2.asm:asm:9.9",
+      "file": "asm-9.9.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "cf861ef1e745d57154af79ae14df340ed5341e5dcd0157cefcd2eb7f1aa05c57"
+    },
+    {
+      "coordinate": "org.ow2.asm:asm-analysis:9.9",
+      "file": "asm-analysis-9.9.jar",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "publisher_sha256": "6a15d28e8bd29ba4fd5bca4baf9b50e8fba2d7b51fbf78cfa0c875a7214c678b",
+      "result": "publisher_sidecar_sha256",
+      "sha256": "6a15d28e8bd29ba4fd5bca4baf9b50e8fba2d7b51fbf78cfa0c875a7214c678b"
+    },
+    {
+      "actual_sha256": "909f24a710c728e0e5d643ec0b4834a63cb3d30022100d583d5dd6a26e35cda6",
+      "coordinate": "org.ow2.asm:asm-analysis:9.9",
+      "file": "asm-analysis-9.9.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "909f24a710c728e0e5d643ec0b4834a63cb3d30022100d583d5dd6a26e35cda6"
+    },
+    {
+      "coordinate": "org.ow2.asm:asm-commons:9.9",
+      "file": "asm-commons-9.9.jar",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "publisher_sha256": "db2f6f26150bbe7c126606b4a1151836bcc22a1e05a423b3585698bece995ff8",
+      "result": "publisher_sidecar_sha256",
+      "sha256": "db2f6f26150bbe7c126606b4a1151836bcc22a1e05a423b3585698bece995ff8"
+    },
+    {
+      "actual_sha256": "18a5d3ef1377e7544b3ca3210f261396b987f6010ef591d3872adae63119ee43",
+      "coordinate": "org.ow2.asm:asm-commons:9.9",
+      "file": "asm-commons-9.9.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "18a5d3ef1377e7544b3ca3210f261396b987f6010ef591d3872adae63119ee43"
+    },
+    {
+      "coordinate": "org.ow2.asm:asm-tree:9.9",
+      "file": "asm-tree-9.9.jar",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "publisher_sha256": "42178f3775c9c63f9e5e1446747d29b4eca4d91bd6e75e5c43cfa372a47d38c6",
+      "result": "publisher_sidecar_sha256",
+      "sha256": "42178f3775c9c63f9e5e1446747d29b4eca4d91bd6e75e5c43cfa372a47d38c6"
+    },
+    {
+      "actual_sha256": "d01788ed8e6e8e24acaf6cb4a7bdcc2733416252faa00232959e3e2e9df1bf44",
+      "coordinate": "org.ow2.asm:asm-tree:9.9",
+      "file": "asm-tree-9.9.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "d01788ed8e6e8e24acaf6cb4a7bdcc2733416252faa00232959e3e2e9df1bf44"
+    },
+    {
+      "coordinate": "org.ow2.asm:asm-util:9.9",
+      "file": "asm-util-9.9.jar",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "publisher_sha256": "3842e13cfe324ee9ab7cdc4914be9943541ead397c17e26daf0b8a755bede717",
+      "result": "publisher_sidecar_sha256",
+      "sha256": "3842e13cfe324ee9ab7cdc4914be9943541ead397c17e26daf0b8a755bede717"
+    },
+    {
+      "actual_sha256": "a98593fda1c53a9e70d7660f416720e308d24db8e1c456fa17e76ba78d272b6b",
+      "coordinate": "org.ow2.asm:asm-util:9.9",
+      "file": "asm-util-9.9.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "a98593fda1c53a9e70d7660f416720e308d24db8e1c456fa17e76ba78d272b6b"
+    },
+    {
+      "coordinate": "org.slf4j:slf4j-api:1.7.30",
+      "evidence": "reused_same_day_publisher_404",
+      "file": "slf4j-api-1.7.30.jar",
+      "http": "404",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "sha256_unavailable_TOFU",
+      "sha256": "cdba07964d1bb40a0761485c6b1e8c2f8fd9eb1d19c53928ac0d7f9510105c57"
+    },
+    {
+      "actual_sha256": "7e0747751e9b67e19dcb5206f04ea22cc03d250c422426402eadd03513f2c314",
+      "coordinate": "org.slf4j:slf4j-api:1.7.30",
+      "evidence": "reused_prior_exact_official_bytes",
+      "file": "slf4j-api-1.7.30.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "7e0747751e9b67e19dcb5206f04ea22cc03d250c422426402eadd03513f2c314"
+    },
+    {
+      "actual_sha256": "11647956e48a0c5bfb3ac33f6da7e83f341002b6857efd335a505b687be34b75",
+      "coordinate": "org.slf4j:slf4j-parent:1.7.30",
+      "evidence": "reused_prior_exact_official_bytes",
+      "file": "slf4j-parent-1.7.30.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "11647956e48a0c5bfb3ac33f6da7e83f341002b6857efd335a505b687be34b75"
+    },
+    {
+      "actual_sha256": "b51f8867c92b6a722499557fc3a1fdea77bdf9ef574722fe90ce436a29559454",
+      "coordinate": "org.sonatype.oss:oss-parent:7",
+      "evidence": "reused_prior_exact_official_bytes",
+      "file": "oss-parent-7.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "b51f8867c92b6a722499557fc3a1fdea77bdf9ef574722fe90ce436a29559454"
+    },
+    {
+      "actual_sha256": "fb40265f982548212ff82e362e59732b2187ec6f0d80182885c14ef1f982827a",
+      "coordinate": "org.sonatype.oss:oss-parent:9",
+      "evidence": "reused_prior_exact_official_bytes",
+      "file": "oss-parent-9.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "fb40265f982548212ff82e362e59732b2187ec6f0d80182885c14ef1f982827a"
+    },
+    {
+      "coordinate": "org.tensorflow:tensorflow-lite-metadata:0.2.0",
+      "evidence": "reused_same_day_publisher_404",
+      "file": "tensorflow-lite-metadata-0.2.0.jar",
+      "http": "404",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "sha256_unavailable_TOFU",
+      "sha256": "e9f18b8a41f017e9033cb0ed85c8a2ba2307292cdfe25eae365923e7a31d2a70"
+    },
+    {
+      "actual_sha256": "0fe31326e83b7622cbcd9c75d467b291f01ffe3cc6e3e76651ac05a1c1c7a360",
+      "coordinate": "org.tensorflow:tensorflow-lite-metadata:0.2.0",
+      "evidence": "reused_prior_exact_official_bytes",
+      "file": "tensorflow-lite-metadata-0.2.0.pom",
+      "origin": "https://repo.maven.apache.org/maven2/",
+      "result": "exact_official_metadata_bytes",
+      "sha256": "0fe31326e83b7622cbcd9c75d467b291f01ffe3cc6e3e76651ac05a1c1c7a360"
+    }
+  ],
+  "summary": {
+    "all_jars_independently_sha256_matched": false,
+    "all_metadata_bytes_matched": false,
+    "binary_components": 110,
+    "known_license_coordinates": 81,
+    "license_names_from_poms": {
+      "Apache 2.0": 5,
+      "Apache License V2.0": 1,
+      "Apache License v2.0": 2,
+      "Apache License, Version 2.0": 6,
+      "Apache-2.0": 2,
+      "BSD style": 1,
+      "BSD-3-Clause": 7,
+      "Bouncy Castle Licence": 3,
+      "Eclipse Distribution License - v 1.0": 5,
+      "LGPL, version 2.1": 2,
+      "MIT License": 1,
+      "Mozilla Public License 1.1 (MPL 1.1)": 1,
+      "Public Domain": 1,
+      "Similar to Apache License but with the acknowledgment clause removed": 1,
+      "The Apache License, Version 2.0": 13,
+      "The Apache Software License, Version 2.0": 33,
+      "The MIT License": 1
+    },
+    "results": {
+      "exact_official_metadata_bytes": 151,
+      "metadata_unavailable": 16,
+      "publisher_module_sha256": 17,
+      "publisher_sidecar_sha256": 32,
+      "sha256_unavailable_TOFU": 62
+    },
+    "reused_same_exact_coordinate_evidence": {
+      "binary": 40,
+      "metadata": 77
+    },
+    "status": "CANDIDATE_ONLY_NOT_TRUST_APPROVAL",
+    "unknown_license_coordinates": [
+      "com.android.tools.build:aapt2-proto:9.5.3-16666295",
+      "com.android.tools.build:aaptcompiler:9.5.3",
+      "com.android.tools.build:builder:9.5.3",
+      "com.android.tools.build:builder-model:9.5.3",
+      "com.android.tools.build:builder-test-api:9.5.3",
+      "com.android.tools.build:gradle-api:9.5.3",
+      "com.android.tools.build:gradle-common-api:9.5.3",
+      "com.android.tools.build:gradle-settings-api:9.5.3",
+      "com.android.tools.build:manifest-merger:32.5.3",
+      "com.android.tools.build.jetifier:jetifier-core:1.0.0-beta10",
+      "com.android.tools.build.jetifier:jetifier-processor:1.0.0-beta10",
+      "com.android.tools.utp:gradle-work-action-api:32.5.3",
+      "com.google.guava:guava:33.4.0-jre",
+      "com.sun.istack:istack-commons-runtime:3.0.8",
+      "commons-codec:commons-codec:1.17.1",
+      "jakarta.activation:jakarta.activation-api:1.2.1",
+      "org.apache.commons:commons-compress:1.27.1",
+      "org.apache.commons:commons-lang3:3.16.0",
+      "org.checkerframework:checker-qual:3.43.0",
+      "org.jetbrains.kotlin:fus-statistics-gradle-plugin:2.2.10",
+      "org.jetbrains.kotlin:kotlin-gradle-plugin:2.2.10",
+      "org.jetbrains.kotlin:kotlin-gradle-plugin-annotations:2.2.10",
+      "org.jetbrains.kotlin:kotlin-gradle-plugin-api:2.2.10",
+      "org.jetbrains.kotlin:kotlin-gradle-plugin-idea:2.2.10",
+      "org.jetbrains.kotlin:kotlin-gradle-plugin-idea-proto:2.2.10",
+      "org.jetbrains.kotlin:kotlin-gradle-plugin-model:2.2.10",
+      "org.jetbrains.kotlin:kotlin-klib-commonizer-api:2.2.10",
+      "org.jetbrains.kotlin:kotlin-stdlib:2.2.10",
+      "org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.9.0"
+    ]
+  }
+}

@@ -24,7 +24,21 @@ The official [AGP 9.5.3 patch line](https://developer.android.com/build/releases
 - AAPT2 Linux `9.5.3-16666295` publisher SHA `fa1014cb1431622d292ef55ba870e75882ea19987bec541698b912f446a2d08f`, POM SHA `969c8502435057e4e55abf0c31de8ae2e915719846e43b0736ce3e8eb6099062`.
 - Official `sdk-common:32.5.3`, `sdklib:32.5.3`, `repository:32.5.3` POMs declare Commons Compress 1.27.1; this is above the published known fixes. The resolved graph still must prove the actual selected version and pass complete provenance, license and CVE review. No automatic dependency override was used.
 
-The new branch-only resolution job [commit 886ac78](https://github.com/alphaframehq/phonei/commit/886ac7835d7f5a23f312c743b120990d64930f56) retains the same official pinned actions and read-only scope, verifies exact publisher checksums, resolves without applying AGP, and requires the lock to include a Commons Compress version at least 1.26.0 before candidate evidence upload. This is discovery, not approval.
+The new branch-only resolution job [commit 886ac78](https://github.com/alphaframehq/phonei/commit/886ac7835d7f5a23f312c743b120990d64930f56) retains the same official pinned actions and read-only scope, verifies exact publisher checksums, resolves without applying AGP, and requires the lock to include a Commons Compress version at least 1.26.0 before candidate evidence upload. The new [resolution-only run](https://github.com/alphaframehq/phonei/actions/runs/52566949459) succeeded: 111 binary files, 163 components, 278 artifact/metadata hashes; actual Commons Compress 1.27.1. Candidate verification SHA `472cc3de98d15de60e882c236b3a9341141638ac1c5e5f330fde58e0618bd1fc`, lock SHA `dda5a066a295351bcee77bbcac63c1326cc205f30fe6fe46733976aaede83a90`, public metadata ZIP SHA `59d21e6e174c5adc228bd635932bd5b9990dd079eae639ba9c689e5ebcf0c6e0`. This is discovery, not approval.
+
+### New candidate independent publisher audit
+
+The exact new graph and bounded per-artifact audit are retained in `agp-9.5.3/`. Reused only identical coordinate + file + SHA evidence from the prior pass, to avoid duplicate requests. Rechecked publisher POM/module/sidecars for remaining entries. No binary downloads or execution in this independent sidecar audit.
+
+| Item | Confirmed | Not confirmed |
+|---|---:|---:|
+| Metadata bytes | 151 / 167 | 16 timed out |
+| Binary SHA-256 | 49 / 111 (17 official module, 32 sidecar) | 62 remain TOFU (54 sidecar HTTP404, 8 timeouts) |
+| Declared/inherited POM license | 81 / 110 unique binary coordinates | 29 unresolved (one coordinate provides multiple binary artifacts) |
+
+No observed mismatch. Old Netty/gRPC coordinates are absent in the new resolved lock. Commons Compress actual selection is patched 1.27.1, but the new bundletool 1.18.3 official POM directly declares build-time `org.bitbucket.b_c:jose4j:0.9.5`, also in the resolved lock; the [reviewed CVE-2024-29371 advisory](https://github.com/advisories/GHSA-3677-xxcr-wjqv) covers versions before 0.9.6. This is not part of the existing Android reader/runtime. The ordinary isolated APK assembly proposal excludes bundle/AAB tasks, JWT/hostile inputs, signing, credentials and user data, and requires a separately reviewed risk/exposure decision; reachability is not inferred from the presence of this JAR. Production signing still needs patched/approved mitigation and full vulnerability review.
+
+The standalone [AGP9 guarded profile](../AGP9-PILOT.md) prepares the trusted immutable SDK36 Java snapshot but refuses unreviewed graph/license/CVE decisions and failure of actual Linux network namespace isolation. Local namespace preflight failed with netlink Operation not permitted; no AGP class was executed. No real M3 component code or dependency has been introduced.
 
 ## Guarded parity proposal (not yet executed)
 
