@@ -10,4 +10,10 @@
     <instrumentation android:name="com.phonei.emulator.DevProviderSmoke"
         android:targetPackage="com.phonei.app.dev"
         android:label="Phonei development provider synthetic QA"/>
+    <instrumentation android:name="com.phonei.emulator.PhoneiLiveVoiceSmoke"
+        android:targetPackage="com.phonei.app.dev"
+        android:label="Phonei installed callback presentation QA"/>
+    <instrumentation android:name="com.phonei.emulator.PhoneiStreamSmoke"
+        android:targetPackage="com.phonei.app.dev"
+        android:label="Phonei installed synthetic TLS streaming QA"/>
 </manifest>

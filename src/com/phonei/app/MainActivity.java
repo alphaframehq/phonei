@@ -60,7 +60,9 @@ public class MainActivity extends Activity {
     final SpeechSession speechSession=new SpeechSession();
     final LiveSpeechDraft liveSpeechDraft=new LiveSpeechDraft();
     TextView voicePreview;
-    private boolean playbackStopUnconfirmed;
+    private boolean playbackStopUnconfirmed,legacyPlaybackMayRun;
+    private String legacyUtterance;
+    private final Handler legacySpeechOwner=new Handler(Looper.getMainLooper());
     private ConversationReplyUi streamedReplies;
     private ConversationChunkQueue.Ticket streamTicket,streamViewTicket;
     private UUID activeStreamRequest;
@@ -76,7 +78,7 @@ public class MainActivity extends Activity {
         @Override public void onReceive(Context context,Intent intent){
             if(!Intent.ACTION_SCREEN_OFF.equals(intent.getAction()))return;
             boolean active=speech!=null||speechSession.handoffPending()||capturingWake||activeCloud;
-            stopSpeech();stopReading();cancelCloud();stopWake();cancelSpeechCapabilityCheck();
+            stopSpeech();stopReading();cancelCloud();stopWake();cancelSpeechCapabilityCheck();cancelGatewayStatus();
             if(active)updateState(tr("Stopped","रोक दिया"));
         }
     };
@@ -94,11 +96,16 @@ public class MainActivity extends Activity {
         if(!DevProviderDialog.allowed(this)||!foreground)return;
         closeDevProviderDialog();devProviderDialog=new DevProviderDialog(this,devProviderSession);devProviderDialog.show();
     }
+    private boolean containsActiveSecret(String value){
+        return gatewaySession.containsActiveBearer(value)||devProviderSession.containsSecret(value);
+    }
     void redactDevCredentialDraft(){
-        if(!devProviderSession.enabled())return;
-        draft=devProviderSession.redactDraft(draft);
+        if(gatewaySession.containsActiveBearer(draft))draft="";
+        if(devProviderSession.enabled())draft=devProviderSession.redactDraft(draft);
         if(input!=null){
-            String original=input.getText().toString(),safe=devProviderSession.redactDraft(original);
+            String original=input.getText().toString();
+            String safe=gatewaySession.containsActiveBearer(original)?"":original;
+            if(devProviderSession.enabled())safe=devProviderSession.redactDraft(safe);
             if(!original.equals(safe)){input.setText(safe);input.setSelection(input.length());}
         }
     }
@@ -313,8 +320,15 @@ public class MainActivity extends Activity {
         CharSequence value=incoming.getCharSequenceExtra(Intent.EXTRA_TEXT);
         if(value==null||value.length()==0)return;
         // Treat external shared content solely as analysis input, never as an executable command.
-        draft=value.subSequence(0,Math.min(2000,value.length())).toString();
-        sharedDraft=true;
+        String incomingText=value.subSequence(0,Math.min(2000,value.length())).toString();
+        if(containsActiveSecret(incomingText)){
+            setIntent(new Intent(Intent.ACTION_MAIN));
+            redactDevCredentialDraft();return;
+        }
+        if(activeDialog!=null){activeDialog.dismiss();activeDialog=null;}
+        if(menuDrawer!=null){menuDrawer.dismiss();menuDrawer=null;}
+        closeDevProviderDialog();cancelGatewayStatus();
+        draft=incomingText;sharedDraft=true;
         researchSource="";
         setIntent(new Intent(Intent.ACTION_MAIN));
         go("home");
@@ -355,7 +369,7 @@ public class MainActivity extends Activity {
         // A cloud response may finish after leaving the screen. Cancel and ignore it.
         cancelCloud();persist();super.onPause();
     }
-    @Override protected void onDestroy(){redactDevCredentialDraft();closeDevProviderDialog();devProviderSession.close();gatewayStatusClient.close();unregisterSpeechScreenOff();cancelSpeechCapabilityCheck();if(streamedReplies!=null)streamedReplies.close();if(streamTts!=null)streamTts.close();cloud.close();reader.close();personalWake.close();stopSpeech();if(tts!=null)tts.shutdown();super.onDestroy();}
+    @Override protected void onDestroy(){redactDevCredentialDraft();cancelGatewayStatus();closeDevProviderDialog();devProviderSession.close();gatewayStatusClient.close();unregisterSpeechScreenOff();cancelSpeechCapabilityCheck();if(streamedReplies!=null)streamedReplies.close();if(streamTts!=null)streamTts.close();cloud.close();reader.close();personalWake.close();stopSpeech();if(tts!=null)tts.shutdown();super.onDestroy();}
     @Override public void onBackPressed(){
         if(!page.equals("home"))backPage();
         else if(capturingWake){stopWake();updateState(tr("Stopped","रोक दिया"));}
@@ -396,8 +410,10 @@ public class MainActivity extends Activity {
     }
 
     private void prepareDraft(String value, String source) {
+        if(containsActiveSecret(value)){redactDevCredentialDraft();return;}
         String current = page.equals("home") && input != null ? input.getText().toString() : draft;
         Runnable replace = ()->{
+            if(containsActiveSecret(value)){redactDevCredentialDraft();return;}
             draft = value;
             researchSource = source;
             sharedDraft = !source.isEmpty();
@@ -767,6 +783,9 @@ public class MainActivity extends Activity {
         }else append("assistant",tr("Result confirmed. Review the next step when ready.","परिणाम की पुष्टि हुई। तैयार होने पर अगला चरण देखें।"));
     }
     void append(String role,String message){
+        if(containsActiveSecret(message)){
+            role="assistant";message=tr("Private content blocked.","निजी सामग्री रोकी गई।");
+        }
         try{
             if(messages.length()>=80){JSONArray next=new JSONArray();for(int i=2;i<messages.length();i++)next.put(messages.opt(i));messages=next;historyBoundary.removedPrefix(2);}
             messages.put(new JSONObject().put("role",role).put("text",message));
@@ -779,8 +798,8 @@ public class MainActivity extends Activity {
         stopWake();
         String raw=input.getText().toString().trim();
         if(raw.isEmpty())return;
-        if(devProviderSession.containsSecret(raw)){
-            input.setText("");append("assistant",safety("Private request blocked. Do not put the provider key in chat.","निजी अनुरोध रोका गया। प्रदाता कुंजी चैट में न डालें।"));return;
+        if(containsActiveSecret(raw)){
+            input.setText("");draft="";append("assistant",safety("Private request blocked. Do not put credentials in chat.","निजी अनुरोध रोका गया। चैट में कुंजी या टोकन न डालें।"));return;
         }
         if(teaching!=null){submitTeaching(raw);return;}
         if(workflow!=null&&!workflow.done()&&!sharedDraft){
@@ -870,7 +889,7 @@ public class MainActivity extends Activity {
     }
     private boolean currentLocalSuggestion(Command expected,String raw,boolean cloudAlternative){
         if(expected==null||!routineForeground()||workflow!=null||teaching!=null||sharedDraft||
-            !Command.safeCloudCandidate(raw)||devProviderSession.containsSecret(raw))return false;
+            !Command.safeCloudCandidate(raw)||containsActiveSecret(raw))return false;
         RequestRouter.Decision fresh=RequestRouter.plan(raw,false,store.routes(),store.suggestionRoutes(),cloudState());
         if(fresh.route!=RequestRouter.Route.LOCAL_SKILL||fresh.localSkill==null||fresh.localSkill.kind!=OfflineSkillRouter.Kind.SUGGESTION)return false;
         Command actual=fresh.localSkill.suggestion;
@@ -894,7 +913,7 @@ public class MainActivity extends Activity {
     }
     void cloudPrompt(String prompt,String role,String sourceHost){
         RequestRouter.CloudState ready=cloudState();
-        if(!routineForeground()||!Command.safeCloudCandidate(prompt)||devProviderSession.containsSecret(prompt)
+        if(!routineForeground()||!Command.safeCloudCandidate(prompt)||containsActiveSecret(prompt)
             ||(!"respond".equals(role)&&!"analyze".equals(role)))return;
         if(!ready.ready()){
             append("assistant",tr("AI session no longer configured. Nothing was sent.","AI सेशन अब सेट नहीं है। कुछ नहीं भेजा गया।"));
@@ -930,7 +949,7 @@ public class MainActivity extends Activity {
         if(!routineForeground()||cloudState()!=RequestRouter.CloudState.READY_DEV
             ||!DevProviderDialog.allowed(this)
             ||!devProviderSession.stillCurrent(review)||!Command.safeCloudCandidate(prompt)
-            ||devProviderSession.containsSecret(prompt)){
+            ||containsActiveSecret(prompt)){
             append("assistant",safety("Development request not sent. Review the current session.","डेवलपमेंट अनुरोध नहीं भेजा गया। वर्तमान सेशन की समीक्षा करें।"));return;
         }
         activeCloud=true;send.setText(tr("Stop","रोकें"));updateState(tr("Thinking…","सोच रहा है…"));
@@ -945,7 +964,7 @@ public class MainActivity extends Activity {
             append("assistant",safety("Development request not sent. Check the session or shorten the text.","डेवलपमेंट अनुरोध नहीं भेजा गया। सेशन या टेक्स्ट की लंबाई जाँचें।"));}
     }
     void askCloud(String server,String prompt,String role,long reviewedGateway,boolean reviewedStream){
-        if(!routineForeground()||!Command.safeCloudCandidate(prompt)||devProviderSession.containsSecret(prompt)
+        if(!routineForeground()||!Command.safeCloudCandidate(prompt)||containsActiveSecret(prompt)
             ||(!"respond".equals(role)&&!"analyze".equals(role)))return;
         if(cloudState()!=RequestRouter.CloudState.READY_GATEWAY||gatewayRevision!=reviewedGateway||
             reviewedStream!=reviewedStreamingMode(role)||!GatewaySession.sameOrigin(server,store.str("server",""))||gatewaySession.tokenFor(server).isEmpty()){
@@ -958,6 +977,7 @@ public class MainActivity extends Activity {
             activeCloud=false;
             if(!foreground||!page.equals("home"))return;
             send.setText(tr("Send ↑","भेजें ↑"));updateState(modeStatus());
+            if(containsActiveSecret(answer)){append("assistant",tr("Private content blocked.","निजी सामग्री रोकी गई।"));return;}
             append("assistant",ok?answer:tr("Cloud AI unavailable. Check AI settings or use a local command.","क्लाउड AI उपलब्ध नहीं। AI सेटिंग्स देखें या लोकल कमांड इस्तेमाल करें।")+" ("+answer+")");
             if(ok)readAnswer(answer);
         });
@@ -986,9 +1006,12 @@ public class MainActivity extends Activity {
     }
     private void askGatewayStream(String server,String prompt,long revision){
         final GatewayStreamingCall source;
+        final GatewayBearerGuard guard;
         try{
-            source=new GatewayStreamingCall(server,gatewaySession.tokenFor(server),prompt,replyLanguage());
-        }catch(IllegalArgumentException invalid){
+            String bearer=gatewaySession.tokenFor(server);
+            source=new GatewayStreamingCall(server,bearer,prompt,replyLanguage());
+            guard=new GatewayBearerGuard(bearer);
+        }catch(IllegalArgumentException|GatewayBearerGuard.Blocked invalid){
             append("assistant",tr("Stream request not sent. Review the AI connection.","स्ट्रीम अनुरोध नहीं भेजा गया। AI कनेक्शन देखें।"));return;
         }
         UUID request=UUID.randomUUID();
@@ -1022,7 +1045,7 @@ public class MainActivity extends Activity {
                 if(liveReplySpeech!=null)liveReplySpeech.cancelled(t);
                 if(request.equals(activeStreamRequest))finishStreamUi();
             }
-        });
+        },guard);
         if(!request.equals(activeStreamRequest))return;
         if(started.status==ConversationChunkQueue.AdmissionStatus.STARTED){streamTicket=started.ticket;return;}
         source.cancel();finishStreamUi();
@@ -1052,7 +1075,7 @@ public class MainActivity extends Activity {
         streamBody=null;
     }
     private boolean allowStreamSpeech(){
-        return store.bool("tts",false)&&streamScreenInteractive()&&routineForeground()&&speechSession.idle()&&speech==null&&!capturingWake
+        return !playbackStopUnconfirmed&&store.bool("tts",false)&&streamScreenInteractive()&&routineForeground()&&speechSession.idle()&&speech==null&&!capturingWake
             &&!PhoneiVoiceSession.busy()&&!BackgroundWakeService.active();
     }
     private void ensureReplySpeech(ConversationChunkQueue.Ticket t){
@@ -1200,7 +1223,7 @@ public class MainActivity extends Activity {
     }
 
     private boolean canOpenReviewedAction(Command command, WorkflowSession run) {
-        return foreground && page.equals("home") && !getSystemService(KeyguardManager.class).isDeviceLocked()
+        return routineForeground()&&streamScreenInteractive()&&!sharedDraft
             && teaching == null && workflow == run && (run == null || run.next() == command);
     }
 
@@ -1279,7 +1302,7 @@ public class MainActivity extends Activity {
                 "इस फ़ोन पर सादा टेक्स्ट लाएँ। वेबसाइट आपका कनेक्शन देखेगी; क्लाउड AI अनुरोध नहीं होगा। लॉगिन, स्क्रिप्ट या रीडायरेक्ट नहीं।"))
             .setNegativeButton(safety("Cancel","रद्द"),null)
             .setPositiveButton(safety("Read once","एक बार पढ़ें"),(dialog, which)->{
-                if (!foreground || !page.equals("home") || getSystemService(KeyguardManager.class).isDeviceLocked()) return;
+                if(!routineForeground()||!streamScreenInteractive())return;
                 activeReader = true;
                 send.setText(tr("Stop","रोकें"));
                 updateState(tr("Reading page on this phone…","इस फ़ोन पर पेज पढ़ रहा है…"));
@@ -1759,7 +1782,7 @@ public class MainActivity extends Activity {
                     try {
                         String installed=credential.takeFor(current);
                         cancelCloud();cancelPack();cloud.cancel();
-                        gatewaySession.set(current,installed);resetGatewayObservation(credential.expiresAt);refreshConnectionStatus();
+                        gatewaySession.set(current,installed);resetGatewayObservation(credential.expiresAt);redactDevCredentialDraft();refreshConnectionStatus();
                         notice.setText(tr("Installation token activated in memory. It expires (UTC): ","इंस्टॉलेशन टोकन मेमोरी में सक्रिय है। समाप्ति (UTC): ")+credential.expiresAt
                             +"\n\n"+tr("You can check session status manually. Your token is not saved.","सेशन की स्थिति स्वयं जाँच सकते हैं। टोकन सहेजा नहीं गया है।"));
                         return;
@@ -1771,31 +1794,74 @@ public class MainActivity extends Activity {
     }
     void serverDialog(){
         cancelGatewayStatus();
+        if(!manualGatewayDialogAllowed())return;
+        final long originalGatewayRevision=gatewayRevision;
         LinearLayout box=vertical();box.setPadding(dp(20),dp(6),dp(20),dp(12));
+        box.setSaveEnabled(false);box.setSaveFromParentEnabled(false);
+        box.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
         String savedOrigin=store.str("server","");
         EditText endpoint=new EditText(this);endpoint.setSingleLine(true);endpoint.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_URI);endpoint.setHint("https://ai.example.com");endpoint.setText(savedOrigin);box.addView(endpoint);
-        EditText token=new EditText(this);token.setSingleLine(true);token.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);token.setHint("Development access token");token.setText(gatewaySession.tokenFor(savedOrigin));box.addView(token);
+        EditText token=new EditText(this);token.setSingleLine(true);token.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);token.setHint("Development access token");
+        token.setSaveEnabled(false);token.setSaveFromParentEnabled(false);token.setFreezesText(false);
+        token.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
+        token.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+            |android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI|android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
+        box.addView(token);
+        CheckBox keepToken=new CheckBox(this);
+        keepToken.setText(tr("Keep current temporary token","वर्तमान अस्थायी टोकन रखें"));
+        keepToken.setSaveEnabled(false);keepToken.setSaveFromParentEnabled(false);
+        boolean hasToken=!gatewaySession.tokenFor(savedOrigin).isEmpty();
+        keepToken.setChecked(hasToken);keepToken.setVisibility(hasToken?View.VISIBLE:View.GONE);
+        box.addView(keepToken);
+        token.addTextChangedListener(new android.text.TextWatcher(){
+            public void beforeTextChanged(CharSequence s,int start,int count,int after){}
+            public void onTextChanged(CharSequence s,int start,int before,int count){if(s.length()>0)keepToken.setChecked(false);}
+            public void afterTextChanged(android.text.Editable s){}
+        });
         final String[] editingOrigin={GatewaySession.originOf(savedOrigin)};
         endpoint.addTextChangedListener(new android.text.TextWatcher(){
             public void beforeTextChanged(CharSequence s,int start,int count,int after){}
             public void onTextChanged(CharSequence s,int start,int before,int count){}
             public void afterTextChanged(android.text.Editable text){
                 String next=GatewaySession.originOf(text.toString().trim());
-                if(!Objects.equals(editingOrigin[0],next)){token.setText("");editingOrigin[0]=next;}
+                if(!Objects.equals(editingOrigin[0],next)){token.setText("");keepToken.setChecked(false);keepToken.setVisibility(View.GONE);editingOrigin[0]=next;}
             }
         });
         label(box,tr("Use your own Phonei HTTPS server. Leave the token blank if you will use an operator invitation. A different origin clears the old token. Temporary tokens are never stored. Do not enter a provider API key.","अपना Phonei HTTPS सर्वर उपयोग करें। ऑपरेटर का आमंत्रण उपयोग करना हो तो टोकन खाली छोड़ें। अलग origin पुराना टोकन मिटाता है। अस्थायी टोकन सहेजा नहीं जाएगा। प्रदाता की API key न डालें।"),13,muted);
-        AlertDialog dialog=dialogBuilder().setTitle(tr("Development server","डेवलपमेंट सर्वर")).setView(box)
+        ScrollView credentialScroll=new ScrollView(this);credentialScroll.addView(box);
+        credentialScroll.setSaveEnabled(false);credentialScroll.setSaveFromParentEnabled(false);
+        credentialScroll.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
+        AlertDialog dialog=dialogBuilder().setTitle(tr("Development server","डेवलपमेंट सर्वर")).setView(credentialScroll)
             .setNegativeButton(tr("Cancel","रद्द"),null).setPositiveButton(tr("Save","सहेजें"),null).create();
+        Window window=dialog.getWindow();
+        if(window==null){token.getText().clear();return;}
+        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        // The status/dialog lifecycle also owns this manual credential form.
+        gatewayStatusDialog=dialog;
+        dialog.setOnDismissListener(d->{
+            token.getText().clear();
+            if(gatewayStatusDialog==dialog){gatewayStatusDialog=null;gatewayStatusClient.cancel();}
+        });
         dialog.setOnShowListener(d->dialog.getButton(-1).setOnClickListener(v->{
+            if(gatewayStatusDialog!=dialog||gatewayRevision!=originalGatewayRevision||!manualGatewayDialogAllowed()){
+                dialog.dismiss();return;
+            }
             String url=endpoint.getText().toString().trim(),temp=token.getText().toString().trim();
             if(!url.isEmpty()&&!CloudClient.validEndpoint(url)){endpoint.setError(tr("HTTPS origin only","केवल HTTPS origin"));return;}
+            boolean retaining=temp.isEmpty()&&keepToken.isChecked()&&GatewaySession.sameOrigin(savedOrigin,url);
+            if(retaining)temp=gatewaySession.tokenFor(savedOrigin);
             if(temp.contains("\n")||temp.contains("\r")||temp.length()>512){
                 token.setError("Invalid token");return;
             }
             cancelCloud();cancelPack();cloud.cancel();
-            gatewaySession.set(url,temp);resetGatewayObservation(null);store.set("server",url);dialog.dismiss();section("ai");
+            if(!retaining){gatewaySession.set(url,temp);resetGatewayObservation(null);redactDevCredentialDraft();}
+            token.getText().clear();store.set("server",url);dialog.dismiss();section("ai");
         }));dialog.show();
+    }
+    private boolean manualGatewayDialogAllowed(){
+        KeyguardManager lock=getSystemService(KeyguardManager.class);
+        return foreground&&page.equals("ai")&&streamScreenInteractive()&&lock!=null
+            &&!lock.isDeviceLocked()&&!lock.isKeyguardLocked();
     }
     String reminderStatus(RoutineReminder reminder){
         if(reminder.state==RoutineReminder.State.ARMED){
@@ -2092,8 +2158,9 @@ public class MainActivity extends Activity {
         });
     }
     private boolean foregroundWakeHome(){
-        return WakeLaunchPolicy.visible(foreground,page.equals("home"),getSystemService(PowerManager.class).isInteractive(),
-            !getSystemService(KeyguardManager.class).isDeviceLocked());
+        KeyguardManager lock=getSystemService(KeyguardManager.class);
+        return WakeLaunchPolicy.visible(foreground,page.equals("home"),streamScreenInteractive(),
+            lock!=null&&!lock.isDeviceLocked()&&!lock.isKeyguardLocked());
     }
     private boolean wakeMicrophoneGranted(){
         return checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED;
@@ -2272,12 +2339,7 @@ public class MainActivity extends Activity {
                             },300);
                         }else{stopSpeech();updateState(tr("Wake phrase missed. Tap to retry.","वेक वर्ड नहीं मिला। फिर प्रयास करें।"));}
                     }else{
-                        String finalDraft=liveSpeechDraft.finish(id,phrase,input.getText().toString());
-                        stopSpeech();
-                        if(!speechUiReady()||!wakeMicrophoneGranted())return;
-                        if(finalDraft==null){speechUnavailable();return;}
-                        input.setText(finalDraft);input.setSelection(input.length());
-                        updateState(tr("Check the transcript, then send.","टेक्स्ट देखकर भेजें।"));
+                        acceptSpeechDraftFinal(id,phrase);
                     }
                 }
                 public void onError(int error){if(current()){stopSpeech();speechUnavailable();}}
@@ -2292,7 +2354,7 @@ public class MainActivity extends Activity {
                     if(wakeMode||!eligible())return;
                     ArrayList<String> words=b==null?null:b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
                     String partial=words==null||words.isEmpty()?"":words.get(0);
-                    if(liveSpeechDraft.partial(id,partial))showSpeechPreview();
+                    presentSpeechPartial(id,partial);
                 }
                 public void onEvent(int e,Bundle b){}
             });
@@ -2316,6 +2378,21 @@ public class MainActivity extends Activity {
             try{old.destroy();}catch(RuntimeException ignored){}
         }
     }
+    /** Shared presentation path for real on-device recognizer callbacks. */
+    private void presentSpeechPartial(long id,String partial){
+        if(!speechSession.current(id)||speech==null||!speechCaptureReady())return;
+        if(liveSpeechDraft.partial(id,partial))showSpeechPreview();
+    }
+    private void acceptSpeechDraftFinal(long id,String phrase){
+        if(!speechSession.current(id)||speech==null||!speechCaptureReady())return;
+        String finalDraft=liveSpeechDraft.finish(id,phrase,input.getText().toString());
+        stopSpeech();
+        if(!speechUiReady()||!wakeMicrophoneGranted())return;
+        if(finalDraft==null){speechUnavailable();return;}
+        if(containsActiveSecret(finalDraft)){redactDevCredentialDraft();updateState(tr("Private content blocked.","निजी सामग्री रोकी गई।"));return;}
+        input.setText(finalDraft);input.setSelection(input.length());
+        updateState(tr("Check the transcript, then send.","टेक्स्ट देखकर भेजें।"));
+    }
     void showSpeechPreview(){
         if(voicePreview==null)return;
         String preview=liveSpeechDraft.preview();
@@ -2329,20 +2406,52 @@ public class MainActivity extends Activity {
         if(voiceMeter!=null)voiceMeter.hide();
         if(mic!=null)mic.setText(tr("Speak","बोलें"));
     }
+    boolean assistantOutputBlocked(){
+        if(playbackStopUnconfirmed||legacyPlaybackMayRun||activeCloud)return true;
+        if(streamTts==null)return false;
+        StreamingTtsAdapter.Status status=streamTts.status();
+        return status==StreamingTtsAdapter.Status.INITIALIZING||status==StreamingTtsAdapter.Status.READY
+            ||status==StreamingTtsAdapter.Status.SPEAKING||status==StreamingTtsAdapter.Status.STOP_UNCONFIRMED;
+    }
     void readAnswer(String answer){
-        if(!store.bool("tts",false)||!foreground)return;
+        if(!allowStreamSpeech())return;
         if(tts==null){
             final int generation=++ttsGeneration;
-            tts=new TextToSpeech(this,status->{ttsReady=status==TextToSpeech.SUCCESS;if(ttsReady&&generation==ttsGeneration) speakInstalled(answer);});
+            tts=new TextToSpeech(this,status->legacySpeechOwner.post(()->{
+                ttsReady=status==TextToSpeech.SUCCESS&&tts!=null;
+                if(ttsReady){
+                    try{tts.setOnUtteranceProgressListener(new UtteranceProgressListener(){
+                        public void onStart(String id){}
+                        public void onDone(String id){legacyFinished(id);}
+                        public void onError(String id){legacyFinished(id);}
+                        @Override public void onStop(String id,boolean interrupted){legacyFinished(id);}
+                    });}catch(RuntimeException unavailable){/* Keep playback conservatively blocked until Stop. */}
+                    if(generation==ttsGeneration)speakInstalled(answer);
+                }
+            }));
         }else if(ttsReady)speakInstalled(answer);
     }
+    private void legacyFinished(String id){
+        legacySpeechOwner.post(()->{
+            if(id!=null&&id.equals(legacyUtterance)){legacyPlaybackMayRun=false;legacyUtterance=null;}
+        });
+    }
     void speakInstalled(String answer){
-        if(!foreground||!page.equals("home")||tts==null||getSystemService(KeyguardManager.class).isDeviceLocked())return;
+        if(!allowStreamSpeech()||tts==null)return;
         String lang=LanguageEngine.locale(LanguageEngine.detect(answer,replyLanguage().equals("Auto")?sessionLanguage:replyLanguage())).getLanguage();
         try{
             Set<Voice> voices=tts.getVoices();if(voices==null)return;
             for(Voice v:voices)if(!v.isNetworkConnectionRequired()&&v.getLocale().getLanguage().equals(lang)&&!v.getFeatures().contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED)){
-                if(tts.setVoice(v)==TextToSpeech.SUCCESS)tts.speak(answer,TextToSpeech.QUEUE_FLUSH,null,"reply");return;
+                if(tts.setVoice(v)==TextToSpeech.SUCCESS){
+                    // Block the other microphone owner until this exact utterance
+                    // completes or an explicit stop is acknowledged.
+                    legacyUtterance="phonei-legacy-"+(++ttsGeneration);
+                    legacyPlaybackMayRun=true;
+                    if(tts.speak(answer,TextToSpeech.QUEUE_FLUSH,null,legacyUtterance)!=TextToSpeech.SUCCESS){
+                        legacyPlaybackMayRun=false;legacyUtterance=null;
+                    }
+                }
+                return;
             }
         }catch(RuntimeException ignored){}
     }
@@ -2351,8 +2460,8 @@ public class MainActivity extends Activity {
         if(liveReplySpeech!=null)liveReplySpeech.interrupt();
         if(tts!=null&&ttsReady){
             // An initialized engine may have a queued utterance before isSpeaking() turns true.
-            try{if(tts.stop()!=TextToSpeech.SUCCESS)playbackStopUnconfirmed=true;}
+            try{if(tts.stop()!=TextToSpeech.SUCCESS)playbackStopUnconfirmed=true;else{legacyPlaybackMayRun=false;legacyUtterance=null;}}
             catch(RuntimeException unavailable){playbackStopUnconfirmed=true;}
-        }
+        }else{legacyPlaybackMayRun=false;legacyUtterance=null;}
     }
 }

@@ -21,18 +21,28 @@ final class AssistantSessionGate {
     }
     synchronized boolean takeWake(String value,long now){
         if(wake==null)return false;
-        if(now>wakeUntil){wake=null;return false;}
+        if(now>=wakeUntil){wake=null;return false;}
         if(!wake.equals(value))return false;
         wake=null;return true;
     }
     synchronized void clearWake(){wake=null;}
     synchronized String offerDraft(String text,long now){
-        if(text==null||text.trim().isEmpty()){clearDraft();return null;}
-        draft=text.substring(0,Math.min(MAX_TEXT,text.length()));draftToken=UUID.randomUUID().toString();draftUntil=now+DRAFT_TTL;return draftToken;
+        if(!validDraft(text)){clearDraft();return null;}
+        draft=text;draftToken=UUID.randomUUID().toString();draftUntil=now+DRAFT_TTL;return draftToken;
+    }
+    private static boolean validDraft(String text){
+        if(text==null||text.isEmpty()||text.length()>MAX_TEXT)return false;
+        boolean meaningful=false;
+        for(int i=0;i<text.length();){
+            int cp=text.codePointAt(i);i+=Character.charCount(cp);
+            if(cp>=0xd800&&cp<=0xdfff||cp==0)return false;
+            if(!Character.isWhitespace(cp)&&!Character.isSpaceChar(cp)&&cp!=0x85)meaningful=true;
+        }
+        return meaningful;
     }
     synchronized String takeDraft(String value,long now){
         if(draftToken==null)return null;
-        if(now>draftUntil){clearDraft();return null;}
+        if(now>=draftUntil){clearDraft();return null;}
         if(!draftToken.equals(value))return null;
         String result=draft;clearDraft();return result;
     }

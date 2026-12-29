@@ -10,9 +10,9 @@ trap 'rm -rf "$out"' EXIT
 bash build.sh
 mkdir -p "$out/classes" "$out/dex"
 if [ -n "${ECJ:-}" ]; then
-    java -jar "$ECJ" -1.8 -proc:none -encoding UTF-8 -classpath "$jar" -d "$out/classes" tests/emulator/PhoneiSmoke.java tests/emulator/PhoneiUxSmoke.java tests/emulator/DevProviderSmoke.java
+    java -jar "$ECJ" -1.8 -proc:none -encoding UTF-8 -classpath "$jar" -d "$out/classes" tests/emulator/*.java
 else
-    javac -source 8 -target 8 -encoding UTF-8 -classpath "$jar" -d "$out/classes" tests/emulator/PhoneiSmoke.java tests/emulator/PhoneiUxSmoke.java tests/emulator/DevProviderSmoke.java
+    javac -source 8 -target 8 -encoding UTF-8 -classpath "$jar" -d "$out/classes" tests/emulator/*.java
 fi
 "$tools/d8" --min-api 26 --lib "$jar" --output "$out/dex" "$out"/classes/com/phonei/emulator/*.class
 "$tools/aapt2" link -I "$jar" --manifest tests/emulator/AndroidManifest.xml -o "$out/test-unsigned.apk"
@@ -48,9 +48,30 @@ case "$expected_api" in
         fi
         ;;
 esac
+if [[ "${1:-}" = "--live-voice-only" || "${1:-}" = "--installed-stream-only" ]]; then
+    if [[ "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" != 1 &&
+          "$(adb shell getprop ro.boot.qemu | tr -d '\r')" != 1 ]]; then
+        echo "Refusing installed synthetic QA on a non-emulator." >&2; exit 1
+    fi
+fi
 adb install -r build/play.apk
 adb shell pm clear com.phonei.app.dev
 adb install -r -t "$out/test.apk"
+if [ "${1:-}" = "--installed-stream-only" ]; then
+    PHONEI_INSTALLED_STREAM_QA=true bash scripts/run-phonei-stream-emulator-qa.sh "$PWD" "$PWD/tests/streaming/qa_stream_gateway_fixture.py"
+    exit 0
+fi
+if [ "${1:-}" = "--live-voice-only" ]; then
+    # Disposable emulator only. The fixture blocks when native on-device
+    # speech recognition is unavailable; that must not count as success.
+    status=0
+    adb shell am instrument -w -r com.phonei.emulator.tests/com.phonei.emulator.PhoneiLiveVoiceSmoke | tee "$out/live-voice.log" || status=$?
+    adb shell pm clear com.phonei.app.dev >/dev/null
+    test "$status" -eq 0
+    grep -Fq 'PHONEI_LIVE_VOICE_UI_PASS' "$out/live-voice.log"
+    grep -Eq '^INSTRUMENTATION_CODE: -1[[:space:]]*$' "$out/live-voice.log"
+    exit 0
+fi
 if [ "${1:-}" = "--ux-only" ]; then
     bash scripts/emulator-ux.sh
     exit 0

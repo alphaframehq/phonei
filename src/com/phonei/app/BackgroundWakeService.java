@@ -67,9 +67,11 @@ public final class BackgroundWakeService extends Service {
     static synchronized BackgroundWakePolicy.Reason start(Activity activity,boolean visible,long duration){
         if(active())return BackgroundWakePolicy.Reason.SYSTEM_REJECTED;
         KeyguardManager keyguard=activity.getSystemService(KeyguardManager.class);
-        boolean unlocked=keyguard!=null&&!keyguard.isDeviceLocked();
+        PowerManager power=activity.getSystemService(PowerManager.class);
+        boolean unlocked=keyguard!=null&&!keyguard.isDeviceLocked()&&!keyguard.isKeyguardLocked();
         try{prepareChannels(activity);}catch(RuntimeException rejected){return reject(BackgroundWakePolicy.Reason.NOTIFICATIONS);}
-        boolean shown=visible&&!activity.isFinishing()&&!activity.isDestroyed()&&activity.getWindow().getDecorView().isShown();
+        boolean shown=visible&&power!=null&&power.isInteractive()&&!activity.isFinishing()&&!activity.isDestroyed()
+            &&activity.getWindow().getDecorView().isAttachedToWindow()&&activity.getWindow().getDecorView().isShown();
         boolean mic=micAllowed(activity),notifications=notificationAllowed(activity),trained=BackgroundWakePolicy.trained(PersonalWake.load(new LocalStore(activity)));
         android.util.Log.i("PhoneiWake","preflight visible="+shown+" unlocked="+unlocked+" mic="+mic+" notifications="+notifications+" trained="+trained);
         BackgroundWakePolicy.Reason block=BackgroundWakePolicy.startBlock(shown,unlocked,mic,notifications,trained,duration);

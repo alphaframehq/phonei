@@ -493,14 +493,14 @@ public final class PhoneiUxSmoke extends Instrumentation {
                 closeWakeDialog();settleWakeNavigation();n=root();
             }
             if(findIncludingClipped(n,BG_TITLE)==null){
-                if(find(n,"Send ↑")!=null){tap("Settings");settleWakeNavigation();}
-                if(findIncludingClipped(root(),BG_TITLE)==null){
-                    if(findIncludingClipped(root(),"Voice & wake word")==null){settleWakeNavigation();continue;}
-                    tapReachable("Voice & wake word");settleWakeNavigation();
-                }
+                if(find(n,"Send ↑")!=null)openVoiceSettingsFromChat();
+                else if(findIncludingClipped(root(),"AI & language")!=null)openVoiceSettingsFromSettings();
             }
             // The status row only opens a report; never choose listening duration again.
-            if(findIncludingClipped(root(),BG_TITLE)==null){settleWakeNavigation();continue;}
+            // If the actual Voice page is present, expose the card via real scrolling.
+            if(findIncludingClipped(root(),BG_TITLE)==null&&findIncludingClipped(root(),"Talk now")==null){
+                settleWakeNavigation();continue;
+            }
             tapReachable(BG_TITLE);
             long until=SystemClock.uptimeMillis()+2500;
             while(SystemClock.uptimeMillis()<until){
@@ -515,7 +515,7 @@ public final class PhoneiUxSmoke extends Instrumentation {
     private boolean inputUnavailable(String state){return "INPUT_FAILED".equals(state)||"INPUT_SILENCED".equals(state);}
     private void verifyBackgroundWake() throws Exception{
         if(micGranted()||wakeForegroundService())throw new AssertionError("Fresh wake fixture not idle/ungranted");
-        tap("Settings");tapReachable("Voice & wake word");
+        openVoiceSettingsFromChat();
         tapReachable(BG_TITLE);checkpoint("background-consent","Choose listening duration",false);closeWakeDialog();
         selectBackgroundDuration();waitPermissionController();permissionButton("permission_deny_button","Don't allow");
         waitPackage(APP);noArmAfterGrant();if(micGranted())throw new AssertionError("Microphone granted after denial");
@@ -649,7 +649,7 @@ public final class PhoneiUxSmoke extends Instrumentation {
         startAssist(true);assistantQuiet("");
         checkpoint("assistant-cold","Send ↑",false);
 
-        setField(DRAFT);tap("Settings");tapReachable("Voice & wake word");
+        setField(DRAFT);openVoiceSettingsFromChat();
         tapReachable(ASSIST_TITLE);String shown=awaitAssistantStatus();
         if(!"UNKNOWN".equals(membershipBefore)&&!shown.equals(membershipBefore))
             throw new AssertionError("Displayed assistant status differs from Android role");
@@ -710,7 +710,7 @@ public final class PhoneiUxSmoke extends Instrumentation {
             catch(RuntimeException ignored){}
         });
 
-        tap("Settings");tapReachable("Voice & wake word");
+        openVoiceSettingsFromChat();
         requireReadableTarget(CAPABILITY_TITLE);
         checkpoint("capability-settings",CAPABILITY_TITLE,false);
         tapReachable(CAPABILITY_TITLE);waitCapabilityDialog();
@@ -820,7 +820,7 @@ public final class PhoneiUxSmoke extends Instrumentation {
         });
         if(!available[0]){
             assertAbsent("Speak",700);assertAbsent("Hey Phonei",700);
-            tap("Settings");tapReachable("Voice & wake word");
+            openVoiceSettingsFromChat();
             await("Not available on this device. Typing remains available.");
             checkpoint("voice-unavailable","Local speech",false);
             tap("Back");await("AI & language");backHome();
@@ -829,7 +829,7 @@ public final class PhoneiUxSmoke extends Instrumentation {
             voiceOutcome="NO_ON_DEVICE_SERVICE";
             return;
         }
-        tap("Settings");tapReachable("Voice & wake word");
+        openVoiceSettingsFromChat();
         requireReachable("Hey Phonei");
         AccessibilityNodeInfo row=clickableAncestor(await("Hey Phonei"));
         if(!contains(row,"Three voice feature samples saved"))throw new AssertionError("Trained wake entry missing");
@@ -934,14 +934,18 @@ public final class PhoneiUxSmoke extends Instrumentation {
         if(launcher.isEmpty()||APP.equals(launcher)||launcher.equals("android"))throw new AssertionError("No resolved real launcher");
         return launcher;
     }
-    private void openTrainedWake(){
-        // Require the actual Settings/Voice destinations before attempting a card.
-        // On rapid retrigger after Stop, Android can briefly retain the old Home
-        // accessibility window even after ACTION_CLICK returns successfully.
-        settleWakeNavigation();
-        tap("Settings");await("AI & language");settleWakeNavigation();
+    private void openVoiceSettingsFromChat(){
+        // Actual ACTION_CLICK may succeed before accessibility replaces Home.
+        // Require the real destination, not a stale non-scrollable root.
+        settleWakeNavigation();await("Send ↑");tap("Settings");
+        openVoiceSettingsFromSettings();
+    }
+    private void openVoiceSettingsFromSettings(){
+        await("AI & language");settleWakeNavigation();
         tapReachable("Voice & wake word");await("Talk now");settleWakeNavigation();
-        tapReachable("Hey Phonei");
+    }
+    private void openTrainedWake(){
+        openVoiceSettingsFromChat();tapReachable("Hey Phonei");
     }
 
     private static String syntheticTemplates() throws Exception{

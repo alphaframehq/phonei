@@ -26,7 +26,9 @@ public final class LiveSpeechDraftTest {
         expect(draft.finish(3," ","typed")==null&&draft.preview().isEmpty(),"no fabricated final from partial");
         expect(draft.begin(4)&&draft.finish(4,"over","x".repeat(1999))==null,"no silent truncation of typed+spoken words");
         expect(draft.begin(5)&&"final-only".equals(draft.finish(5,"final-only","")),"valid real final with no partial support");
+        expect(draft.begin(6)&&draft.partial(6,"test")&&draft.partial(6,"\u00a0\u2003")&&draft.preview().isEmpty(),"Unicode space-only partial clears preview");
+        expect(draft.finish(6,"\u00a0\u2003","typed")==null,"Unicode space-only final rejected");
+        expect(draft.begin(7)&&"kept\u00a0words".equals(draft.finish(7,"\u2003words\u00a0","kept\u00a0")),"Unicode whitespace trimmed from spoken phrase, preserved typed separator");
         System.out.println("LiveSpeechDraft: "+checks+" checks passed");
     }
 }
-

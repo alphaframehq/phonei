@@ -59,3 +59,24 @@ failed installed API36 UX reentry and development-provider navigation, plus
 the API37.2/preview teaching review visibility check. New navigation and
 evidence repairs must pass the actual exact-candidate emulator matrix before
 a main update.
+
+## Following privacy/voice/routine candidate
+Run 52610142354 passed installed stable Android 30, 36, 37 and 37.2
+native baseline and developer-provider synthetic review. API36 UX passed
+compact dark large-font, voice denial and the previously failing voice-once
+reentry, then failed assistant-entry Voice Settings reachability before its
+remaining responsive/keyboard profiles. This is not a release pass.
+The shared destination readiness repair must pass on the exact new emulator run.
+
+Local follow-up guards include memory-only gateway credential dialog and exact
+active-bearer input/output suppression, Unicode speech draft validation and
+interruption ownership, assistant/background lock-screen privacy boundaries and
+fail-closed corrupt route/checkpoint storage. Pure composition and official
+Android SDK36 type checks are not physical-device verification.
+
+Optional manual API36 jobs exercise actual installed stream UI through disposable
+loopback TLS with a synthetic provider and actual native speech callback
+presentation (synthetic callbacks, no acoustic claim). QEMU and exact dev/debug
+identity are required; missing recognition capability is a blocked/failing
+result, not success. The stream test checks provisional text before release,
+cancel/slot release and exactly-once final commit; it does not test TTS audio.

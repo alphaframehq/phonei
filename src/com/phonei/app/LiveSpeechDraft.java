@@ -12,7 +12,7 @@ final class LiveSpeechDraft {
     }
     boolean partial(long id,String phrase){
         if(!current(id)||phrase==null||!valid(phrase))return false;
-        String next=phrase.trim();
+        String next=spokenTrim(phrase);
         if(next.equals(preview))return false;
         preview=next;return true;
     }
@@ -22,14 +22,21 @@ final class LiveSpeechDraft {
         if(!current(id))return null;
         stop();
         if(phrase==null||typed==null||!valid(phrase)||!valid(typed))return null;
-        String next=phrase.trim();
+        String next=spokenTrim(phrase);
         if(next.isEmpty())return null;
-        String separator=typed.isEmpty()||Character.isWhitespace(typed.charAt(typed.length()-1))?"":" ";
+        String separator=typed.isEmpty()||space(typed.codePointBefore(typed.length()))?"":" ";
         if(next.length()>MAX_DRAFT-typed.length()-separator.length())return null;
         return typed+separator+next;
     }
     void stop(){listening=false;preview="";}
     private boolean current(long id){return listening&&id==epoch;}
+    private static boolean space(int c){return Character.isWhitespace(c)||Character.isSpaceChar(c)||c==0x85;}
+    private static String spokenTrim(String text){
+        int start=0,end=text.length();
+        while(start<end&&space(text.codePointAt(start)))start+=Character.charCount(text.codePointAt(start));
+        while(start<end&&space(text.codePointBefore(end)))end-=Character.charCount(text.codePointBefore(end));
+        return text.substring(start,end);
+    }
     private static boolean valid(String s){
         if(s.length()>MAX_DRAFT)return false;
         for(int i=0;i<s.length();i++){
@@ -41,4 +48,3 @@ final class LiveSpeechDraft {
         return true;
     }
 }
-

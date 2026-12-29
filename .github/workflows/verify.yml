@@ -9,6 +9,14 @@ on:
         description: Include expanded-screen UX profiles
         type: boolean
         default: false
+      live_stream_ui:
+        description: Include installed real loopback TLS streaming UI with synthetic gateway (no external provider)
+        type: boolean
+        default: false
+      live_voice_ui:
+        description: Include installed local speech callback presentation (synthetic text; blocked capability fails)
+        type: boolean
+        default: false
       locale_ux:
         description: Include installed Hindi and Arabic synthetic cache UX profiles
         type: boolean
@@ -154,6 +162,66 @@ jobs:
             qa-artifacts/**/metadata.json
           if-no-files-found: warn
           retention-days: 7
+  android-live-voice:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.live_voice_ui }}
+    name: Installed live voice callback UI (API 36, synthetic text)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
+      - name: Allow the runner to access KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-phonei-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          sudo udevadm settle --timeout=15
+          test -r /dev/kvm && test -w /dev/kvm
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          enable-hw-keyboard: true
+          script: bash scripts/emulator-smoke.sh --live-voice-only
+  android-live-stream:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.live_stream_ui }}
+    name: Installed real TLS streaming UI (API 36, synthetic gateway)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
+      - name: Allow the runner to access KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-phonei-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          sudo udevadm settle --timeout=15
+          test -r /dev/kvm && test -w /dev/kvm
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          enable-hw-keyboard: true
+          script: bash scripts/emulator-smoke.sh --installed-stream-only
   android-reader:
     if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
     name: Installed reader controlled fixture (API 36)

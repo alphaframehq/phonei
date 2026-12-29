@@ -53,14 +53,20 @@ final class ConversationReplyUi implements AutoCloseable {
         final ConversationChunkQueue.Ticket ticket;
         final Source source;
         final Sink sink;
+        final GatewayBearerGuard guard;
         final StringBuilder text = new StringBuilder();
         long sequence;
-        int textBytes;
+        int textBytes,rawChars;
         boolean meaningful;
-        Turn(ConversationChunkQueue.Ticket ticket, Source source, Sink sink) {
+        Turn(ConversationChunkQueue.Ticket ticket, Source source, Sink sink,GatewayBearerGuard guard) {
             this.ticket=ticket;
             this.source=source;
-            this.sink=sink;
+            this.sink=sink;this.guard=guard;
+        }
+        void closeGuard(){if(guard!=null)guard.close();}
+        void retain(String value){
+            text.append(value);
+            meaningful=meaningful||value.codePoints().anyMatch(c->!Character.isWhitespace(c)&&!Character.isSpaceChar(c));
         }
     }
 
@@ -80,12 +86,15 @@ final class ConversationReplyUi implements AutoCloseable {
     }
 
     ConversationChunkQueue.Admission begin(UUID conversation, UUID request, Source source, Sink sink) {
+        return begin(conversation,request,source,sink,null);
+    }
+    ConversationChunkQueue.Admission begin(UUID conversation, UUID request, Source source, Sink sink,GatewayBearerGuard guard) {
         requireOwner();
         Objects.requireNonNull(source);
         Objects.requireNonNull(sink);
         ConversationChunkQueue.Admission admission=queue.begin(conversation,request);
-        if(admission.status!=ConversationChunkQueue.AdmissionStatus.STARTED)return admission;
-        Turn turn=new Turn(admission.ticket,source,sink);
+        if(admission.status!=ConversationChunkQueue.AdmissionStatus.STARTED){if(guard!=null)guard.close();return admission;}
+        Turn turn=new Turn(admission.ticket,source,sink,guard);
         turns.put(turn.ticket,turn);
         if(!sink.current(turn.ticket)){abort(turn,null);return admission;}
         try {
@@ -135,13 +144,14 @@ final class ConversationReplyUi implements AutoCloseable {
             if(event.kind!=ConversationChunkQueue.Kind.OUTPUT_TEXT){
                 abort(turn,ConversationChunkQueue.Failure.INVALID);continue;
             }
-            if(event.text.length()>MAX_UTF16-turn.text.length()||event.utf8Bytes>MAX_TEXT_BYTES-turn.textBytes){
+            if(event.text.length()>MAX_UTF16-turn.rawChars||event.utf8Bytes>MAX_TEXT_BYTES-turn.textBytes){
                 abort(turn,ConversationChunkQueue.Failure.LIMIT);continue;
             }
-            turn.text.append(event.text);
-            turn.textBytes+=event.utf8Bytes;
-            turn.meaningful=turn.meaningful||event.text.codePoints().anyMatch(c->!Character.isWhitespace(c)&&!Character.isSpaceChar(c));
-            changed.add(turn);
+            turn.rawChars+=event.text.length();turn.textBytes+=event.utf8Bytes;
+            try{
+                String safe=turn.guard==null?event.text:turn.guard.push(event.text);
+                if(!safe.isEmpty()){turn.retain(safe);changed.add(turn);}
+            }catch(GatewayBearerGuard.Blocked blocked){abort(turn,ConversationChunkQueue.Failure.INVALID);}
         }
         for(Turn turn:changed){
             if(turns.get(turn.ticket)!=turn)continue;
@@ -160,18 +170,25 @@ final class ConversationReplyUi implements AutoCloseable {
     private void terminal(Turn turn, ConversationChunkQueue.Event event) {
         if(!queue.acknowledgeTerminal(turn.ticket,event.sequence)){abort(turn,ConversationChunkQueue.Failure.INVALID);return;}
         turns.remove(turn.ticket);
-        turn.sink.clear(turn.ticket);
-        if(!turn.sink.current(turn.ticket)){turn.sink.cancelled(turn.ticket);return;}
-        if(event.kind==ConversationChunkQueue.Kind.COMPLETE&&turn.meaningful){
-            turn.sink.complete(turn.ticket,turn.text.toString());
-        }else if(event.kind!=ConversationChunkQueue.Kind.CANCELLED){
-            turn.sink.failure(turn.ticket,event.failure==null?ConversationChunkQueue.Failure.INCOMPLETE:event.failure);
-        }else turn.sink.cancelled(turn.ticket);
+        try{
+            turn.sink.clear(turn.ticket);
+            if(!turn.sink.current(turn.ticket)){turn.sink.cancelled(turn.ticket);return;}
+            if(event.kind==ConversationChunkQueue.Kind.COMPLETE){
+                try{if(turn.guard!=null)turn.retain(turn.guard.finish());}
+                catch(GatewayBearerGuard.Blocked blocked){
+                    turn.sink.failure(turn.ticket,ConversationChunkQueue.Failure.INVALID);return;
+                }
+                if(turn.meaningful)turn.sink.complete(turn.ticket,turn.text.toString());
+                else turn.sink.failure(turn.ticket,ConversationChunkQueue.Failure.INCOMPLETE);
+            }else if(event.kind!=ConversationChunkQueue.Kind.CANCELLED){
+                turn.sink.failure(turn.ticket,event.failure==null?ConversationChunkQueue.Failure.INCOMPLETE:event.failure);
+            }else turn.sink.cancelled(turn.ticket);
+        }finally{turn.closeGuard();}
     }
 
     private void abort(Turn turn, ConversationChunkQueue.Failure failure) {
         if(turns.remove(turn.ticket)!=turn)return;
-        queue.abandon(turn.ticket);
+        queue.abandon(turn.ticket);turn.closeGuard();
         try {turn.source.cancel();}catch(RuntimeException ignored){/* Drop old generation regardless. */}
         turn.sink.clear(turn.ticket);
         if(failure!=null&&turn.sink.current(turn.ticket))turn.sink.failure(turn.ticket,failure);

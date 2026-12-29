@@ -35,6 +35,8 @@ final class GatewaySession {
         token = origin != null && value != null ? value : "";
     }
 
+    boolean containsActiveBearer(String value){return GatewayBearerGuard.contains(value,token);}
+
     String tokenFor(String endpoint) {
         return origin != null && origin.equals(originOf(endpoint)) ? token : "";
     }

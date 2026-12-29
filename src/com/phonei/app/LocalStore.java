@@ -98,12 +98,24 @@ final class LocalStore {
                 String key=it.next(),value=obj.optString(key);
                 if(RouteBook.validAlias(key,value))result.put(key,value);
             }
-        }catch(JSONException ignored){}
+        }catch(JSONException | ClassCastException corrupt){
+            // An unreadable route collection is not an empty editable route book.
+            routineStorageFailed=true;result.clear();
+        }
         return result;
     }
     private static boolean routineStorageFailed;
     private JSONObject routineMeta(){
-        try{return new JSONObject(str("routineMeta","{}"));}catch(JSONException e){return new JSONObject();}
+        try{return new JSONObject(str("routineMeta","{}"));}
+        catch(JSONException | ClassCastException corrupt){
+            routineStorageFailed=true;return new JSONObject();
+        }
+    }
+    // A corrupt marker is never a runnable checkpoint. Recovery or an explicit route
+    // edit may discard it; a live checkpoint compare-and-swap must reject it.
+    private String routineCheckpointWire(){
+        try{return str("routineCheckpoint","");}
+        catch(ClassCastException corrupt){return null;}
     }
     private static UUID routeId(JSONObject metadata){
         try{return metadata==null?null:UUID.fromString(metadata.getString("id"));}catch(JSONException|IllegalArgumentException e){return null;}
@@ -116,7 +128,7 @@ final class LocalStore {
             JSONObject current=new JSONObject(str("routineMeta","{}"));
             if(!current.has(name))return "legacy"; // Older records have no identity until a real edit/run.
             metadata=current.optJSONObject(name);
-        }catch(JSONException invalid){return null;}
+        }catch(JSONException | ClassCastException invalid){return null;}
         if(metadata==null)return null;
         UUID id=routeId(metadata);long revision=metadata.optLong("revision",0);
         return id==null||revision<1?null:id.toString()+":"+revision;
@@ -128,23 +140,29 @@ final class LocalStore {
         catch(JSONException e){throw new IllegalStateException(e);}
     }
     private boolean routineCommit(SharedPreferences.Editor editor){
+        // Reads performed during planning can discover corruption after the entry
+        // guard. Never commit a replacement built from an unreadable collection.
+        if(routineStorageFailed)return false;
         if(!editor.commit()){routineStorageFailed=true;return false;}
         return true;
     }
     private void invalidateMarker(SharedPreferences.Editor editor,JSONObject oldMetadata,String oldTarget){
         UUID id=routeId(oldMetadata);
-        if(id!=null&&WorkflowSession.Checkpoint.restore(str("routineCheckpoint",""),id,
-                oldMetadata.optLong("revision",0),RouteBook.steps(oldTarget).size())!=null)
+        String wire=routineCheckpointWire();
+        if(wire==null||(id!=null&&WorkflowSession.Checkpoint.restore(wire,id,
+                oldMetadata.optLong("revision",0),RouteBook.steps(oldTarget).size())!=null))
             editor.remove("routineCheckpoint");
     }
     RouteBook.WriteResult saveRoute(String name,String expected,String target){
         if(routineStorageFailed)return RouteBook.WriteResult.STORAGE_ERROR;
         Map<String,String> records=routes();
+        if(routineStorageFailed)return RouteBook.WriteResult.STORAGE_ERROR;
         String key=Command.normalize(name),oldTarget=records.get(key);
         RouteBook.WriteResult result=RouteBook.write(records,name,expected,target);
         if(result==RouteBook.WriteResult.SAVED){
             JSONObject stats=feedback();stats.remove(key);
             JSONObject meta=routineMeta(),previous=meta.optJSONObject(key);
+            if(routineStorageFailed)return RouteBook.WriteResult.STORAGE_ERROR;
             try{meta.put(key,newRouteMeta(previous));}catch(JSONException e){return RouteBook.WriteResult.STORAGE_ERROR;}
             SharedPreferences.Editor editor=prefs.edit().putString("routes",new JSONObject(records).toString())
                 .putString("routineFeedback",stats.toString()).putString("routineMeta",meta.toString());
@@ -164,6 +182,7 @@ final class LocalStore {
         Map<String,String> records=routes();String oldTarget=records.remove(name);
         JSONObject stats=feedback();stats.remove(name);
         JSONObject metadata=routineMeta();JSONObject previous=metadata.optJSONObject(name);metadata.remove(name);
+        if(routineStorageFailed)return false;
         SharedPreferences.Editor editor=prefs.edit().putString("routes",new JSONObject(records).toString())
             .putString("routineFeedback",stats.toString()).putString("routineMeta",metadata.toString());
         invalidateMarker(editor,previous,oldTarget);
@@ -183,10 +202,15 @@ final class LocalStore {
     }
     Recovery recoverRoutine(){
         if(routineStorageFailed)return null;
-        String wire=str("routineCheckpoint","");
+        String wire=routineCheckpointWire();
+        if(wire==null){ // Same fail-closed cleanup as an invalid serialized marker.
+            routineCommit(prefs.edit().remove("routineCheckpoint"));return null;
+        }
         if(wire.isEmpty())return null;
         JSONObject meta=routineMeta();
-        for(Map.Entry<String,String> record:routes().entrySet()){
+        Map<String,String> records=routes();
+        if(routineStorageFailed)return null; // Preserve marker while definitions are unreadable.
+        for(Map.Entry<String,String> record:records.entrySet()){
             JSONObject data=meta.optJSONObject(record.getKey());UUID id=routeId(data);
             if(id==null)continue;
             List<Command> steps=RouteBook.steps(record.getValue());
@@ -202,6 +226,7 @@ final class LocalStore {
         List<Command> steps=RouteBook.learned(name,routes());if(steps.size()<2)return null;
         String key=Command.normalize(name);
         JSONObject meta=routineMeta(),info=meta.optJSONObject(key);UUID id=routeId(info);
+        if(routineStorageFailed)return null;
         if(id==null||info.optLong("revision",0)<1){
             info=newRouteMeta(null);id=routeId(info);
             try{meta.put(key,info);}catch(JSONException e){return null;}
@@ -212,7 +237,7 @@ final class LocalStore {
     }
     boolean replaceCheckpoint(WorkflowSession.Checkpoint before,WorkflowSession.Checkpoint after){
         if(before==null||!WorkflowSession.Checkpoint.validReplacement(before,after))return false;
-        if(!before.encode().equals(str("routineCheckpoint","")))return false;
+        if(!before.encode().equals(routineCheckpointWire()))return false;
         if(after!=null){
             if(routineStorageFailed)return false;
             Recovery current=recoverRoutine();
@@ -248,7 +273,7 @@ final class LocalStore {
     }
     private LedgerView readReminderLedger(){
         Map<UUID,Long> revisions=routeRevisions(routineMeta(),routes());
-        if(revisions==null)return null;
+        if(routineStorageFailed||revisions==null)return null;
         if(prefs.contains(REMINDER_LEDGER)){
             String wire=str(REMINDER_LEDGER,"");
             RoutineReminderLedger ledger=RoutineReminderLedger.restore(wire,revisions);
@@ -328,6 +353,7 @@ final class LocalStore {
         LedgerView current=reminderLedger();
         if(current==null)return refusal(RoutineReminderBook.Decision.INVALID);
         JSONObject meta=routineMeta(),info=meta.optJSONObject(key);UUID id=routeId(info);
+        if(routineStorageFailed)return refusal(RoutineReminderBook.Decision.INVALID);
         if(id==null){
             info=newRouteMeta(null);id=routeId(info);
             try{meta.put(key,info);}catch(JSONException e){return refusal(RoutineReminderBook.Decision.INVALID);}

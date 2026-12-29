@@ -18,7 +18,7 @@ public final class PhoneiVoiceService extends VoiceInteractionService {
     static boolean activityMicBusy(){
         MainActivity owner=activity.get();
         return owner!=null&&(owner.speech!=null||owner.speechSession.handoffPending()
-            ||owner.capturingWake||owner.personalWake.busy());
+            ||owner.capturingWake||owner.personalWake.busy()||owner.assistantOutputBlocked());
     }
     static boolean selected(Context context){
         if(Build.VERSION.SDK_INT<31)return false;
@@ -27,7 +27,8 @@ public final class PhoneiVoiceService extends VoiceInteractionService {
     }
     static boolean unlocked(Context context){
         KeyguardManager km=context.getSystemService(KeyguardManager.class);
-        return km!=null&&!km.isDeviceLocked();
+        PowerManager power=context.getSystemService(PowerManager.class);
+        return km!=null&&power!=null&&power.isInteractive()&&!km.isDeviceLocked()&&!km.isKeyguardLocked();
     }
     static boolean localSpeech(Context context){
         if(Build.VERSION.SDK_INT<31)return false;

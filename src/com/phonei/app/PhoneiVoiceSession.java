@@ -20,7 +20,8 @@ final class PhoneiVoiceSession extends VoiceInteractionSession {
     private final UiPack uiPack;
     private final Handler main=new Handler(Looper.getMainLooper());
     private View content;
-    private TextView status;
+    private TextView status,livePreview;
+    private final LiveSpeechDraft liveSpeechDraft=new LiveSpeechDraft();
     private EditText draft;
     private Button speak,stop,open;
     private SpeechRecognizer recognizer;
@@ -65,7 +66,13 @@ final class PhoneiVoiceSession extends VoiceInteractionSession {
         draft.setHint(tr("Review spoken text or type","बोला टेक्स्ट जाँचें या लिखें"));draft.setTextSize(16);draft.setMinHeight(dp(56));
         draft.setBackground(bg(design.elevated));draft.setPadding(dp(12),dp(8),dp(12),dp(8));
         draft.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(AssistantSessionGate.MAX_TEXT)});
+        draft.setSaveEnabled(false);draft.setSaveFromParentEnabled(false);draft.setFreezesText(false);
+        draft.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
+        draft.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
         root.addView(draft,-1,-2);
+        livePreview=new TextView(context);livePreview.setTextColor(design.text);livePreview.setTextSize(15);
+        livePreview.setMaxLines(3);livePreview.setEllipsize(android.text.TextUtils.TruncateAt.END);livePreview.setVisibility(View.GONE);
+        root.addView(livePreview,-1,-2);
         speak=button(root,tr("Speak","बोलें"),design,()->beginRecognition(false));
         stop=button(root,tr("Stop listening","सुनना बंद करें"),design,()->{stopRecognition();showStatus(tr("Stopped. Review or type.","सुनना बंद। जाँचें या लिखें।"));});
         open=button(root,tr("Review in Phonei","Phonei में जाँचें"),design,this::reviewDraft);
@@ -112,6 +119,7 @@ final class PhoneiVoiceSession extends VoiceInteractionSession {
             showStatus(tr("Local speech not available here. Unlock, allow the microphone, stop other listening, or type.","लोकल स्पीच यहाँ उपलब्ध नहीं। अनलॉक करें, माइक्रोफ़ोन अनुमति दें, अन्य सुनना बंद करें या लिखें।"));buttons(false);return;
         }
         final long id=++generation;
+        liveSpeechDraft.begin(id);
         try{
             recognizer=SpeechRecognizer.createOnDeviceSpeechRecognizer(context);
             recognizer.setRecognitionListener(new RecognitionListener(){
@@ -125,17 +133,25 @@ final class PhoneiVoiceSession extends VoiceInteractionSession {
                 @Override public void onResults(Bundle results){
                     if(!live())return;
                     ArrayList<String> values=results==null?null:results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                    String phrase=values==null||values.isEmpty()?null:values.get(0);
+                    String completed=liveSpeechDraft.finish(id,phrase,draft.getText().toString());
                     stopRecognition();
-                    if(values!=null&&!values.isEmpty()&&values.get(0)!=null){
-                        draft.setText(values.get(0).substring(0,Math.min(values.get(0).length(),AssistantSessionGate.MAX_TEXT)));
+                    if(completed!=null&&windowVisible()&&PhoneiVoiceService.unlocked(context)&&BackgroundWakeService.micAllowed(context)){
+                        draft.setText(completed);draft.setSelection(draft.length());
                         showStatus(tr("Review or edit the text. Nothing has been sent.","टेक्स्ट जाँचें या बदलें। कुछ नहीं भेजा गया।"));
-                    }else showStatus(tr("No speech recognized. Type or tap Speak again.","आवाज़ नहीं पहचानी। लिखें या Speak फिर दबाएँ।"));
+                    }else showStatus(tr("Local speech unavailable. Type or tap Speak again.","लोकल स्पीच उपलब्ध नहीं। लिखें या Speak फिर दबाएँ।"));
                 }
-                @Override public void onPartialResults(Bundle partial){}
+                @Override public void onPartialResults(Bundle partial){
+                    if(!live())return;
+                    ArrayList<String> values=partial==null?null:partial.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                    String phrase=values==null||values.isEmpty()?"":values.get(0);
+                    if(liveSpeechDraft.partial(id,phrase))showPreview();
+                }
                 @Override public void onEvent(int event,Bundle params){}
             });
             Intent request=new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                .putExtra(RecognizerIntent.EXTRA_LANGUAGE,localLanguage()).putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE,true);
+                .putExtra(RecognizerIntent.EXTRA_LANGUAGE,localLanguage()).putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE,true)
+                .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS,true);
             buttons(true);showStatus(tr("Starting local speech…","लोकल स्पीच शुरू हो रही है…"));recognizer.startListening(request);
             guard(id,SystemClock.elapsedRealtime()+AssistantSessionGate.MAX_RECOGNITION,automatic);
         }catch(RuntimeException failed){stopRecognition();showStatus(tr("Local speech unavailable. Type or tap Speak again.","लोकल स्पीच उपलब्ध नहीं। लिखें या Speak फिर दबाएँ।"));}
@@ -168,7 +184,7 @@ final class PhoneiVoiceSession extends VoiceInteractionSession {
         }catch(RuntimeException unavailable){PhoneiVoiceService.GATE.clearDraft(token);showStatus(tr("Android could not open Phonei. Copy or review the text here.","Android Phonei नहीं खोल सका। टेक्स्ट यहाँ कॉपी या जाँचें।"));}
     }
     private void stopRecognition(){
-        generation++;pendingAuto=false;
+        generation++;pendingAuto=false;liveSpeechDraft.stop();showPreview();
         SpeechRecognizer old=recognizer;recognizer=null;
         if(old!=null){try{old.cancel();}catch(RuntimeException ignored){}try{old.destroy();}catch(RuntimeException ignored){}}
         buttons(false);
@@ -177,6 +193,11 @@ final class PhoneiVoiceSession extends VoiceInteractionSession {
         if(speak!=null)speak.setEnabled(!running&&!pendingAuto);
         if(stop!=null)stop.setEnabled(running||pendingAuto);
         if(open!=null)open.setEnabled(!running&&!pendingAuto);
+    }
+    private void showPreview(){
+        if(livePreview==null)return;
+        String text=liveSpeechDraft.preview();
+        livePreview.setText(text);livePreview.setVisibility(text.isEmpty()?View.GONE:View.VISIBLE);
     }
     private void showStatus(String message){if(status!=null)status.setText(message);}
     private void clear(){if(draft!=null)draft.setText("");}
