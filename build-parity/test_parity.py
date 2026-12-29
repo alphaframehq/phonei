@@ -58,6 +58,38 @@ class PolicyTests(unittest.TestCase):
                 path.write_bytes(old)
             (root/"extra.txt").write_text("extra")
             with self.assertRaises(ValueError): verify.verify_prepared(project)
+    def test_speech_query_allowlist_is_exact(self):
+        def node(tag,children=(),attrs=None):
+            return {"tag":tag,"children":list(children),"attrs":attrs or {}}
+        def intent(action,*,extra=(),attrs=None):
+            return node("intent",[node("action",attrs={"android:name":'"'+action+'"'}),*extra],attrs)
+        def root(children,attrs=None):
+            return node("manifest",[node("queries",children,attrs)])
+        stt="android.speech.RecognitionService";tts="android.intent.action.TTS_SERVICE"
+        for order in ([intent(stt),intent(tts)],[intent(tts),intent(stt)]):
+            verify.verify_speech_queries(root(order))
+        cases={
+            "absent":node("manifest"),
+            "missing_tts":root([intent(stt)]),
+            "missing_stt":root([intent(tts)]),
+            "duplicate_stt":root([intent(stt),intent(stt)]),
+            "duplicate_tts":root([intent(tts),intent(tts)]),
+            "unrelated":root([intent(stt),intent("android.intent.action.VIEW")]),
+            "third_query":root([intent(stt),intent(tts),intent("android.intent.action.VIEW")]),
+            "package_query":root([intent(stt),node("package",attrs={"android:name":'"example.test"'})]),
+            "provider_query":root([intent(stt),node("provider",attrs={"android:authorities":'"test"'})]),
+            "extra_mime":root([intent(stt),intent(tts,extra=[node("data")])]),
+            "nested_action":root([intent(stt),node("intent",[node("action",[node("data")],{"android:name":'"'+tts+'"'})])]),
+            "intent_attr":root([intent(stt),intent(tts,attrs={"android:label":'"test"'})]),
+            "action_attr":root([intent(stt),node("intent",[node("action",attrs={"android:name":'"'+tts+'"',"android:label":'"test"'})])]),
+            "queries_attr":root([intent(stt),intent(tts)],{"android:label":'"test"'}),
+            "duplicate_queries":node("manifest",[node("queries",[intent(stt)]),node("queries",[intent(tts)])]),
+        }
+        for name,q in cases.items():
+            with self.subTest(case=name),self.assertRaises(ValueError):
+                verify.verify_speech_queries(q)
+        self.assertNotIn("android.permission.QUERY_ALL_PACKAGES",verify.PERMISSIONS)
+
     def test_dependency_metadata_must_be_nonempty_and_exact(self):
         with tempfile.TemporaryDirectory() as tmp:
             path=Path(tmp)/"verification.xml"

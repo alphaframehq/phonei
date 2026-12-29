@@ -47,7 +47,7 @@ public final class DevProviderTlsFixtureTest {
             HttpsURLConnection c=connection(path);
             c.setRequestMethod(request.method());c.setRequestProperty("X-QA-Provider-Origin",request.url().host());c.setRequestProperty("X-QA-Mode",mode);
             for(String name:request.headers().names())c.setRequestProperty(name,request.header(name));
-            if("timeout".equals(mode))c.setReadTimeout(200);
+            if("timeout".equals(mode))c.setReadTimeout(2000);
             if("cancel".equals(mode))c.setReadTimeout(12000);
             try{
                 if(stopped.get())throw new IOException("Cancelled fixture");

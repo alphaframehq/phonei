@@ -16,7 +16,7 @@ cases=[('valid bare','openrouter',good+code,0,True),('valid inline','gemini','IN
  ('duplicate pass','openrouter',good+'\n'+good+code,0,False),('wrong code','openrouter',good+'\nINSTRUMENTATION_CODE: 0\n',0,False),
  ('nonzero adb','openrouter',good+code,1,False),('duplicate code','openrouter',good+code+code,0,False),
  ('failure inline','openrouter','INSTRUMENTATION_RESULT: stream='+fail+'\nINSTRUMENTATION_CODE: 0\n',0,False),
- ('mixed fail pass','openrouter',good+'\n'+fail+code,0,False),('unsafe diagnostic','openrouter','PHONEI_PROVIDER_PICKER_FAIL stage=private key fixture type=AssertionError\nINSTRUMENTATION_CODE: 0\n',0,False)]
+ ('mixed fail pass','openrouter',good+'\n'+fail+code,0,False),('timeout count failure','custom','INSTRUMENTATION_RESULT: stream=PHONEI_PROVIDER_PICKER_FAIL stage=test reviewed timeout count type=AssertionError\nPHONEI_PROVIDER_PICKER_STATE provider=custom calls=4 lists=1 generations=3 rejected=0 timeoutMode=0 cancelMode=0\nINSTRUMENTATION_CODE: 0\n',0,False),('unsafe diagnostic','openrouter','PHONEI_PROVIDER_PICKER_FAIL stage=private key fixture type=AssertionError\nINSTRUMENTATION_CODE: 0\n',0,False)]
 for name,profile,log,status,ok in cases:
     with tempfile.TemporaryDirectory() as d:
         p=Path(d);(p/(profile+'.log')).write_bytes(log.encode());(p/'parser.sh').write_text(parser)
@@ -24,4 +24,5 @@ for name,profile,log,status,ok in cases:
         assert (r.returncode==0)==ok,(name,r.returncode,r.stdout,r.stderr)
         assert 'private key fixture' not in r.stdout
         if name=='failure inline':assert fail in r.stdout
+        if name=='timeout count failure':assert 'stage=test reviewed timeout count type=AssertionError' in r.stdout and 'timeoutMode=0' in r.stdout
 print('PROVIDER_PICKER_MARKER_FIXTURES',len(cases),'PASS')

@@ -33,6 +33,7 @@ public final class DevProviderSmoke extends Instrumentation {
     private UiAutomation ui;
     private String stage="startup";
     private long txStart,rxStart;
+    private String composerOutcome="NOT_RUN";
 
     @Override public void onCreate(Bundle arguments){super.onCreate(arguments);start();}
 
@@ -43,6 +44,7 @@ public final class DevProviderSmoke extends Instrumentation {
             AccessibilityServiceInfo info=ui.getServiceInfo();
             info.flags|=AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS;
             ui.setServiceInfo(info);
+            SmokeUiRoots.enableLegacyWindowLookup(ui);
             Context context=getTargetContext();
             if(!APP.equals(context.getPackageName())||!(("1".equals(shell("getprop ro.kernel.qemu").trim()))||
                 "1".equals(shell("getprop ro.boot.qemu").trim())))
@@ -151,7 +153,7 @@ public final class DevProviderSmoke extends Instrumentation {
             finish(Activity.RESULT_OK,result);
         }catch(Throwable failure){
             // No window dumps, screenshots, credential values, or stack messages.
-            result.putString("stream","PHONEI_DEV_PROVIDER_FAIL stage="+stage+" type="+failure.getClass().getSimpleName()+"\n");
+            result.putString("stream","PHONEI_DEV_PROVIDER_FAIL stage="+stage+" type="+failure.getClass().getSimpleName()+" composer="+composerOutcome+"\n");
             finish(Activity.RESULT_CANCELED,result);
         }
     }
@@ -179,9 +181,9 @@ public final class DevProviderSmoke extends Instrumentation {
         }
         throw new AssertionError("App did not leave foreground");
     }
-    private AccessibilityNodeInfo root(){return ui.getRootInActiveWindow();}
+    private AccessibilityNodeInfo root(){return SmokeUiRoots.interactiveRoot(ui,APP);}
     private String packageName(){
-        AccessibilityNodeInfo r=root();return r==null||r.getPackageName()==null?"":r.getPackageName().toString();
+        AccessibilityNodeInfo r=ui.getRootInActiveWindow();return r==null||r.getPackageName()==null?"":r.getPackageName().toString();
     }
     private static boolean label(CharSequence value,String expected){
         if(value==null)return false;
@@ -286,10 +288,25 @@ public final class DevProviderSmoke extends Instrumentation {
     }
     private void setComposer(String value){
         long until=SystemClock.uptimeMillis()+WAIT;
+        composerOutcome="APP_ROOT_UNAVAILABLE";
         while(SystemClock.uptimeMillis()<until){
-            AccessibilityNodeInfo target=firstField(root());
-            if(set(target,value)){SystemClock.sleep(180);AccessibilityNodeInfo f=firstField(root());
-                if(f!=null&&f.getText()!=null&&value.contentEquals(f.getText()))return;}
+            AccessibilityNodeInfo window=root();
+            if(window!=null&&window.getPackageName()!=null&&APP.contentEquals(window.getPackageName())){
+                AccessibilityNodeInfo target=firstField(window);
+                if(target==null){
+                    composerOutcome="EDITOR_UNAVAILABLE";
+                }else if(!set(target,value)){
+                    composerOutcome="ACTION_REJECTED";
+                }else{
+                    composerOutcome="VALUE_UNCONFIRMED";
+                    SystemClock.sleep(180);
+                    AccessibilityNodeInfo editor=firstField(root());
+                    if(editor!=null&&editor.getText()!=null&&value.contentEquals(editor.getText())){
+                        composerOutcome="VALUE_CONFIRMED";
+                        return;
+                    }
+                }
+            }
             SystemClock.sleep(120);
         }
         throw new AssertionError("Could not enter synthetic composer text");

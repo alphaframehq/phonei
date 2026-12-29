@@ -42,6 +42,11 @@ public final class PhoneiStreamTtsSmoke extends Instrumentation {
         FULL=A+" sentence completes the synthetic response.";
     private UiAutomation ui;
     private String stage="startup",origin,control,key,token;
+    private enum Check {
+        NONE, STOP_CONTROL, ENGINE_START, PREFIX_CAPTION, UPSTREAM_HELD, PROVISIONAL_HISTORY,
+        RELEASE, FINAL_CAPTION, UPSTREAM_IDLE, ENGINE_DONE, FINAL_HISTORY, STOP_ACTION, ENGINE_STOP
+    }
+    private Check check=Check.NONE;
     private SharedPreferences prefs;
     private volatile Activity active;
     private Application app;
@@ -125,23 +130,32 @@ public final class PhoneiStreamTtsSmoke extends Instrumentation {
             stage="TTS review not sent";review("Explain rainbows");tap("Cancel");await("Send ↑");
             expectState(0,false,false,false);
             stage="TTS start before terminal";int assistantBefore=fullCount();
-            review("Explain clouds");tap("Send once");await("Stop");
-            Snapshot first=awaitStarted(0,true);
-            JSONObject stalled=control("GET","/status");
+            review("Explain clouds");tap("Send once");
+            check=Check.STOP_CONTROL;await("Stop");
+            check=Check.ENGINE_START;Snapshot first=awaitStarted(0);
+            check=Check.PREFIX_CAPTION;awaitVisiblePrefix();
+            check=Check.UPSTREAM_HELD;JSONObject stalled=control("GET","/status");
             if(stalled.getInt("calls")!=1||stalled.getInt("activeLeases")!=1||stalled.getBoolean("completed")||stalled.getBoolean("released"))
                 throw new AssertionError("Actual speech start was not before provider terminal");
+            check=Check.PROVISIONAL_HISTORY;
             if(fullCount()!=assistantBefore||historyHas(A))throw new AssertionError("Partial caption persisted");
-            stage="TTS complete input and done callbacks";control("POST","/release");
-            await("Send ↑");await(FULL);waitIdle(1,true,false);
-            waitComplete(first.generation);
+            stage="TTS complete input and done callbacks";check=Check.RELEASE;control("POST","/release");
+            check=Check.FINAL_CAPTION;await("Send ↑");await(FULL);
+            check=Check.UPSTREAM_IDLE;waitIdle(1,true,false);
+            check=Check.ENGINE_DONE;waitComplete(first.generation);
+            check=Check.FINAL_HISTORY;
             if(fullCount()!=assistantBefore+1)throw new AssertionError("Final caption not committed exactly once");
 
-            stage="TTS actual Stop while speaking";control("POST","/prepare-stall");
-            review("Explain snow");tap("Send once");await("Stop");
-            Snapshot second=awaitStarted(first.generation,true);
+            stage="TTS actual Stop while speaking";check=Check.NONE;control("POST","/prepare-stall");
+            review("Explain snow");tap("Send once");
+            check=Check.STOP_CONTROL;await("Stop");
+            check=Check.ENGINE_START;Snapshot second=awaitStarted(first.generation);
+            check=Check.PREFIX_CAPTION;awaitVisiblePrefix();
+            check=Check.UPSTREAM_HELD;
             if(control("GET","/status").getInt("calls")!=2||historyHas(A))throw new AssertionError("Stop fixture invalid");
-            tap("Stop");await("Send ↑");waitIdle(2,false,true);
-            waitStopped(second.generation);
+            check=Check.STOP_ACTION;tap("Stop");await("Send ↑");
+            check=Check.UPSTREAM_IDLE;waitIdle(2,false,true);
+            check=Check.ENGINE_STOP;waitStopped(second.generation);
             if(find(root(),A,false)!=null||fullCount()!=assistantBefore+1||historyHas(A))throw new AssertionError("Cancelled caption survived");
             // A late platform callback cannot repopulate the stopped queue or
             // caption; no claim that a late callback arrived if none observed.
@@ -152,10 +166,13 @@ public final class PhoneiStreamTtsSmoke extends Instrumentation {
                 SystemClock.sleep(50);
             }
 
-            stage="TTS fresh generation";control("POST","/prepare-normal");
+            stage="TTS fresh generation";check=Check.NONE;control("POST","/prepare-normal");
             review("Explain wind");tap("Send once");
-            Snapshot third=awaitStarted(second.generation,false);
-            await("Send ↑");await(FULL);waitIdle(3,true,false);waitComplete(third.generation);
+            check=Check.ENGINE_START;Snapshot third=awaitStarted(second.generation);
+            check=Check.FINAL_CAPTION;await("Send ↑");await(FULL);
+            check=Check.UPSTREAM_IDLE;waitIdle(3,true,false);
+            check=Check.ENGINE_DONE;waitComplete(third.generation);
+            check=Check.FINAL_HISTORY;
             if(fullCount()!=assistantBefore+2||historyHas(A))throw new AssertionError("Fresh generation caption failed");
             // Synthetic token and separate operator key must not enter preference values.
             for(Object v:prefs.getAll().values())if(String.valueOf(v).contains(token)||String.valueOf(v).contains(key))
@@ -165,7 +182,7 @@ public final class PhoneiStreamTtsSmoke extends Instrumentation {
         }catch(CapabilityBlocked unavailable){
             result.putString("stream","PHONEI_STREAM_TTS_BLOCKED reason="+unavailable.reason+"\n");
         }catch(Throwable failure){
-            result.putString("stream","PHONEI_STREAM_TTS_FAIL stage="+stage+" type="+failure.getClass().getSimpleName()+"\n");
+            result.putString("stream","PHONEI_STREAM_TTS_FAIL stage="+stage+" type="+failure.getClass().getSimpleName()+" check="+check+"\n");
         }finally{
             if(previous!=null)HttpsURLConnection.setDefaultSSLSocketFactory(previous);
             if(app!=null&&lifecycle!=null)runOnMainSync(()->app.unregisterActivityLifecycleCallbacks(lifecycle));
@@ -181,6 +198,7 @@ public final class PhoneiStreamTtsSmoke extends Instrumentation {
         long generation=-1,started=-1;
         int outstanding;
         boolean inFlight,pendingStop,enginePresent,offlineVoice,captionExact;
+        boolean speaking(){return "SPEAKING".equals(status)&&started>=0&&inFlight&&outstanding>0;}
         boolean stopped(long expected){
             return generation==expected&&"STOPPED".equals(status)&&outstanding==0&&!inFlight&&!pendingStop&&!enginePresent&&started<0;
         }
@@ -191,7 +209,9 @@ public final class PhoneiStreamTtsSmoke extends Instrumentation {
     private static Object call(Object o,String name)throws Exception{
         Method m=o.getClass().getDeclaredMethod(name);m.setAccessible(true);return m.invoke(o);
     }
-    private Snapshot snapshot()throws Exception {
+    private Snapshot snapshot()throws Exception{return snapshot(false,false);}
+
+    private Snapshot snapshot(boolean verifyStartedVoice,boolean verifyCaption)throws Exception {
         AtomicReference<Snapshot> result=new AtomicReference<>();
         AtomicReference<Throwable> failure=new AtomicReference<>();
         runOnMainSync(()->{
@@ -212,17 +232,20 @@ public final class PhoneiStreamTtsSmoke extends Instrumentation {
                 if(engine!=null&&"com.phonei.app.AndroidStreamingTtsEngine".equals(engine.getClass().getName())){
                     Object actual=value(engine,"tts");
                     out.enginePresent=actual instanceof TextToSpeech;
-                    if(out.enginePresent){
+                    // Query the platform voice only after the real start callback.
+                    if(verifyStartedVoice&&out.enginePresent&&out.speaking()){
                         Voice voice=((TextToSpeech)actual).getVoice();
                         out.offlineVoice=voice!=null&&!voice.isNetworkConnectionRequired()
                             &&"en".equals(voice.getLocale().getLanguage())&&voice.getFeatures()!=null
                             &&!voice.getFeatures().contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED);
                     }
                 }
-                Object body=value(activity,"streamBody");
+                Object body=verifyCaption?value(activity,"streamBody"):null;
                 if(body instanceof TextView){
-                    TextView v=(TextView)body;Rect visible=new Rect();
-                    out.captionExact=A.contentEquals(v.getText())&&v.isShown()&&v.getGlobalVisibleRect(visible)&&!visible.isEmpty();
+                    TextView caption=(TextView)body;
+                    Rect bounds=new Rect();
+                    out.captionExact=A.contentEquals(caption.getText())&&caption.isShown()
+                        &&caption.getGlobalVisibleRect(bounds)&&!bounds.isEmpty();
                 }
                 result.set(out);
             }catch(Throwable e){failure.set(e);}
@@ -230,14 +253,13 @@ public final class PhoneiStreamTtsSmoke extends Instrumentation {
         if(failure.get()!=null)throw new AssertionError("Actual TTS observation failed",failure.get());
         return result.get();
     }
-    private Snapshot awaitStarted(long after,boolean prefixExpected)throws Exception{
+    private Snapshot awaitStarted(long after)throws Exception{
         long until=SystemClock.uptimeMillis()+8500;
         while(SystemClock.uptimeMillis()<until){
-            Snapshot s=snapshot();
+            Snapshot s=snapshot(true,false);
             if("NO_OFFLINE_VOICE".equals(s.status))throw new CapabilityBlocked("NO_OFFLINE_VOICE");
             if("INIT_FAILED".equals(s.status))throw new CapabilityBlocked("ENGINE_INIT_UNAVAILABLE");
-            if(s.generation>after&&"SPEAKING".equals(s.status)&&s.started>=0&&s.inFlight&&s.outstanding>0
-                &&s.enginePresent&&s.offlineVoice&&(!prefixExpected||(s.captionExact&&contains(root(),A)))){
+            if(s.generation>after&&s.speaking()&&s.enginePresent&&s.offlineVoice){
                 // Player.startedAt changes only from the accepted real engine onStart callback.
                 return s;
             }
@@ -246,6 +268,17 @@ public final class PhoneiStreamTtsSmoke extends Instrumentation {
             SystemClock.sleep(60);
         }
         throw new AssertionError("Actual offline TTS onStart not observed");
+    }
+    private void awaitVisiblePrefix()throws Exception{
+        // A rendered caption and an Android onStart callback can settle on
+        // different frames. Verify the exact visible text while the fixture
+        // is still holding the terminal response.
+        long until=SystemClock.uptimeMillis()+2500;
+        while(SystemClock.uptimeMillis()<until){
+            if(snapshot(false,true).captionExact)return;
+            SystemClock.sleep(60);
+        }
+        throw new AssertionError("Exact provisional caption was not visible");
     }
     private void waitComplete(long expected)throws Exception{
         long until=SystemClock.uptimeMillis()+20000;

@@ -68,7 +68,7 @@ public final class ProviderQaExchange implements DevProviderClient.Exchange {
         try{
             c.setRequestMethod(request.method());c.setRequestProperty("X-QA-Provider-Origin",host);c.setRequestProperty("X-QA-Mode",activeMode);
             for(String name:request.headers().names())c.setRequestProperty(name,request.header(name));
-            if("timeout".equals(activeMode))c.setReadTimeout(200);
+            if("timeout".equals(activeMode))c.setReadTimeout(2000);
             if("cancel".equals(activeMode))c.setReadTimeout(12000);
             if(stopped.get())throw new IOException("Cancelled fixture");
             if(request.body()!=null){

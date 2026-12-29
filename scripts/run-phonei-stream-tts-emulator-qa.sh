@@ -61,7 +61,27 @@ status=0
 adb shell am instrument -w -r "$TEST" >"$tmp/qa.log" || status=$?
 # Fixed synthetic markers only. A missing offline engine is explicitly BLOCKED, not green.
 pass_marker='PHONEI_STREAM_TTS_PASS realTls=true actualEngine=true offlineVoice=true startBeforeTerminal=true doneCallbacks=true stopAcknowledged=true noStaleState=true freshGeneration=true captionExact=true calls=3 acousticOutput=NOT_MEASURED'
-failure_pattern='^PHONEI_STREAM_TTS_FAIL stage=(startup|fixture ready|gateway launcher|gateway open AI|gateway open credentials|gateway enter endpoint|gateway enter token|gateway save credential|gateway enable live toggle|gateway return chat|TTS review not sent|TTS start before terminal|TTS complete input and done callbacks|TTS actual Stop while speaking|TTS fresh generation) type=[A-Za-z][A-Za-z0-9_$]{0,80}$'
+failure_pattern='^PHONEI_STREAM_TTS_FAIL stage=(startup|fixture ready|gateway launcher|gateway open AI|gateway open credentials|gateway enter endpoint|gateway enter token|gateway save credential|gateway enable live toggle|gateway return chat|TTS review not sent|TTS start before terminal|TTS complete input and done callbacks|TTS actual Stop while speaking|TTS fresh generation) type=[A-Za-z][A-Za-z0-9_$]{0,80}( check=(NONE|STOP_CONTROL|ENGINE_START|PREFIX_CAPTION|UPSTREAM_HELD|PROVISIONAL_HISTORY|RELEASE|FINAL_CAPTION|UPSTREAM_IDLE|ENGINE_DONE|FINAL_HISTORY|STOP_ACTION|ENGINE_STOP))?$'
+blocked_pattern='^PHONEI_STREAM_TTS_BLOCKED reason=(NO_OFFLINE_VOICE|ENGINE_INIT_UNAVAILABLE)$'
+tr -d '\r' <"$tmp/qa.log" | sed 's/^INSTRUMENTATION_RESULT: stream=//' >"$tmp/normalized.log"
+pass_count=$(grep -Fxc "$pass_marker" "$tmp/normalized.log" || true)
+fail_count=$(grep -Ec "$failure_pattern" "$tmp/normalized.log" || true)
+blocked_count=$(grep -Ec "$blocked_pattern" "$tmp/normalized.log" || true)
+result_count=$(grep -Ec '^INSTRUMENTATION_CODE: -?[0-9]+[[:space:]]*$' "$tmp/normalized.log" || true)
+if [[ "$pass_count" = 1 ]]; then printf '%s\n' "$pass_marker"; fi
+grep -E "$failure_pattern|$blocked_pattern" "$tmp/normalized.log" || true
+grep -E '^INSTRUMENTATION_CODE: -?[0-9]+[[:space:]]*$' "$tmp/normalized.log" || true
+if [[ "$pass_count" = 0 && "$fail_count" = 0 && "$blocked_count" = 0 ]]; then
+    echo 'PHONEI_STREAM_TTS_NO_RECOGNIZED_MARKER'
+    if grep -Fq 'shortMsg=Process crashed' "$tmp/normalized.log"; then echo 'PHONEI_STREAM_TTS_PROCESS_CRASH'; fi
+fi
+test "$status" -eq 0
+test "$pass_count" -eq 1
+test "$fail_count" -eq 0
+test "$blocked_count" -eq 0
+test "$result_count" -eq 1
+grep -Eq '^INSTRUMENTATION_CODE: -1[[:space:]]*$' "$tmp/normalized.log"
+
 blocked_pattern='^PHONEI_STREAM_TTS_BLOCKED reason=(NO_OFFLINE_VOICE|ENGINE_INIT_UNAVAILABLE)$'
 tr -d '\r' <"$tmp/qa.log" | sed 's/^INSTRUMENTATION_RESULT: stream=//' >"$tmp/normalized.log"
 pass_count=$(grep -Fxc "$pass_marker" "$tmp/normalized.log" || true)

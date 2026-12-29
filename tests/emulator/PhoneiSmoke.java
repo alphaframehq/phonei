@@ -31,6 +31,7 @@ public final class PhoneiSmoke extends Instrumentation {
         Bundle result = new Bundle();
         try {
             ui = getUiAutomation();
+            SmokeUiRoots.enableLegacyWindowLookup(ui);
             launch(null);
             verifyNavigation();
             verifyLanguagePhrases();
@@ -49,7 +50,7 @@ public final class PhoneiSmoke extends Instrumentation {
     // for an existing chat/shared/routine. Never choose a hidden obsolete tab.
     private void openHomeWorkspace(String entry){
         expect("Menu");
-        if(find(ui.getRootInActiveWindow(),"Actions",false)!=null){
+        if(find(root(),"Actions",false)!=null){
             tap("Actions");expect("Close");
         }
         tapWithBackScroll(entry);
@@ -103,7 +104,7 @@ public final class PhoneiSmoke extends Instrumentation {
         send("how can I change the brightness","Send ↑");
         expect("Local suggestion");tap("Review");
         expect("Open display settings");expect("Allow once");
-        if(find(ui.getRootInActiveWindow(),"Always allow",false)!=null)
+        if(find(root(),"Always allow",false)!=null)
             throw new AssertionError("Offline suggestion exposed saved approval");
         tap("Cancel");waitPackage(PHONEI);
         send("tell me a fictional story","Send ↑");
@@ -112,17 +113,17 @@ public final class PhoneiSmoke extends Instrumentation {
         expect("Analyze ↑");
         send("how can I change the brightness","Analyze ↑");
         expectContaining("Shared text stays analysis-only.");
-        if(find(ui.getRootInActiveWindow(),"Local suggestion",false)!=null)
+        if(find(root(),"Local suggestion",false)!=null)
             throw new AssertionError("Shared text entered local suggestion review");
         setIntelligenceMode("Smart Auto");
         // Smart Auto must keep deterministic skills local even without a configured AI session.
         send("calculate 5+6*2","Send ↑");expect("5+6*2 = 17");
         send("how can I change the brightness","Send ↑");
         expect("Local suggestion");
-        if(find(ui.getRootInActiveWindow(),"Ask AI instead",false)!=null)
+        if(find(root(),"Ask AI instead",false)!=null)
             throw new AssertionError("Cloud alternative shown without ready session");
         tap("Review");expect("Open display settings");expect("Allow once");
-        if(find(ui.getRootInActiveWindow(),"Always allow",false)!=null)throw new AssertionError("Smart Auto suggestion borrowed saved approval");
+        if(find(root(),"Always allow",false)!=null)throw new AssertionError("Smart Auto suggestion borrowed saved approval");
         tap("Cancel");expect("Send ↑");
         verifyFutureOnlyHistory();
         android.util.Log.i("PhoneiSmoke","Built-in offline and Smart Auto arithmetic, conversion, fresh review, abstention and future-only history assertions passed");
@@ -166,7 +167,7 @@ public final class PhoneiSmoke extends Instrumentation {
         expect("Analyze ↑");
         openHomeWorkspace("Control my phone");tapWithScroll("System settings");
         expect("Finish or discard your shared analysis draft first.");
-        if(find(ui.getRootInActiveWindow(),"Allow once",false)!=null)
+        if(find(root(),"Allow once",false)!=null)
             throw new AssertionError("Shared analysis draft entered Phone shortcut review");
         waitPackage(PHONEI);tap("Chat");expect("Analyze ↑");
         send("Open settings", "Analyze ↑");
@@ -194,8 +195,8 @@ public final class PhoneiSmoke extends Instrumentation {
         setField(0,unsent);
         openHomeWorkspace("Control my phone");tapWithScroll("System settings");
         expect("Open system settings");expect("Allow once");
-        if(find(ui.getRootInActiveWindow(),"Always allow",false)!=null||
-            find(ui.getRootInActiveWindow(),"Replace current draft?",false)!=null)
+        if(find(root(),"Always allow",false)!=null||
+            find(root(),"Replace current draft?",false)!=null)
             throw new AssertionError("Shortcut attempted saved scope or draft replacement");
         tap("Cancel");expect("Cancelled.");waitPackage(PHONEI);expect("Control my phone");
         // Background the real modal without choosing anything, then return. No stale
@@ -210,14 +211,14 @@ public final class PhoneiSmoke extends Instrumentation {
         }
         if(!launcher)throw new AssertionError("Shortcut review did not reach launcher");
         launch(null);waitPackage(PHONEI);expect("Control my phone");
-        if(find(ui.getRootInActiveWindow(),"Allow once",false)!=null)throw new AssertionError("Stale shortcut review survived background");
+        if(find(root(),"Allow once",false)!=null)throw new AssertionError("Stale shortcut review survived background");
         tapWithBackScroll("System settings");expect("Allow once");
         tap("Allow once");waitPackage(SETTINGS);
         if(!ui.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK))throw new AssertionError("Native shortcut back rejected");
         waitPackage(PHONEI);expect("Control my phone");
         expect("Request handed to Android. Check the other app.");
         tap("Chat");expect("Send ↑");List<AccessibilityNodeInfo> fields=new ArrayList<>();
-        collectFields(ui.getRootInActiveWindow(),fields);
+        collectFields(root(),fields);
         if(fields.isEmpty()||!unsent.contentEquals(fields.get(0).getText()))throw new AssertionError("Native shortcut edited unsent draft");
         setField(0,"");
         android.util.Log.i("PhoneiSmoke","Fixed native shortcut reviewed despite saved scope; cancel, Settings handoff and draft intact");
@@ -257,7 +258,7 @@ public final class PhoneiSmoke extends Instrumentation {
         openHomeDrawerItem("New chat");expect("Start a new chat?");tap("Keep current chat");
         openHomeWorkspace("Control my phone");expect("Quick controls");tapWithScroll("System settings");
         expect("Finish or cancel your active routine first.");
-        if(find(ui.getRootInActiveWindow(),"Allow once",false)!=null)throw new AssertionError("Shortcut bypassed active routine");
+        if(find(root(),"Allow once",false)!=null)throw new AssertionError("Shortcut bypassed active routine");
         waitPackage(PHONEI);tap("Chat");
         tapWithScroll("Review next step");
         expect("Open system settings");
@@ -292,7 +293,7 @@ public final class PhoneiSmoke extends Instrumentation {
         expectContaining("Open system settings");
         expectContaining("Repeats an earlier step.");
         expectContaining("Android can hide apps from this check.");
-        if(find(ui.getRootInActiveWindow(),"Allow once",false)!=null||find(ui.getRootInActiveWindow(),"Always allow",false)!=null)
+        if(find(root(),"Allow once",false)!=null||find(root(),"Always allow",false)!=null)
             throw new AssertionError("Dry run exposed an approval");
         tap("Close");waitPackage(PHONEI);
         // The existing routine smoke still separately opens review and explicitly allows the first step.
@@ -421,7 +422,7 @@ public final class PhoneiSmoke extends Instrumentation {
         expectContainingWithBackScroll("This is not a supported local teaching action.");
         send("Open settings","Send ↑");
         expect("Allow once");
-        if(find(ui.getRootInActiveWindow(),"Always allow",false)!=null)
+        if(find(root(),"Always allow",false)!=null)
             throw new AssertionError("Teaching exposed saved approval scope");
         tap("Allow once");returnFromSettings();
         tapWithScroll("Action worked · record step");
@@ -463,14 +464,14 @@ public final class PhoneiSmoke extends Instrumentation {
             waitOrientation(true);
             waitPackage(PHONEI);
             expectContainingWithBackScroll("Teaching stopped when Phonei reopened.");
-            if(find(ui.getRootInActiveWindow(),"Action worked · record step",false)!=null)
+            if(find(root(),"Action worked · record step",false)!=null)
                 throw new AssertionError("Unconfirmed teaching action restored after recreation");
             if(!ui.setRotation(UiAutomation.ROTATION_FREEZE_0))throw new AssertionError("Teaching portrait rejected");
             waitOrientation(false);
         }finally{ui.setRotation(UiAutomation.ROTATION_UNFREEZE);}
         waitPackage(PHONEI);
         expect("Send ↑");
-        if(find(ui.getRootInActiveWindow(),"Action worked · record step",false)!=null)
+        if(find(root(),"Action worked · record step",false)!=null)
             throw new AssertionError("Teaching was replayed on second recreation");
         android.util.Log.i("PhoneiSmoke","Teach by doing assertions passed (no timer/alarm execution)");
     }
@@ -486,7 +487,7 @@ public final class PhoneiSmoke extends Instrumentation {
         tapWithBackScroll(control);
         long deadline=SystemClock.uptimeMillis()+UI_TIMEOUT_MS;
         while(SystemClock.uptimeMillis()<deadline){
-            if(reminderModal(ui.getRootInActiveWindow(),route))return;
+            if(reminderModal(root(),route))return;
             SystemClock.sleep(180);
         }
         throw new AssertionError("Expected settled reminder dialog for "+route);
@@ -494,7 +495,7 @@ public final class PhoneiSmoke extends Instrumentation {
     private void waitReminderClosed(){
         long deadline=SystemClock.uptimeMillis()+UI_TIMEOUT_MS;
         while(SystemClock.uptimeMillis()<deadline){
-            AccessibilityNodeInfo root=ui.getRootInActiveWindow();
+            AccessibilityNodeInfo root=root();
             if(find(root,"Close",false)==null&&find(root,"Remind in 15 minutes",false)==null)return;
             SystemClock.sleep(180);
         }
@@ -505,7 +506,7 @@ public final class PhoneiSmoke extends Instrumentation {
     private AccessibilityNodeInfo expectReminderText(String route,String label,boolean partial){
         long deadline=SystemClock.uptimeMillis()+UI_TIMEOUT_MS;
         while(SystemClock.uptimeMillis()<deadline){
-            AccessibilityNodeInfo root=ui.getRootInActiveWindow();
+            AccessibilityNodeInfo root=root();
             if(reminderModal(root,route)){
                 AccessibilityNodeInfo node=find(root,label,partial);
                 if(node!=null)return node;
@@ -515,7 +516,7 @@ public final class PhoneiSmoke extends Instrumentation {
         throw new AssertionError("Expected "+label+" inside reminder dialog for "+route);
     }
     private void assertReminderNotActive(String route,String message){
-        AccessibilityNodeInfo root=ui.getRootInActiveWindow();
+        AccessibilityNodeInfo root=root();
         if(!reminderModal(root,route)||find(root,"Cancel reminder",false)!=null
                 ||find(root,"Saved reminder:",true)!=null)throw new AssertionError(message+" ("+route+")");
     }
@@ -539,7 +540,7 @@ public final class PhoneiSmoke extends Instrumentation {
     private void expectTaughtRoutineCard(){
         long deadline=SystemClock.uptimeMillis()+UI_TIMEOUT_MS;
         while(SystemClock.uptimeMillis()<deadline){
-            AccessibilityNodeInfo root=ui.getRootInActiveWindow();
+            AccessibilityNodeInfo root=root();
             AccessibilityNodeInfo control=find(root,"Review routine, qa taught settings",false);
             if(control!=null){
                 for(AccessibilityNodeInfo card=control.getParent();card!=null;card=card.getParent()){
@@ -561,7 +562,7 @@ public final class PhoneiSmoke extends Instrumentation {
         long until=SystemClock.uptimeMillis()+UI_TIMEOUT_MS;
         while(SystemClock.uptimeMillis()<until){
             for(String label:labels){
-                AccessibilityNodeInfo node=find(ui.getRootInActiveWindow(),label,false);
+                AccessibilityNodeInfo node=find(root(),label,false);
                 if(node!=null&&tryClick(node))return;
             }
             SystemClock.sleep(180);
@@ -570,7 +571,7 @@ public final class PhoneiSmoke extends Instrumentation {
     }
     private void tapWithBackScroll(String label){
         for(int i=0;i<6;i++){
-            AccessibilityNodeInfo root=ui.getRootInActiveWindow();
+            AccessibilityNodeInfo root=root();
             if(find(root,label,false)!=null){tap(label);return;}
             AccessibilityNodeInfo scroll=findScrollable(root);
             if(scroll!=null)scroll.performAction(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD);
@@ -581,7 +582,7 @@ public final class PhoneiSmoke extends Instrumentation {
     private void waitOrientation(boolean landscape){
         long end=SystemClock.uptimeMillis()+UI_TIMEOUT_MS;
         while(SystemClock.uptimeMillis()<end){
-            AccessibilityNodeInfo root=ui.getRootInActiveWindow();
+            AccessibilityNodeInfo root=root();
             if(root!=null&&PHONEI.contentEquals(root.getPackageName())){
                 android.graphics.Rect rect=new android.graphics.Rect();
                 root.getBoundsInScreen(rect);
@@ -598,7 +599,7 @@ public final class PhoneiSmoke extends Instrumentation {
         String label="Confirmed steps: "+count+" / 5";
         for(int direction:new int[]{AccessibilityNodeInfo.ACTION_SCROLL_FORWARD,AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD}){
             for(int attempt=0;attempt<10;attempt++){
-                AccessibilityNodeInfo root=ui.getRootInActiveWindow();
+                AccessibilityNodeInfo root=root();
                 AccessibilityNodeInfo found=find(root,label,false);
                 if(found!=null){
                     android.graphics.Rect bounds=new android.graphics.Rect();
@@ -620,7 +621,7 @@ public final class PhoneiSmoke extends Instrumentation {
 
     private void expectContainingWithBackScroll(String label){
         for(int i=0;i<6;i++){
-            AccessibilityNodeInfo root=ui.getRootInActiveWindow();
+            AccessibilityNodeInfo root=root();
             if(find(root,label,true)!=null)return;
             AccessibilityNodeInfo scroll=findScrollable(root);
             if(scroll!=null)scroll.performAction(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD);
@@ -655,19 +656,30 @@ public final class PhoneiSmoke extends Instrumentation {
         tap(button);
     }
 
+    private AccessibilityNodeInfo root() {
+        return SmokeUiRoots.interactiveRoot(ui, PHONEI);
+    }
+
     private void setField(int index, String value) {
         long until = SystemClock.uptimeMillis() + UI_TIMEOUT_MS;
+        boolean appRootSeen = false, editorSeen = false;
         while (SystemClock.uptimeMillis() < until) {
-            List<AccessibilityNodeInfo> fields = new ArrayList<>();
-            collectFields(ui.getRootInActiveWindow(), fields);
-            if (fields.size() > index) {
-                Bundle text = new Bundle();
-                text.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value);
-                if (fields.get(index).performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, text)) return;
+            AccessibilityNodeInfo window = root();
+            if (window != null && window.getPackageName() != null && PHONEI.contentEquals(window.getPackageName())) {
+                appRootSeen = true;
+                List<AccessibilityNodeInfo> fields = new ArrayList<>();
+                collectFields(window, fields);
+                if (fields.size() > index) {
+                    editorSeen = true;
+                    Bundle text = new Bundle();
+                    text.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value);
+                    if (fields.get(index).performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, text)) return;
+                }
             }
             SystemClock.sleep(180);
         }
-        throw new AssertionError("Could not enter text into field " + index);
+        throw new AssertionError("Could not enter text into field " + index
+            + " appRootSeen=" + appRootSeen + " editorSeen=" + editorSeen);
     }
 
     private static void collectFields(AccessibilityNodeInfo node, List<AccessibilityNodeInfo> fields) {
@@ -699,7 +711,7 @@ public final class PhoneiSmoke extends Instrumentation {
         boolean found = false;
         while (SystemClock.uptimeMillis() < until) {
             // Re-query after a dialog dismissal or screen rebuild invalidates a node.
-            AccessibilityNodeInfo target = find(ui.getRootInActiveWindow(), label, false);
+            AccessibilityNodeInfo target = find(root(), label, false);
             if (target != null) {
                 found = true;
                 if (tryClick(target)) return;
@@ -711,7 +723,7 @@ public final class PhoneiSmoke extends Instrumentation {
 
     private void tapWithScroll(String label) {
         for (int i = 0; i < 6; i++) {
-            AccessibilityNodeInfo root = ui.getRootInActiveWindow();
+            AccessibilityNodeInfo root = root();
             AccessibilityNodeInfo target = find(root, label, false);
             if (target != null) {
                 tap(label);
@@ -735,7 +747,7 @@ public final class PhoneiSmoke extends Instrumentation {
     private AccessibilityNodeInfo waitNode(String label, boolean partial) {
         long until = SystemClock.uptimeMillis() + UI_TIMEOUT_MS;
         while (SystemClock.uptimeMillis() < until) {
-            AccessibilityNodeInfo node = find(ui.getRootInActiveWindow(), label, partial);
+            AccessibilityNodeInfo node = find(root(), label, partial);
             if (node != null) return node;
             SystemClock.sleep(180);
         }
@@ -773,7 +785,7 @@ public final class PhoneiSmoke extends Instrumentation {
     private String visibleLabels() {
         if (ui == null) return "";
         StringBuilder labels = new StringBuilder();
-        collectLabels(ui.getRootInActiveWindow(), labels);
+        collectLabels(root(), labels);
         return labels.toString();
     }
 

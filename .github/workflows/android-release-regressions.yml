@@ -1,0 +1,66 @@
+name: Android release regressions
+
+on:
+  push:
+    branches: ['work/phonei-production-readiness']
+    paths:
+      - '.github/workflows/android-release-regressions.yml'
+      - 'src/**'
+      - 'tests/emulator/**'
+      - 'tests/streaming/**'
+      - 'scripts/emulator-smoke.sh'
+      - 'scripts/run-phonei-stream-tts-emulator-qa.sh'
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    name: ${{ matrix.label }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: Streaming TTS callbacks twice (API 36)
+            image: '36'
+            script: |
+              bash scripts/emulator-smoke.sh --installed-tts-only
+              PHONEI_INSTALLED_TTS_QA=true bash scripts/run-phonei-stream-tts-emulator-qa.sh "$PWD" "$PWD/tests/streaming/qa_stream_tts_gateway_fixture.py"
+          - label: Minimum Android smoke (API 26)
+            image: '26'
+            script: bash scripts/emulator-smoke.sh
+    env:
+      PHONEI_EXPECTED_EMULATOR_API: ${{ matrix.image }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
+      - name: Allow the runner to access KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-phonei-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          sudo udevadm settle --timeout=15
+          test -r /dev/kvm && test -w /dev/kvm
+      - name: Verify synthetic TTS log parsing
+        if: matrix.image == '36'
+        run: python3 -B tests/streaming/stream-tts-marker-fixture-test.py scripts/run-phonei-stream-tts-emulator-qa.sh
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 36
+          system-image-api-level: ${{ matrix.image }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          enable-hw-keyboard: true
+          script: ${{ matrix.script }}
