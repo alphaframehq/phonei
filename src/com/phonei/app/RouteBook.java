@@ -28,6 +28,28 @@ final class RouteBook {
         if(target!=null && validAlias(text,target))return steps(target);
         return Collections.emptyList();
     }
+    static String suggest(String text,Map<String,String> book){
+        if(!Command.safeCloudCandidate(text)||text.length()>80||Command.parse(text).kind!=Command.Kind.UNKNOWN)return null;
+        String q=Command.normalize(text);
+        if(q.length()<6)return null;
+        String best=null;double top=0,second=0;
+        for(String alias:book.keySet()){
+            if(!validAlias(alias,book.get(alias))||alias.equals(q))continue;
+            double similarity=similarity(q,alias);
+            if(similarity>top){second=top;top=similarity;best=alias;}else if(similarity>second)second=similarity;
+        }
+        return top>=0.72&&top-second>=0.16?best:null;
+    }
+    private static double similarity(String a,String b){
+        java.util.Set<String> x=grams(a),y=grams(b);
+        int n=0;for(String g:x)if(y.contains(g))n++;
+        return 2.0*n/(x.size()+y.size());
+    }
+    private static java.util.Set<String> grams(String s){
+        java.util.Set<String> g=new java.util.HashSet<>();
+        String t=" "+s+" ";for(int i=0;i+2<t.length();i++)g.add(t.substring(i,i+3));
+        return g;
+    }
     static Command resolve(String text,Map<String,String> book){
         Command c=Command.parse(text);
         if(c.kind!=Command.Kind.UNKNOWN)return c;

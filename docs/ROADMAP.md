@@ -5,15 +5,15 @@ Product decisions: cloud AI default with explicit data-sharing control; optional
 | Phase | Deliverable | Status |
 |---|---|---|
 | 0 | Reproducible build, separate Play/Direct debug packages, source and tests | Initial validated builds |
-| 1 | Chat, six categories, adaptive language, local wake word from start | Chat/settings and one-shot speech wake experiment built; dedicated keyword model and tests pending |
+| 1 | Chat, six categories, adaptive language, local wake word from start | Chat/settings, multilingual preference engine, versioned UI packs and foreground personal wake prototype built; production validation pending |
 | 2 | AI gateway, dynamic model routing and analysis | Staging client/gateway built with mock tests; deployment, real provider and production sessions pending |
-| 3 | Independent action validation, device/native integrations | Initial intents and review flow built; contacts and broader integrations pending |
-| 4 | Phone-side browser research | Search/URL/map/weather handoff and share-text analysis built; permitted-page extraction/browser agent pending |
-| 5 | Voice and assistant role | One-shot STT/TTS code built; physical language accuracy, wake detector, assistant role, supported background/screen-off tests pending |
+| 3 | Independent action validation, device/native integrations | Expanded native settings intents and review flow built; broader integrations pending |
+| 4 | Phone-side browser research | Search/URL/map/weather handoff, static public page reader and share-text analysis built; full browser agent pending |
+| 5 | Voice and assistant role | One-shot STT/TTS code built; foreground acoustic template detector built; physical language/keyword accuracy, assistant role, background/screen-off pending |
 | 6 | Advanced automation | Research track; approved device capabilities and user-enable flows only. No bypass of OS safeguards or financial restrictions |
-| 7 | Adaptive language, private memory and corrections | Explicit aliases, optional history and device diagnostics built; semantic learning and memory controls expansion pending |
-| 8 | Verified offline skills, scheduling, teach-by-demonstration | Initial 1–5 step safe routines built; automatic learning, recovery, timers/triggers pending |
-| 9 | Optional local models, mini expert routing and versioned packs | Pending runtime, signed data-pack download/recovery and device benchmarks |
+| 7 | Adaptive language, private memory and corrections | Explicit aliases, local language/action preference learning, similarity-based route suggestions, failure suppression and optional history built; broader semantic learning pending |
+| 8 | Verified offline skills, scheduling, teach-by-demonstration | Initial 1–5 step safe routines and local result feedback built; automatic learning, recovery, timers/triggers pending |
+| 9 | Optional local models, mini expert routing and versioned packs | Fixed catalog UI data packs cache offline; local model runtime, signed expert pack lifecycle and benchmarks pending |
 | 10 | Privacy-preserving collective learning | Pending explicit opt-in, minimal aggregated feedback, poisoning defense, training and evaluation, controlled signed rollout |
 | 11 | Security, cross-device optimization, store release | Pending physical matrix, CI, privacy/reporting requirements, repeatable build and signed distribution |
 

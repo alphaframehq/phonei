@@ -3,13 +3,14 @@ set -eu
 cd "$(dirname "$0")"
 tools="$ANDROID_HOME/build-tools/36.0.0"
 jar="$ANDROID_HOME/platforms/android-36/android.jar"
+python3 scripts/ui_catalog.py --check
 mkdir -p build
 out=$(mktemp -d build/run.XXXXXXXX)
 compile(){
   if [ -n "${ECJ:-}" ]; then java -jar "$ECJ" -1.8 -proc:none "$@"
   else javac -source 8 -target 8 "$@"; fi
 }
-compile -encoding UTF-8 -d "$out/tests" src/com/phonei/app/Command.java src/com/phonei/app/RouteBook.java src/com/phonei/app/WorkflowSession.java CommandTest.java
+compile -encoding UTF-8 -d "$out/tests" src/com/phonei/app/Command.java src/com/phonei/app/LanguageEngine.java src/com/phonei/app/PreferenceProfile.java src/com/phonei/app/WakeFeatures.java src/com/phonei/app/LocalLexicon.java src/com/phonei/app/RouteBook.java src/com/phonei/app/WorkflowSession.java CommandTest.java
 java -cp "$out/tests" com.phonei.app.CommandTest
 compile -encoding UTF-8 -classpath "$jar" -d "$out/classes" src/com/phonei/app/*.java
 "$tools/d8" --min-api 26 --lib "$jar" --output "$out" "$out"/classes/com/phonei/app/*.class
@@ -20,7 +21,7 @@ fi
 for variant in play direct; do
  id=com.phonei.app.dev
  if [ "$variant" = direct ]; then id=com.phonei.app.direct.dev; fi
- "$tools/aapt2" link -I "$jar" --manifest AndroidManifest.xml --rename-manifest-package "$id" -R "$out/res.zip" -o "$out/$variant.apk"
+ "$tools/aapt2" link -I "$jar" --manifest AndroidManifest.xml --rename-manifest-package "$id" -A assets -R "$out/res.zip" -o "$out/$variant.apk"
  (cd "$out" && zip -q "$variant.apk" classes.dex)
  "$tools/zipalign" -f 4 "$out/$variant.apk" "$out/aligned.apk"
  "$tools/apksigner" sign --ks build/debug.jks --ks-pass pass:android --out "build/$variant.apk" "$out/aligned.apk"

@@ -33,7 +33,7 @@ final class CloudClient implements AutoCloseable {
             String result; boolean ok=false;
             try{
                 if(!validEndpoint(base))throw new IOException("Invalid server");
-                if(!operation.matches("route|analyze|respond"))throw new IOException("Invalid operation");
+                if(!operation.matches("route|analyze|respond|localize"))throw new IOException("Invalid operation");
                 URL url=new URL(base.replaceFirst("/$","")+"/v1/ai/"+operation);
                 connection=(HttpsURLConnection)url.openConnection();
                 active=connection;

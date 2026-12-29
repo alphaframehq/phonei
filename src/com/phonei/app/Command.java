@@ -4,7 +4,7 @@ import java.util.Locale;
 import java.util.regex.*;
 
 final class Command {
-    enum Kind { ALARM, TIMER, WIFI, CALCULATOR, BLUETOOTH, SETTINGS, CAMERA, SEARCH, URL, MAP, WEATHER, DIAL, SMS, CANCEL, UNKNOWN }
+    enum Kind { ALARM, TIMER, WIFI, CALCULATOR, BLUETOOTH, SETTINGS, DISPLAY, SOUND, BATTERY, NOTIFICATIONS, STORAGE, DATE_TIME, DATA_USAGE, CAMERA, SEARCH, URL, READ_URL, MAP, WEATHER, DIAL, SMS, CANCEL, UNKNOWN }
     final Kind kind;
     final int value;
     final String arg;
@@ -16,7 +16,9 @@ final class Command {
         if(raw==null) return "";
         String s=raw.trim().toLowerCase(Locale.ROOT).replaceAll("\\s+", " ")
             .replaceFirst("^(?:hey phonei|हे फोनी)[, ]+", "").replaceFirst("[.!।]+$", "");
-        for(int i=0;i<10;i++) s=s.replace((char)('०'+i),(char)('0'+i));
+        StringBuilder digits=new StringBuilder();
+        for(int i=0;i<s.length();i++){char c=s.charAt(i);int digit=Character.digit(c,10);digits.append(digit>=0?(char)('0'+digit):c);}
+        s=java.text.Normalizer.normalize(digits.toString(),java.text.Normalizer.Form.NFC);
         return s;
     }
     private static final Pattern CLOCK = Pattern.compile(
@@ -30,11 +32,19 @@ final class Command {
     static Command parse(String text) {
         if(text==null || text.length()>2000)return unknown();
         String s=normalize(text);
+        Command localized=LocalLexicon.match(s);if(localized!=null)return localized;
         if(s.matches("cancel|stop|रुको|ruko|cancel karo")) return new Command(Kind.CANCEL,0);
         if(s.matches("(?:open )?(?:wi-fi|wifi|वाईफाई|वाई-फाई) settings(?: kholo| खोलो)?")) return new Command(Kind.WIFI,0);
         if(s.matches("(?:open )?(?:calculator|कैलकुलेटर)(?: kholo| खोलो)?")) return new Command(Kind.CALCULATOR,0);
         if(s.matches("(?:open )?(?:bluetooth|bt|ब्लूटूथ) settings(?: kholo| खोलो)?")) return new Command(Kind.BLUETOOTH,0);
         if(s.matches("(?:open )?(?:settings|सेटिंग्स)(?: kholo| खोलो)?")) return new Command(Kind.SETTINGS,0);
+        if(s.matches("(?:open )?(?:display|screen) settings(?: kholo| खोलो)?|डिस्प्ले सेटिंग्स खोलो"))return new Command(Kind.DISPLAY,0);
+        if(s.matches("(?:open )?(?:sound|volume) settings(?: kholo| खोलो)?|आवाज़ सेटिंग्स खोलो"))return new Command(Kind.SOUND,0);
+        if(s.matches("(?:open )?battery settings(?: kholo| खोलो)?|बैटरी सेटिंग्स खोलो"))return new Command(Kind.BATTERY,0);
+        if(s.matches("(?:open )?notification settings(?: kholo| खोलो)?|नोटिफिकेशन सेटिंग्स खोलो"))return new Command(Kind.NOTIFICATIONS,0);
+        if(s.matches("(?:open )?storage settings(?: kholo| खोलो)?|स्टोरेज सेटिंग्स खोलो"))return new Command(Kind.STORAGE,0);
+        if(s.matches("(?:open )?(?:date and time|date time) settings(?: kholo| खोलो)?|समय सेटिंग्स खोलो"))return new Command(Kind.DATE_TIME,0);
+        if(s.matches("(?:open )?(?:data usage|mobile data) settings(?: kholo| खोलो)?|डेटा सेटिंग्स खोलो"))return new Command(Kind.DATA_USAGE,0);
         if(s.matches("(?:open )?(?:camera|कैमरा)(?: kholo| खोलो)?")) return new Command(Kind.CAMERA,0);
         if(s.matches("(?:open )?(?:weather|मौसम)(?: app| kholo| खोलो)?")) return new Command(Kind.WEATHER,0);
         String raw=text.trim().replaceFirst("(?i)^(?:hey phonei|हे फोनी)[, ]+","");
@@ -42,6 +52,8 @@ final class Command {
         if(sms.matches()){String n=phone(sms.group(1));if(!n.isEmpty())return new Command(Kind.SMS,0,n,sms.group(2));}
         Matcher d=DIAL.matcher(s);
         if(d.matches()){String n=phone(d.group(1));if(!n.isEmpty())return new Command(Kind.DIAL,n);}
+        Matcher read=Pattern.compile("(?i)^read (https://[^\\s]+)$").matcher(raw);
+        if(read.matches()&&safeWebUrl(read.group(1)))return new Command(Kind.READ_URL,read.group(1));
         Matcher url=Pattern.compile("(?i)^open (https://[^\\s]+)$").matcher(raw);
         if(url.matches()&&safeWebUrl(url.group(1)))return new Command(Kind.URL,url.group(1));
         Matcher search=Pattern.compile("(?is)^(?:search(?: for)?|google|सर्च) (.{1,400})$").matcher(raw);
@@ -82,7 +94,7 @@ final class Command {
     }
     static boolean reusable(Command c){
         switch(c.kind){
-            case ALARM: case TIMER: case WIFI: case BLUETOOTH: case CALCULATOR: case SETTINGS: case CAMERA: case WEATHER: return true;
+            case ALARM: case TIMER: case WIFI: case BLUETOOTH: case CALCULATOR: case SETTINGS: case DISPLAY: case SOUND: case BATTERY: case NOTIFICATIONS: case STORAGE: case DATE_TIME: case DATA_USAGE: case CAMERA: case WEATHER: return true;
             default:return false;
         }
     }

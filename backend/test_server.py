@@ -4,12 +4,15 @@ import unittest
 from http.client import HTTPConnection
 from http.server import ThreadingHTTPServer
 from uuid import uuid4
-from server import Budget, CompatibleProvider, InputError, ProviderError, handler_for, validate_request
+from server import Budget, CompatibleProvider, InputError, ProviderError, handler_for, validate_request, CATALOG, LANGUAGE_NAMES, validate_translations
 
 TOKEN = "test-only-long-mock-access-token"
 
 class Fake:
     def __init__(self): self.calls = []
+    def localize(self,chunk,language):
+        self.calls.append(("localize",chunk,language))
+        return json.dumps({k:"Localized "+v for k,v in chunk.items()})
     def complete(self, role, text, language):
         self.calls.append((role, text, language))
         if text == "fail provider": raise ProviderError()
@@ -58,6 +61,29 @@ class GatewayTest(unittest.TestCase):
     def test_provider_error_no_retry(self):
         p=self.payload("fail provider");self.assertEqual(self.request(body=p)[0],502)
         self.assertEqual(self.request(body=p)[0],409);self.assertEqual(len(self.fake.calls),1)
+    def test_named_languages(self):
+        for lang in LANGUAGE_NAMES:
+            p=self.payload();p["language"]=lang
+            self.assertEqual(validate_request(p)[1],lang)
+        p=self.payload();p["language"]="made-up"
+        with self.assertRaises(InputError):validate_request(p)
+    def test_unicode_sensitive(self):
+        self.assertEqual(self.request(body=self.payload("code ১২৩৪৫৬"))[0],400)
+    def test_localization_fixed_catalog(self):
+        p=self.payload(CATALOG["version"]+":0");p["language"]="ta"
+        status,body=self.request("/v1/ai/localize",p);self.assertEqual(status,200)
+        self.assertEqual(set(json.loads(body["text"])),set(CATALOG["chunks"][0]))
+        self.assertEqual(self.fake.calls[0][1],CATALOG["chunks"][0])
+        p["request_id"]=str(uuid4());p["text"]="arbitrary model prompt"
+        self.assertEqual(self.request("/v1/ai/localize",p)[0],400)
+        p["text"]=CATALOG["version"]+":99"
+        self.assertEqual(self.request("/v1/ai/localize",p)[0],400)
+        self.assertEqual(len(self.fake.calls),1)
+    def test_localization_rejects_bad_data(self):
+        chunk={"id":"Read"}
+        for answer in ['{}','{"id":false}','{"id":"ok","extra":"x"}','{"id":"\\u202Eabc"}','{"id":" "}']:
+            with self.assertRaises(ProviderError):validate_translations(answer,chunk)
+        self.assertEqual(json.loads(validate_translations('{"id":"पढ़ें"}',chunk)),{"id":"पढ़ें"})
     def test_router(self):
         provider=CompatibleProvider("https://example.com/v1","test","main","fast","analysis")
         self.assertEqual(provider.pick_model("route","hello"),"fast")

@@ -1,24 +1,26 @@
-# Phonei Android + AI gateway · v0.2 dev
+# Phonei Android + AI gateway · v0.3 dev
 
-Voice-first Android assistant. Phonei's cloud gateway handles text intelligence only. The Android device owns execution, permissions, local history and reusable commands. Optional local models and dedicated always-on wake recognition remain upcoming milestones.
+Voice-first, device-first Android assistant. The cloud gateway handles text intelligence and fixed UI localization only. The device owns execution, permissions, local history, learned routes, preferences, voice and web requests.
 
-## What's implemented
-- Native chat screen, system/light/dark themes, English/Hindi UI selection, local history opt-in and six functional settings sections.
-- Deterministic Hindi/Hinglish/English commands: alarm, timer, calculator, Wi-Fi/Bluetooth settings, system settings, camera, search, HTTPS website, maps, weather search, dialer and SMS composer.
-- Teach Phonei: explicit phrase aliases and up to five validated local routine steps. Each step needs review and user result confirmation; no automatic replay after crash or restart.
-- Share selected plain text from other apps into Phonei for **analysis only**. Search/weather launch on the device. Web result extraction/headless browser is not implemented.
-- Supported on-device speech recognition, language selection and optional installed non-network TTS. The Hey Phonei test uses two one-shot foreground speech sessions; dedicated continuous wake detection is not yet implemented.
-- Authenticated, HTTPS-only configurable staging AI client and Python AI gateway with fast/main/analysis model routing, prompt limits, in-memory quota/deduplication and mocked integration tests. Provider reply text cannot execute Android actions.
+## Implemented in this batch
+- Native chat, 6 functional settings categories, system/light/dark themes, separate app UI/AI reply/voice languages. English and Hindi UI built in; Hinglish uses mixed Roman Hindi/English labels. 14 explicit languages plus Auto; 11 additional UI locales use versioned AI-translated data-only packs, explicitly downloaded through a configured gateway. Cached packs work offline; English fallback before installation. System dialogs and some technical labels retain OS/English text.
+- Local language/script heuristics; Android 14+ recognition language detection/switch requests when the installed on-device service supports them. Optional installed non-network TTS. Auto reply mode asks the model to match the latest prompt; explicit language overrides available.
+- Local adaptive preference profile: bounded votes for language and frequent safe actions; stable preferences influence Auto UI/voice and show a suggested shortcut. No raw text or learning telemetry uploaded. Reset/disable under Memory & learning. Fuzzy taught-route matching suggests only; repeated user-confirmed routine failures suppress fuzzy suggestions, not explicitly taught routes.
+- Deterministic English/Hindi/Hinglish commands and a small exact regional-language grammar: camera, calculator, settings, weather and cancel in supported Indian scripts. Alarm/timer, Wi-Fi/Bluetooth, display, sound, battery, Phonei notification, storage, date/time, data usage, search, HTTPS link, maps, dialer and SMS composer. All actions use native Android handoffs with review.
+- Teach phrases and 1–5 step offline routines; review every step and explicitly confirm its result. No automatic replay after restart. No AI-generated executable actions.
+- `read https://example.org` fetches one approved static public HTTPS text/HTML document on the phone network. Bounded plain-text preview; no scripts, login, cookies intentionally supplied by Phonei, resources or redirects. Public-host checks are best-effort; this is not a full browser, anti-bot workaround or authenticated browsing agent. Selected prefix can be prepared for AI analysis after separate user consent. Shared text and reader content never enter the action parser.
+- Personal wake prototype: enroll three acoustic feature samples, then tap Hey Phonei for a bounded (60-second) foreground template detector. No raw audio retained. On match, supported on-device one-shot speech recognition opens a transcript for review. No speaker authentication, production accuracy, background/screen-off availability or physical-device verification claimed.
+- Authenticated HTTPS staging AI client and Python gateway with fast/main/analysis routing, fixed-catalog localization, input limits, in-memory quota/deduplication and mocked tests. Provider secrets stay server-side.
 
-Play and Direct are separate debug application IDs with the same capabilities in this milestone. No accessibility automation, ADB provisioning, notification access, hidden background recording, payment automation, or security-setting bypass. No public server or API credentials have been provisioned.
+Play and Direct have separate debug package IDs and the same current capabilities. No accessibility automation, ADB provisioning, notification reading, hidden recording, payment automation or security bypass. No public backend or live provider credentials provisioned.
 
-## Android build
-JDK 17 or 21, Android SDK platform 36, build-tools 36.0.0, zip and Bash. Set ANDROID_HOME and run `bash build.sh`. The script runs pure Java tests, compiles both variants, signs them with a local disposable development key and verifies the resulting APKs and permissions. Output: build/play.apk and build/direct.apk. Preserve the debug key locally across test updates; use separate protected release signing for production.
+## Build
+JDK 17/21, Android SDK 36, build-tools 36.0.0, ZIP, Python 3 and Bash. Run `bash build.sh` with ANDROID_HOME set. Outputs build/play.apk and build/direct.apk. The script runs pure Java regression checks, verifies the generated UI catalog, compiles, signs with a local development key and verifies permissions/signatures. Minimum Android 8 (API 26); runtime features vary by device. Keep release keys separate.
 
-APK minimum Android 8 (API 26); voice availability is checked at runtime. Neither build minimum nor successful compilation certifies all devices.
+Run `python3 scripts/ui_catalog.py` after edits to literal UI labels; `--check` verifies the committed catalog. Deploy the same version of assets/ui_catalog.json with backend/server.py.
 
 ## AI server
-See [backend setup and tests](backend/README.md). `cd backend && python3 -m unittest -v`. Staging access token is temporary in the Android app; vendor keys stay on the developer's server. Real provider calls are not covered by mocked tests. Use a real HTTPS reverse proxy and staging credentials before connecting the app. Public account-free access requires a proper per-install session/quotas implementation first.
+See [backend setup](backend/README.md). Tests: `cd backend && python3 -m unittest -v`. Language packs require real provider support and calls; validated against fakes only. Default offline commands do not require a model. Public account-free access requires revocable sessions, durable quotas and abuse controls.
 
-## Evidence and roadmap
-See [cross-device verification checklist](docs/TEST-MATRIX.md) and [12-phase roadmap](docs/ROADMAP.md). Build and pure logic tests do not substitute for physical verification. Development is batched into tested commits, with no per-task PRs.
+## Remaining release engineering
+[Verification matrix](docs/TEST-MATRIX.md) and [12-phase roadmap](docs/ROADMAP.md). Local model weights/runtime, reliable always-on keyword model, phone-side full browser research agent, opt-in collective training with privacy/poisoning controls, production hosting/session auth, OEM physical testing and release signing are pending. Batch development; no PR flood.

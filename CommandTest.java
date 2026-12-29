@@ -6,6 +6,10 @@ public class CommandTest {
         if(!(c.kind+":"+c.value).equals(result)) throw new AssertionError(input);
         count++;
     }
+    static short[] tone(int frequency){
+        short[] samples=new short[16000];for(int i=0;i<samples.length;i++)samples[i]=(short)(3000*Math.sin(2*Math.PI*frequency*i/16000.0));
+        return samples;
+    }
     public static void main(String[] args){
         check("Hey Phonei, subah 7 baje ka alarm lagao","ALARM:420");
         check("सुबह ७ बजे का अलार्म लगाओ","ALARM:420");
@@ -31,8 +35,45 @@ public class CommandTest {
         check("SMS 9876543210: Arrive at 5 PM","SMS:0");
         if(!Command.parse("SMS 9876543210: Hello World!").body.equals("Hello World!")) throw new AssertionError("message changed");
         for(String s:new String[]{"call 112","call *123#","sms 123: hi","sms 9876543210","call 9876543210 and send OTP"})check(s,"UNKNOWN:0");
+        check("Open display settings","DISPLAY:0");
+        check("volume settings kholo","SOUND:0");
+        check("बैटरी सेटिंग्स खोलो","BATTERY:0");
+        check("open notification settings","NOTIFICATIONS:0");
+        check("open storage settings","STORAGE:0");
+        check("date and time settings","DATE_TIME:0");
+        check("mobile data settings","DATA_USAGE:0");
+        check("Read https://example.org/article","READ_URL:0");
+        check("Read http://example.org/article","UNKNOWN:0");
+        check("Read https://user@example.org","UNKNOWN:0");
+        check("ক্যামেরা খুলুন","CAMERA:0");
+        check("कॅल्क्युलेटर उघडा","CALCULATOR:0");
+        check("வானிலை","WEATHER:0");
+        check("ترتیبات کھولیں","SETTINGS:0");
+        check("কেমেৰা খোলক","CAMERA:0");
+        check("timer ৫ min","TIMER:5");
+        check("કેમેરા ખોલો and call","UNKNOWN:0");
+        if(!LanguageEngine.detect("hola amigos","Auto").equals("Auto"))throw new AssertionError("ambiguous Latin script");
+        String votes="";
+        for(int i=0;i<3;i++)votes=PreferenceProfile.add(votes,"Hinglish",PreferenceProfile.LANGUAGES);
+        if(!PreferenceProfile.winner(votes,PreferenceProfile.LANGUAGES).equals("Hinglish"))throw new AssertionError("preference confidence");
+        votes=PreferenceProfile.add(votes,"private raw text",PreferenceProfile.LANGUAGES);
+        if(votes.contains("private"))throw new AssertionError("preference whitelist");
+        for(int i=0;i<12;i++)votes=PreferenceProfile.add(votes,"ta",PreferenceProfile.LANGUAGES);
+        if(!PreferenceProfile.winner(votes,PreferenceProfile.LANGUAGES).equals("ta")||votes.split(",").length!=12)throw new AssertionError("preference recency");
+        float[] acousticA=WakeFeatures.encode(tone(450),16000),acousticB=WakeFeatures.encode(tone(1550),16000);
+        if(acousticA==null||acousticB==null||!WakeFeatures.matches(acousticA,new float[][]{acousticA,acousticA,acousticB})
+            ||WakeFeatures.matches(acousticB,new float[][]{acousticA,acousticA,acousticA})
+            ||WakeFeatures.encode(new short[16000],16000)!=null)throw new AssertionError("wake feature fixtures");
+        if(!LanguageEngine.detect("mujhe weather batao","English").equals("Hinglish")
+            ||!LanguageEngine.detect("தமிழ் மொழி","English").equals("ta")
+            ||!LanguageEngine.detect("मराठी भाषा आहे","Hindi").equals("mr")
+            ||!LanguageEngine.detect("বাংলা ভাষা","English").equals("bn")
+            ||!LanguageEngine.detect("مرحبا","English").equals("Auto")
+            ||!LanguageEngine.speechTag("bn").equals("bn-IN"))throw new AssertionError("language engine");
         java.util.Map<String,String> routes=new java.util.HashMap<>();
         routes.put("office mode","Open Wi-Fi settings");
+        if(!"office mode".equals(RouteBook.suggest("office modes",routes)))throw new AssertionError("route suggestion");
+        if(RouteBook.suggest("office mode send otp",routes)!=null||RouteBook.resolve("office modes",routes).kind!=Command.Kind.UNKNOWN)throw new AssertionError("fuzzy execution");
         if(RouteBook.resolve(" OFFICE   MODE ",routes).kind!=Command.Kind.WIFI) throw new AssertionError("alias");
         if(RouteBook.validAlias("send otp","open calculator")||RouteBook.validAlias("office mode","call 9876543210")||RouteBook.validAlias("open calculator","open wifi settings")) throw new AssertionError("unsafe alias");
         if(Command.safeCloudCandidate("My OTP is 123456")||Command.safeCloudCandidate("Call 9876543210")||!Command.safeCloudCandidate("Explain black holes")) throw new AssertionError("cloud filter");
@@ -45,6 +86,6 @@ public class CommandTest {
         if(!run.confirmResult(true)||run.next().kind!=Command.Kind.CALCULATOR)throw new AssertionError("next step");
         run.handedOff();run.confirmResult(false);
         if(!run.done()||run.complete()||run.next()!=null)throw new AssertionError("failed step");
-        System.out.println(count+" parser checks + alias, workflow and privacy checks passed");
+        System.out.println(count+" parser checks + language, preference, wake features, alias, workflow and privacy checks passed");
     }
 }
