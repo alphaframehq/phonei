@@ -4,7 +4,11 @@ This service accepts text for three AI roles and a bounded fixed-public-UI local
 Requires Python 3.10+. Set these secrets through your server's environment or secret manager:
 - PHONEI_PROVIDER_BASE — a fixed HTTPS Chat Completions-compatible base URL, including its API version path (e.g. /v1).
 - PHONEI_PROVIDER_KEY — the provider's secret.
-- PHONEI_MAIN_MODEL — model identifier. Optionally PHONEI_FAST_MODEL and PHONEI_ANALYSIS_MODEL.
+- PHONEI_MAIN_MODEL — model identifier. Optionally PHONEI_FAST_MODEL, PHONEI_ANALYSIS_MODEL and PHONEI_LOCALIZE_MODEL.
+- PHONEI_MAIN_PROFILE — operator-selected provider wire profile (default chat_legacy). Optional PHONEI_FAST_PROFILE, PHONEI_ANALYSIS_PROFILE and PHONEI_LOCALIZE_PROFILE inherit the main profile when unset.
+- PHONEI_PROVIDER_TIMEOUT_SECONDS — upstream blocking-operation timeout, 1–20 seconds (default 20); gateway also checks elapsed body-read time.
+- PHONEI_RESPONSE_TOKENS — output token cap for response/routing/analysis, 1–4096 (default 512).
+- PHONEI_LOCALIZATION_TOKENS — output token cap for fixed-catalog localization, 1–8192 (default 4096).
 - PHONEI_ACCESS_TOKEN — randomly generated shared staging access token, at least 24 characters. Ignored when session mode is configured. Do not publish it.
 - PHONEI_DAILY_CALLS — global call cap (default 100). Durable in session mode; process-local in shared staging mode.
 - PHONEI_SESSION_DB — optional absolute pathname for a private SQLite file on persistent local storage. Enables installation sessions and disables the shared staging token.
@@ -86,6 +90,50 @@ shared staging flow and session mode over loopback HTTP, temporary SQLite
 persistence, atomic duplicates, quotas, rotation, revocation, expiry and
 storage failure, with a fake provider. A real HTTPS deployment, live Android
 session onboarding and billed provider behavior have not been verified.
+
+## Provider protocol profiles (explicit operator choice)
+
+All model slots use the same approved HTTPS provider base (include the API
+version path, not the completion endpoint). The operator chooses a model ID
+and profile for each slot; no capabilities are guessed from model names.
+
+| Profile | Path appended to base | Output cap parameter |
+|---|---|---|
+| chat_legacy (default) | /chat/completions | max_tokens |
+| chat_modern | /chat/completions | max_completion_tokens |
+| responses | /responses | max_output_tokens (store=false) |
+
+The fast/main/analysis routing heuristic is unchanged; localization uses its
+configured slot or the main model and profile. These are non-streaming,
+text-only profiles. Chat requires exactly one assistant choice with finish
+reason `stop`; Responses requires completed assistant output text and skips
+reasoning items. Explicit refusal, truncated/incomplete or malformed output,
+unexpected tool calls, duplicate JSON keys and oversized/invalid UTF-8 are
+rejected. The gateway validates the entire serialized UTF-8 success response
+(including JSON framing/escaping) against the Android 65,536-byte limit before
+returning it. The client still receives the existing request_id/text envelope.
+
+One upstream attempt is made per reserved request: no automatic retry, fallback
+or redirect. Upstream timeout maps to a generic 504, rate limiting to 503,
+unusable/refused/truncated results to safe 502 messages; raw provider error
+bodies, keys and reasoning are not forwarded. Failed/uncertain calls still
+consume the original quota/ID, and the same ID cannot be replayed.
+The urllib timeout applies to blocking operations; elapsed time is checked during
+body reads, but DNS/header/socket handling is not a guaranteed hard end-to-end
+deadline. A bounded production transport/reverse-proxy and resource limits
+remain deployment gates. Do not automatically resubmit after ambiguous failures.
+
+Model compatibility and billing/latency/retention are operator verification
+gates, not guaranteed by the protocol profile. Modern reasoning models may use
+hidden tokens toward the cap; an incomplete result is not shown as a finished
+answer. OpenAI Responses `store=false` does not guarantee zero provider retention.
+Use mock transport for development; live HTTPS/provider smoke requires approved
+credentials and spend.
+
+References: [Chat Completions request/response parameters](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create),
+[Responses API](https://developers.openai.com/api/reference/resources/responses/methods/create),
+[provider data controls](https://developers.openai.com/api/docs/guides/your-data),
+[urllib timeout semantics](https://docs.python.org/3/library/urllib.request.html).
 
 ## Conservative sensitive-text guard
 
