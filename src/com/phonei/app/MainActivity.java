@@ -27,6 +27,8 @@ public class MainActivity extends Activity {
     final CloudClient cloud=new CloudClient();
     final PhoneReader reader=new PhoneReader();
     final PersonalWake personalWake=new PersonalWake();
+    final SpeechCapabilityProbe speechCapabilityProbe=new SpeechCapabilityProbe();
+    private AlertDialog speechCapabilityDialog;
     final List<float[]> enrollment=new ArrayList<>();
     boolean capturingWake;
     boolean activeReader;
@@ -53,7 +55,7 @@ public class MainActivity extends Activity {
         @Override public void onReceive(Context context,Intent intent){
             if(!Intent.ACTION_SCREEN_OFF.equals(intent.getAction()))return;
             boolean active=speech!=null||speechSession.handoffPending()||capturingWake;
-            stopSpeech();stopWake();
+            stopSpeech();stopWake();cancelSpeechCapabilityCheck();
             if(active)updateState(tr("Stopped","रोक दिया"));
         }
     };
@@ -193,13 +195,13 @@ public class MainActivity extends Activity {
         if(page.equals("home"))updateState(sharedDraft ? analysisStatus() : modeStatus());
     }
     @Override protected void onPause(){
-        foreground=false;stopSpeech();stopReading();stopWake();cancelPack();cancelReader();unregisterSpeechScreenOff();
+        foreground=false;stopSpeech();stopReading();stopWake();cancelPack();cancelReader();unregisterSpeechScreenOff();cancelSpeechCapabilityCheck();
         if(activeDialog!=null){activeDialog.dismiss();activeDialog=null;}
         if(menuDrawer!=null){menuDrawer.dismiss();menuDrawer=null;}
         // A cloud response may finish after leaving the screen. Cancel and ignore it.
         cancelCloud();persist();super.onPause();
     }
-    @Override protected void onDestroy(){unregisterSpeechScreenOff();cloud.close();reader.close();personalWake.close();stopSpeech();if(tts!=null)tts.shutdown();super.onDestroy();}
+    @Override protected void onDestroy(){unregisterSpeechScreenOff();cancelSpeechCapabilityCheck();cloud.close();reader.close();personalWake.close();stopSpeech();if(tts!=null)tts.shutdown();super.onDestroy();}
     @Override public void onBackPressed(){
         if(!page.equals("home"))backPage();
         else if(capturingWake){stopWake();updateState(tr("Stopped","रोक दिया"));}
@@ -257,7 +259,7 @@ public class MainActivity extends Activity {
     void go(String target){displayPage(navigation.go(target));}
     void displayPage(String target){
         if(!target.equals("home")&&page.equals("home")&&input!=null)draft=input.getText().toString();
-        stopSpeech();stopReading();stopWake();cancelCloud();cancelPack();cancelReader();page=target;
+        stopSpeech();stopReading();stopWake();cancelCloud();cancelPack();cancelReader();cancelSpeechCapabilityCheck();page=target;
         if(target.equals("home"))home();
         else if(target.equals("settings"))settings();
         else if(target.equals("history"))history();
@@ -679,7 +681,7 @@ public class MainActivity extends Activity {
         sw.setOnCheckedChangeListener((v,on)->{store.set(key,on);if(key.equals("personalize")&&!on){store.clearProfile();section(page);}else if(key.equals("historyEnabled")&&!on){store.clearHistory();store.set("currentChat","[]");}else if(key.equals("historyEnabled"))persist();});
     }
     void section(String name){
-        page=name;
+        cancelSpeechCapabilityCheck();page=name;
         switch(name){
             case "appearance":
                 base(tr("Language & appearance","भाषा और रूप"),false);
@@ -693,6 +695,8 @@ public class MainActivity extends Activity {
                 row(tr("Local speech","लोकल स्पीच"),hasOnDeviceSpeech()?tr("On-device recognizer available","ऑन-डिवाइस पहचान उपलब्ध"):tr("Not available on this device. Typing remains available.","इस डिवाइस पर उपलब्ध नहीं। लिखकर उपयोग करें।"),()->{
                     go("home");if(hasOnDeviceSpeech())requestSpeech(false);
                 });
+                row(tr("Check offline speech language","ऑफ़लाइन आवाज़ की भाषा जाँचें"),
+                    tr("Check the selected local language model without recording or downloading.","बिना रिकॉर्डिंग या डाउनलोड के चुनी हुई भाषा का लोकल मॉडल जाँचें।"),()->checkSpeechCapability());
                 boolean trained=PersonalWake.load(store).length==3;
                 WakeLaunchPolicy.Entry wakeEntry=WakeLaunchPolicy.entry(hasOnDeviceSpeech(),trained);
                 if(wakeEntry!=WakeLaunchPolicy.Entry.UNAVAILABLE){
@@ -919,6 +923,63 @@ public class MainActivity extends Activity {
             else if(!local)updateState(tr("On-device speech unavailable. Type your command.","लोकल स्पीच उपलब्ध नहीं। लिखें।"));
             else updateState(tr("Wake listening ended. Tap to retry.","वेक सुनना समाप्त। फिर दबाएँ।"));
         });
+    }
+    private boolean speechCapabilityPageReady(){
+        return foreground&&page.equals("voice")&&getSystemService(PowerManager.class).isInteractive()
+            &&!getSystemService(KeyguardManager.class).isDeviceLocked();
+    }
+    private void cancelSpeechCapabilityCheck(){
+        speechCapabilityProbe.cancel();
+        AlertDialog old=speechCapabilityDialog;
+        speechCapabilityDialog=null;
+        if(old!=null){
+            if(activeDialog==old)activeDialog=null;
+            if(old.isShowing())old.dismiss();
+        }
+    }
+    void checkSpeechCapability(){
+        if(!speechCapabilityPageReady())return;
+        cancelSpeechCapabilityCheck();
+        final String language=speechLanguage(),tag=LanguageEngine.speechTag(language);
+        final View anchor=root;
+        final String prefix=LanguageEngine.name(language)+" · "+tag+"\n\n";
+        final AlertDialog dialog=dialogBuilder()
+            .setTitle(tr("Check offline speech language","ऑफ़लाइन आवाज़ की भाषा जाँचें"))
+            .setMessage(prefix+tr("Checking the local speech model…","लोकल आवाज़ मॉडल जाँच रहे हैं…"))
+            .setNegativeButton(tr("Cancel","रद्द"),null).create();
+        speechCapabilityDialog=dialog;activeDialog=dialog;
+        dialog.setOnDismissListener(d->{
+            if(speechCapabilityDialog==dialog){
+                speechCapabilityDialog=null;
+                if(activeDialog==dialog)activeDialog=null;
+                speechCapabilityProbe.cancel();
+            }
+        });
+        dialog.show();
+        Intent request=new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE,tag);
+        // Only the explicit settings action reaches this capability query. It never arms audio.
+        speechCapabilityProbe.start(this,request,hasOnDeviceSpeech(),result->{
+            if(!speechCapabilityPageReady()||root!=anchor||speechCapabilityDialog!=dialog||activeDialog!=dialog
+                ||!dialog.isShowing()||!tag.equals(LanguageEngine.speechTag(speechLanguage())))return;
+            dialog.setMessage(prefix+speechCapabilityMessage(result.status(tag)));
+            dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setText(tr("Close","बंद करें"));
+        });
+    }
+    private String speechCapabilityMessage(OfflineSpeechCapabilities.State value){
+        switch(value){
+            case INSTALLED:return tr("Local speech model installed for this language. Tap Speak when ready.","इस भाषा का लोकल आवाज़ मॉडल मौजूद है। तैयार होने पर बोलें दबाएँ।");
+            case DOWNLOAD_PENDING:return tr("Language model download is pending. Wait or type your command.","भाषा मॉडल का डाउनलोड लंबित है। प्रतीक्षा करें या कमांड लिखें।");
+            case DOWNLOADABLE:return tr("Local speech model downloadable, not installed. No download was started.","लोकल आवाज़ मॉडल डाउनलोड हो सकता है, अभी मौजूद नहीं है। कोई डाउनलोड शुरू नहीं हुआ।");
+            case ONLINE_ONLY:return tr("Only online speech was reported. Phonei will not use network recognition.","केवल ऑनलाइन आवाज़ पहचान की जानकारी मिली। Phonei नेटवर्क पहचान नहीं करेगा।");
+            case INVALID_LANGUAGE:return tr("This voice language could not be checked. Choose a voice language or type.","इस आवाज़ की भाषा की जाँच नहीं हो पाई। कोई भाषा चुनें या लिखें।");
+            case NOT_REPORTED:return tr("No local speech model was reported for this language. Try another language or type.","इस भाषा का लोकल आवाज़ मॉडल नहीं बताया गया। कोई दूसरी भाषा चुनें या लिखें।");
+            case SUPPORT_UNKNOWN:
+                if(Build.VERSION.SDK_INT<33)return tr("This Android version cannot report individual offline speech models. Try local speech or type.","Android का यह संस्करण अलग-अलग ऑफ़लाइन आवाज़ मॉडल नहीं बता सकता। लोकल आवाज़ आज़माएँ या लिखें।");
+                return tr("Local speech support for this language could not be verified. Try local speech or type.","इस भाषा की लोकल आवाज़ सुविधा सत्यापित नहीं हो पाई। लोकल आवाज़ आज़माएँ या लिखें।");
+            default:return tr("Not available on this device. Typing remains available.","इस डिवाइस पर उपलब्ध नहीं। लिखकर उपयोग करें।");
+        }
     }
     private void registerSpeechScreenOff(){
         if(speechScreenOffRegistered)return;
