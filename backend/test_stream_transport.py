@@ -1,13 +1,14 @@
 """Actual private loopback gateway + synthetic TLS SSE upstream (no external calls)."""
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
-from http.client import HTTPConnection, HTTPSConnection
+from http.client import HTTPConnection
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
 import select
 import socket
 import ssl
+import sys
 import sqlite3
 import tempfile
 import threading
@@ -20,6 +21,7 @@ from admin.test_admin_transport import _ca, _leaf
 from server import CompatibleProvider, handler_for
 from session_store import SessionStore
 from stream_protocol import StreamControl
+from stream_connect import BoundedResolver
 from test_stream_protocol import chunk, event
 
 ROUTE="/v1/ai/respond/stream"
@@ -122,7 +124,14 @@ def upstream_handler(scenario):
 
 
 def start_server(handler, cleanup, tls=None):
-    server=ThreadingHTTPServer(("127.0.0.1",0),handler)
+    class FixtureServer(ThreadingHTTPServer):
+        def handle_error(self,request,client_address):
+            # Expected synthetic TLS/link aborts must not dump socket tracebacks.
+            # Unexpected fixture programming errors still surface normally.
+            if isinstance(sys.exc_info()[1],(BrokenPipeError,ConnectionResetError,ssl.SSLError)):
+                return
+            super().handle_error(request,client_address)
+    server=FixtureServer(("127.0.0.1",0),handler)
     if tls is not None:
         server.socket=tls.wrap_socket(server.socket,server_side=True)
     thread=threading.Thread(target=server.serve_forever,daemon=True)
@@ -159,13 +168,11 @@ class StreamRuntimeTest(unittest.TestCase):
         self.gateway=self.gateway_for(self.provider)
 
     def make_provider(self, **profiles):
-        def connection(host,port,timeout):
-            return HTTPSConnection(host,port,timeout=timeout,context=self.trust)
         defaults={"main_stream_profile":"openai_chat","fast_stream_profile":"openai_chat",
                   "analysis_stream_profile":"openai_chat"}
         defaults.update(profiles)
         return CompatibleProvider(self.base,"fixture-provider-key","fixture-model",
-                                  stream_connection_factory=connection,**defaults)
+                                  stream_tls_context=self.trust,**defaults)
 
     def gateway_for(self,provider,enabled=True,control=StreamControl):
         handler=handler_for(None,provider,None,sessions=self.store,stream_enabled=enabled,
@@ -653,6 +660,54 @@ class StreamRuntimeTest(unittest.TestCase):
         self.assertEqual(result,[(401,{"error":"Access denied"})])
         self.assertFalse(self.store._stream_leases)
         self.assertEqual(self.scenario.calls,1)
+
+    def test_revocation_during_abandoned_dns_lookup_never_opens_upstream(self):
+        started=threading.Event()
+        release_lookup=threading.Event()
+        calls=[]
+        def lookup(host,port,*_):
+            calls.append((host,port))
+            started.set()
+            release_lookup.wait(5)
+            return [(socket.AF_INET,socket.SOCK_STREAM,socket.IPPROTO_TCP,"",("127.0.0.1",port))]
+        resolver=BoundedResolver(max_workers=1,lookup=lookup)
+        provider=self.make_provider(stream_resolver=resolver)
+        gateway=self.gateway_for(provider)
+        result=[]
+        errors=[]
+        def first():
+            try:
+                conn,reply=self.request(gateway=gateway)
+                with closing(conn),closing(reply):
+                    result.append((reply.status,json.loads(reply.read())))
+            except Exception as exc:
+                errors.append(exc)
+        thread=threading.Thread(target=first,daemon=True)
+        thread.start()
+        try:
+            self.assertTrue(started.wait(2))
+            self.store.revoke(self.install)
+            thread.join(3)
+            self.assertFalse(thread.is_alive())
+            self.assertFalse(errors)
+            self.assertEqual(result,[(401,{"error":"Access denied"})])
+            self.assertEqual(self.scenario.calls,0)
+            self.assertEqual(len(calls),1)
+            self.assertFalse(self.store._stream_leases)
+            self.assertFalse(resolver._slots.acquire(blocking=False))
+        finally:
+            release_lookup.set()
+            thread.join(5)
+        deadline=time.monotonic()+2
+        while time.monotonic()<deadline:
+            if resolver._slots.acquire(blocking=False):
+                resolver._slots.release()
+                break
+            time.sleep(0.02)
+        else:
+            self.fail("Bounded resolver slot did not recover")
+        _,replacement=self.store.issue(self.install)
+        self.assertEqual(self.store.status("Bearer "+replacement)["remaining_calls"],9)
 
     def test_nonstream_route_unchanged_and_shared_dedupe(self):
         self.provider.complete=lambda role,text,language:"completed nonstream"

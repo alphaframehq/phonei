@@ -51,8 +51,10 @@ def _reject_constant(_):
 
 
 def read_json(stream, deadline, clock=time.monotonic):
-    """Byte cap and monotonic checks during body reads; urllib's socket timeout
-    remains an inactivity bound, not a guarantee for total DNS/header latency.
+    """Byte cap and monotonic body-read checks independent of transport.
+
+    Production JSON transport separately enforces remaining socket/deadline
+    bounds; an injected test opener alone may provide only inactivity timeout.
     """
     headers = stream.headers
     lengths = headers.get_all("Content-Length", [])

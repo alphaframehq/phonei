@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler
 from http.client import HTTPException
 from urllib.parse import urlsplit
-from urllib.request import Request, build_opener, HTTPRedirectHandler
+from urllib.request import Request
 from urllib.error import HTTPError, URLError
 from uuid import UUID
 
@@ -24,6 +24,7 @@ from stream_protocol import (StreamControl, StreamFault, gateway_frames, MAX_FRA
                              MAX_TEXT_CHARS as STREAM_MAX_TEXT_CHARS, MAX_TEXT_BYTES)
 from stream_transport import ChatUpstream, DisconnectWatch, validate_stream_target
 from gateway_http import BoundedGatewayServer, BoundedHeaders, MAX_CONNECTIONS
+from provider_transport import request_json, validate_json_endpoint, validate_provider_key
 
 MAX_BODY = 16_384
 MAX_CAPABILITIES_RESPONSE = 4096
@@ -97,11 +98,6 @@ def read_request_body(stream, connection, length, limit, *, timeout=REQUEST_BODY
         connection.settimeout(previous)
 
 
-class NoRedirect(HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
-
-
 def validate_origin(base):
     parsed = urlsplit(base)
     if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment:
@@ -163,10 +159,10 @@ class CompatibleProvider:
                  localize_model=None, localize_profile=None, timeout=20,
                  response_tokens=512, localization_tokens=4096,
                  main_stream_profile=None, fast_stream_profile=None, analysis_stream_profile=None,
-                 stream_connection_factory=None):
+                 stream_connection_factory=None, stream_resolver=None, stream_tls_context=None,
+                 nonstream_resolver=None, nonstream_tls_context=None):
         self.base = validate_origin(base)
-        if not key:
-            raise ValueError("Set the provider API key")
+        validate_provider_key(key)
         if not 1 <= timeout <= 20:
             raise ValueError("Provider timeout must be 1–20 seconds")
         if not 1 <= response_tokens <= 4096 or not 1 <= localization_tokens <= 8192:
@@ -179,10 +175,20 @@ class CompatibleProvider:
         self.timeout = timeout
         self.response_tokens = response_tokens
         self.localization_tokens = localization_tokens
-        self.opener = build_opener(NoRedirect)
+        for target in (self.main,self.fast,self.analysis,self.localization):
+            validate_json_endpoint(self.base,target.path)
+        # Explicit fixture-only setter retained for existing isolated protocol
+        # tests. Production always uses the bounded direct JSON transport.
+        self.opener = None
+        self._nonstream_resolver = nonstream_resolver
+        self._nonstream_tls_context = nonstream_tls_context
         self._stream_targets = ((self.main, main_stream_profile), (self.fast, fast_stream_profile),
                                 (self.analysis, analysis_stream_profile))
+        if stream_connection_factory is not None and (stream_resolver is not None or stream_tls_context is not None):
+            raise ValueError("Ambiguous streaming transport fixture")
         self._stream_factory = stream_connection_factory
+        self._stream_resolver = stream_resolver
+        self._stream_tls_context = stream_tls_context
         for target, profile in self._stream_targets:
             if profile is not None:
                 validate_stream_target(self.base,target,profile)
@@ -217,7 +223,8 @@ class CompatibleProvider:
     def prepare_stream(self, selection, text, language, control):
         target, profile = selection
         system = "You are Phonei. " + ROLES["respond"] + " " + LANGUAGES[language] + " Return plain text, not executable commands."
-        options = {} if self._stream_factory is None else {"connection_factory":self._stream_factory}
+        options = {"connection_factory":self._stream_factory,"resolver":self._stream_resolver,
+                   "tls_context":self._stream_tls_context}
         return ChatUpstream(self.base,self.key,target,profile,system,text,self.response_tokens,control,**options)
 
     def pick_model(self, role, text):
@@ -235,7 +242,14 @@ class CompatibleProvider:
         return self._request(self.localization, system, json.dumps(chunk, ensure_ascii=False), self.localization_tokens)
 
     def _request(self, target, system, text, max_tokens):
-        payload = json.dumps(target.payload(system, text, max_tokens)).encode("utf-8")
+        payload = target.payload(system,text,max_tokens)
+        if self.opener is None:
+            parsed=request_json(self.base,target.path,self.key,payload,self.timeout,
+                                resolver=self._nonstream_resolver,tls_context=self._nonstream_tls_context)
+            return target.extract_text(parsed)
+        # Isolated test-injected opener only; no ambient urllib proxy or retry
+        # is configured by the runtime.
+        payload = json.dumps(payload).encode("utf-8")
         request = Request(self.base + target.path, data=payload, method="POST",
                           headers={"Authorization": "Bearer " + self.key, "Content-Type": "application/json"})
         deadline = time.monotonic() + self.timeout
@@ -282,7 +296,7 @@ def handler_for(access_token, provider, budget, *, sessions=None,
         release = budget.release
     else:
         # Intentional mode switch: a stale shared token cannot bypass per-install limits.
-        authorized, reserve, release = sessions.authorized, sessions.reserve, sessions.release
+        authorized = sessions.authorized
 
     class Handler(BoundedHeaders, BaseHTTPRequestHandler):
         server_version = "Phonei/0.3"
@@ -523,20 +537,22 @@ def handler_for(access_token, provider, budget, *, sessions=None,
             if not allowed:
                 self.reply(401, {"error": "Access denied"})
                 return
-            params = self.headers.get_params(header="Content-Type") or [] if streaming else []
-            stream_headers_invalid = streaming and (
+            # Every AI route consumes the same unencoded UTF-8 JSON contract.
+            # Reject ambiguous framing before body parsing, quota or provider selection.
+            params = self.headers.get_params(header="Content-Type") or []
+            ai_headers_invalid = (
                 self.headers.get_all("Expect",[]) or self.headers.get_all("Content-Encoding",[])
                 or len(params)>2 or len(params)==2 and (
                     params[1][0].lower()!="charset" or not isinstance(params[1][1],str)
                     or params[1][1].lower()!="utf-8"))
             if (self.headers.get_all("Transfer-Encoding", []) or
                     len(self.headers.get_all("Content-Type", [])) != 1 or
-                    self.headers.get_content_type() != "application/json" or stream_headers_invalid):
+                    self.headers.get_content_type() != "application/json" or ai_headers_invalid):
                 self.reply(415, {"error": "Expected JSON with Content-Length"})
                 return
             try:
                 lengths = self.headers.get_all("Content-Length", [])
-                if len(lengths) != 1 or not lengths[0].isdigit() or streaming and not lengths[0].isascii():
+                if len(lengths) != 1 or not lengths[0].isascii() or not lengths[0].isdigit():
                     raise InputError("Content-Length required")
                 length = int(lengths[0])
                 if not 0 < length <= MAX_BODY:
@@ -544,19 +560,16 @@ def handler_for(access_token, provider, budget, *, sessions=None,
                     return
                 raw = read_request_body(self.rfile, self.connection, length, MAX_BODY,
                                         timeout=self.body_timeout)
-                if streaming:
-                    def distinct(pairs):
-                        value={}
-                        for key,item in pairs:
-                            if key in value:
-                                raise ValueError("Duplicate JSON key")
-                            value[key]=item
-                        return value
-                    def reject_constant(_):
-                        raise ValueError("Invalid JSON constant")
-                    body=json.loads(raw.decode("utf-8"),object_pairs_hook=distinct,parse_constant=reject_constant)
-                else:
-                    body=json.loads(raw)
+                def distinct(pairs):
+                    value={}
+                    for key,item in pairs:
+                        if key in value:
+                            raise ValueError("Duplicate JSON key")
+                        value[key]=item
+                    return value
+                def reject_constant(_):
+                    raise ValueError("Invalid JSON constant")
+                body=json.loads(raw.decode("utf-8"),object_pairs_hook=distinct,parse_constant=reject_constant)
                 text, language, request_id = validate_request(body,role=="localize")
             except (InputError, ValueError, UnicodeDecodeError, TimeoutError, RecursionError) as exc:
                 self.reply(400, {"error": str(exc) if isinstance(exc, InputError) else "Invalid JSON"})
@@ -570,6 +583,8 @@ def handler_for(access_token, provider, budget, *, sessions=None,
             try:
                 if streaming:
                     status, lease = sessions.reserve_stream(supplied,request_id)
+                elif sessions is not None:
+                    status, lease = sessions.reserve_request(supplied,request_id)
                 else:
                     status = reserve(supplied, request_id)
             except sqlite3.Error:
@@ -614,7 +629,10 @@ def handler_for(access_token, provider, budget, *, sessions=None,
                 status, message = public_error(exc)
                 data = json.dumps({"error": message}, ensure_ascii=False).encode("utf-8")
             finally:
-                release()
+                if sessions is not None:
+                    sessions.release_request(lease)
+                else:
+                    release()
             self.reply_bytes(status, data)
 
     return Handler
@@ -647,7 +665,8 @@ def main():
     if streaming not in ("0","1"):
         raise ValueError("PHONEI_ENABLE_TEXT_STREAMING must be 0 or 1")
     if db:
-        sessions = SessionStore(db, daily, int(os.getenv("PHONEI_INSTALL_DAILY_CALLS", "20")))
+        sessions = SessionStore(db, daily, int(os.getenv("PHONEI_INSTALL_DAILY_CALLS", "20")),
+                                install_parallel=int(os.getenv("PHONEI_INSTALL_PARALLEL_REQUESTS","2")))
         handler = handler_for(None, provider, None, sessions=sessions,
                               invite_activation=activation == "1", invite_attempts=invite_attempts,
                               stream_enabled=streaming=="1")

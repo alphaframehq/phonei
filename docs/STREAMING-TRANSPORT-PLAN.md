@@ -36,8 +36,11 @@ streaming and must not be reported as such.
   result. Release the concurrency lease exactly once after upstream closure,
   before a validated terminal or completed pre-stream error socket write;
   cancellation, EOF and setup failures use the final cleanup fallback. The current `SessionStore` uses transactional SQLite dedupe/quota, a shared
-  process-local global semaphore and one opaque stream lease per durable
-  installation. It is not an implementation of the distributed scheduler below.
+  process-local global semaphore, default combined two-active-request cap per
+  durable installation, and at most one stream within that cap. Exact opaque
+  mode-bound leases preserve the global four-slot default, no waiting queue or
+  quota reservation on rejected admission. It is not an implementation of the
+  distributed scheduler below.
 - Before committing stream headers, map authorization, validation,
   capacity, provider pre-stream HTTP/connection and invalid content-type
   failures to bounded safe HTTP JSON errors. Return `200` and
@@ -136,9 +139,21 @@ recalled, and filesystem I/O/provider billing guarantees remain separate. A vali
 or safe pre-stream failure is sent after the upstream has been closed and its
 lease released; the active stream holds capacity while producing deltas. A stalled downstream
 write has a bounded deadline and may terminate without a deliverable final frame.
-DNS resolution and initial socket establishment still require production hard
-end-to-end deadlines and edge propagation proof; no claim of instant provider
-cancellation or refund. Some providers bill after abort.
+The streaming transport now bounds the request's initial DNS/connect/TLS under
+this same monotonic deadline. A fixed two-slot daemon OS resolver admits no
+waiting queue: an abandoned libc lookup can still occupy a finite slot until
+it returns, but the calling stream stops on its deadline/cancellation. Only the
+first validated numeric endpoint for the trusted fixed origin is attempted;
+nonblocking TCP and verified TLS 1.2+ handshake preserve hostname/SNI and
+HTTP/1.1, with raw/TLS socket registration before blocking provider work.
+Unspecified/multicast or mismatched numeric literal/port results fail closed;
+existing operator-authorized private hybrid destinations remain supported.
+No alternate address, provider or paid retry. The nonstream JSON provider also
+uses the bounded initial connector and a separately configured absolute
+provider I/O timer with remaining socket reads/writes, without ambient proxy
+or automatic retry. Already-admitted nonstream requests still are not recalled
+by a later auth change. Actual production resolver/load policy and external edge propagation remain gates;
+no claim of instant provider cancellation or refund. Some providers bill after abort.
 
 ### Global resource scheduling (future integration, not per-user isolated compute)
 
@@ -161,9 +176,11 @@ request, not automatic replay of a possibly billed call.
 
 For single-VPS process deployment, enforce actual global queue/inflight
 limits across services so voice/streaming cannot starve admin, auth or
-ordinary requests. The present SQLite/session-store global semaphore and one-lease-per-installation
-protect one gateway process; other admitted nonstream work shares global slots.
-They do not provide distributed scheduling or guaranteed tenant fairness. The
+ordinary requests. The present SQLite/session-store global semaphore and combined per-installation
+cap (default two, at most one stream) protect one gateway process; admitted
+nonstream work shares the same global slots. Rejected capacity admissions do not
+consume durable quota; one noisy installation cannot fill the default four slots
+alone. These are local caps, not distributed scheduling or guaranteed tenant fairness. The
 pure service pool policy is not a running scheduler. For replicas, use shared transactional lease/quota/dedupe and
 pool-health state, tenant isolation, bounded lease/fencing/expiry and
 idempotent release/reconciliation; a lease expiry or node crash is not
@@ -188,8 +205,9 @@ inheritance or automatic model reroute. Missing selected slot returns 422 before
 quota/provider work. Only the canonical OpenRouter base `https://openrouter.ai/api/v1`
 can use its profile, with fallback disabled and required parameters; unrelated
 compatible providers are not proven merely by configuring them. The actual
-upstream uses verified HTTPS, explicit no redirects/automatic fallback, identity
-encoding and SSE Content-Type/framing validation before downstream HTTP 200:
+upstream uses verified HTTPS, a single bounded numeric connection attempt,
+explicit no redirects/automatic fallback, identity encoding and SSE
+Content-Type/framing validation before downstream HTTP 200:
 
 - OpenAI Chat: explicit `stream:true`, one choice, approved existing
   legacy/modern token cap profile. SSE data-only text from assistant
@@ -267,13 +285,22 @@ failure, bound enforcement reserving terminal, source closure before
 terminal and on downstream close, cancellation before and during stream,
 safe fixed error codes, and meaningful-idle/absolute timing under a fake
 clock. No external network/provider request or real user data.
+`test_stream_connect` separately proves synthetic blocked DNS deadline and finite
+resolver saturation/recovery, no alternate address or numeric substitution,
+actual raw TCP/TLS handshake stall/cancel, certificate hostname verification,
+negotiated ALPN rejection, and revocation while the DNS lookup is abandoned.
+Actual gateway streaming and ingress fixtures use the bounded connection with
+only disposable trusted synthetic CA context injection. `test_provider_transport`
+verifies real synthetic direct JSON TLS Chat legacy/modern and Responses profiles,
+no ambient proxy/redirect/retry, absolute header/body trickle timeouts, framing
+and envelope bounds, DNS saturation and certificate hostname verification.
 
 The actual private route is additionally covered by `python3 -m unittest -v
 test_stream_transport`: disposable upstream TLS and gateway HTTP sockets and
 SQLite. Tests cover a true first delta before the upstream terminal, client
 disconnect while upstream waits before headers and after a delta, bounded idle
-and slow downstream behavior, shared quota/dedupe and one opaque concurrent
-lease per installation (rotation/revocation), active stream revocation, rotation,
+and slow downstream behavior, shared quota/dedupe, combined per-installation
+active caps with opaque mode-bound leases (rotation/revocation), active stream revocation, rotation,
 expiry, SQLite exclusive-lock failure, bounded recheck cadence and cross-installation
 isolation, strict auth/privacy/default-off/
 unsupported profile/header/error handling, no provider retry, and unchanged
@@ -286,7 +313,7 @@ admitted nonstream requests and already-delivered stream bytes are not recalled.
 Still required before production: actual global resource scheduler/fairness and
 replica coordination, client decoder and cancellation tied to actual mobile
 HTTPS transport, real Android UI/TTS/speech interruption/accessibility/device
-checks, end-to-end DNS/connect/header deadline and edge proxy no buffering/no
+checks, production resolver/transport load and external edge proxy no buffering/no
 retry/connection-limit/disconnect propagation, reviewed additional provider
 profiles (Responses/Gemini), approved live credential/models/cost validation
 with budget, security review and deployment approval. Default route remains

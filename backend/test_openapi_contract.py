@@ -125,6 +125,9 @@ class OpenAPIContractTest(unittest.TestCase):
         self.assertEqual(admission["max-request-line-and-header-line-bytes"],MAX_HEADER_LINE)
         self.assertEqual(admission["max-request-line-and-headers-total-bytes"],MAX_HEADER_BYTES)
         self.assertEqual(admission["max-request-line-and-header-read-seconds"],HEADER_TIMEOUT)
+        self.assertEqual(admission["provider-global-slots-default"],4)
+        self.assertEqual(admission["provider-installation-combined-slots-default"],2)
+        self.assertEqual(admission["provider-installation-stream-slots"],1)
         expected_paths = {"/healthz", "/v1/session/status", "/v1/session/activate", "/v1/ai/respond/stream", "/v1/capabilities"} | {
             "/v1/ai/" + role for role in set(ROLES) | {"localize"}
         }

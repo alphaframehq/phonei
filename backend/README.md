@@ -21,7 +21,7 @@ Run: `python3 backend/server.py`. Use an HTTPS reverse proxy pointing to 127.0.0
 
 Run tests: `cd backend && python3 -m unittest -v`.
 
-The gateway requires exactly one application/json Content-Type and one Content-Length. Each admitted AI or invitation body has a 10-second total monotonic read budget (after header validation), with per-read socket timeout bounded by time remaining; a trickle cannot extend it. Timeout/incomplete AI requests do not reserve quota or reach a provider, and activation retains the generic denial and attempt limiter. The private gateway also bounds accepted worker connections (32 by default, configurable via `PHONEI_MAX_GATEWAY_CONNECTIONS` from 1 to 128), and enforces a five-second monotonic total request-line/header deadline, 8192 bytes per line and 16 KiB total including framing before body handling. Oversize/slow headers and pre-auth connection overload close the connection before inference or quota reservation; an unparsed TCP close is not an HTTP 429 or a retry signal. The header timer ends before the separate request body deadline. Kernel backlog, external reverse-proxy/TLS limits and provider DNS/connect/header behavior are still distinct production gates; these bounds are not an end-to-end deadline. Any Transfer-Encoding header (including empty or duplicate) and duplicate Content-Type headers are rejected before reading a body or reserving inference. The gateway rejects unknown fields, sensitive-pattern matches, oversized inputs, duplicate IDs and over-budget requests before inference. Provider redirects are disabled. It sends only one approved prompt and returns text. Tests inject a fake provider; they do not contact a billed provider. Provider selection, retention/terms, actual response validation, latency and price need a credentialed smoke test. Neither mode is a public production auth or billing system. Before a public release, add enrollment and abuse controls, cross-host rate limiting, report handling, audit monitoring and TLS verification. Restrict staging access to trusted testers.
+The gateway requires exactly one application/json Content-Type and one Content-Length. Each admitted AI or invitation body has a 10-second total monotonic read budget (after header validation), with per-read socket timeout bounded by time remaining; a trickle cannot extend it. Timeout/incomplete AI requests do not reserve quota or reach a provider, and activation retains the generic denial and attempt limiter. The private gateway also bounds accepted worker connections (32 by default, configurable via `PHONEI_MAX_GATEWAY_CONNECTIONS` from 1 to 128), and enforces a five-second monotonic total request-line/header deadline, 8192 bytes per line and 16 KiB total including framing before body handling. Oversize/slow headers and pre-auth connection overload close the connection before inference or quota reservation; an unparsed TCP close is not an HTTP 429 or a retry signal. The header timer ends before the separate request body deadline. Kernel backlog, external reverse-proxy/TLS limits and actual provider/network behavior under production load remain distinct production gates; inbound bounds are not an end-to-end deadline. Any Transfer-Encoding header (including empty or duplicate) and duplicate Content-Type headers are rejected before reading a body or reserving inference. All AI routes (completed response, streaming, route, analyze and fixed localization) use exactly the same strict UTF-8 JSON request envelope. A BOM, malformed UTF-8, duplicate JSON keys (including escaped spellings), non-finite constants, invalid charset parameters, any Content-Encoding or Expect header, and non-ASCII decimal Content-Length are rejected before provider selection or quota. Invitation activation retains its separate generic denial and attempt-limit contract. The gateway rejects unknown fields, sensitive-pattern matches, oversized inputs, duplicate IDs and over-budget requests before inference. Production full-response provider requests also use the direct bounded resolver/one numeric verified TLS connector, never an ambient HTTP proxy, alternate address, redirect or retry. The configured provider timeout is an absolute monotonic budget for initial connect, request write, response headers and bounded JSON body reads; a one-shot abort closes a stalled socket. It sends only one approved prompt and returns strictly validated text. An explicitly injected opener remains solely for isolated protocol tests, not runtime configuration. Tests inject a fake provider; they do not contact a billed provider. Provider selection, retention/terms, actual response validation, latency and price need a credentialed smoke test. Neither mode is a public production auth or billing system. Before a public release, add enrollment and abuse controls, cross-host rate limiting, report handling, audit monitoring and TLS verification. Restrict staging access to trusted testers.
 
 ## Revocable installation sessions (opt-in staging)
 
@@ -63,6 +63,16 @@ The store retains only a token digest, its expiration and installation ID, plus
 current-day quota metadata. It contains no prompts, responses, history,
 IP addresses or provider keys. In-flight concurrency remains process-local,
 and a multi-host deployment needs a shared quota/abuse-control design.
+Revocable gateway operations now share a global four-slot provider admission
+ceiling (default) and a combined two-slot per-installation active ceiling
+(default `PHONEI_INSTALL_PARALLEL_REQUESTS=2`, configurable 1..128, effective
+within global capacity), with at most one stream per installation. No waiting
+queue: excess admissions return 429 before durable reservation or provider
+work. Exact mode-bound opaque leases are released once; existing internal
+`reserve`/`release` compatibility is same-thread and uses the same combined
+cap. Rotation cannot evade the installation ID cap. Shared-token staging has
+only the global cap because it has no installation identity; these local caps
+are not a fairness or starvation guarantee across tenants/replicas.
 Nonstream requests hold a provider-concurrency slot through response validation
 and bounded serialization, then release it exactly once before socket writing.
 The reservation remains counted, including failures or uncertain spend. This
@@ -357,10 +367,11 @@ or redirect. Upstream timeout maps to a generic 504, rate limiting to 503,
 unusable/refused/truncated results to safe 502 messages; raw provider error
 bodies, keys and reasoning are not forwarded. Failed/uncertain calls still
 consume the original quota/ID, and the same ID cannot be replayed.
-The urllib timeout applies to blocking operations; elapsed time is checked during
-body reads, but DNS/header/socket handling is not a guaranteed hard end-to-end
-deadline. A bounded production transport/reverse-proxy and resource limits
-remain deployment gates. Do not automatically resubmit after ambiguous failures.
+Production direct nonstream transport applies a monotonic deadline across bounded
+resolver/connect, TLS, request write, response headers and response body reads.
+Synthetic loopback tests verify those bounds; production resolver/load, external
+reverse-proxy and mobile network behavior remain separate deployment gates.
+Do not automatically resubmit after ambiguous failures.
 
 Model compatibility and billing/latency/retention are operator verification
 gates, not guaranteed by the protocol profile. Modern reasoning models may use
@@ -426,8 +437,8 @@ requires the exact canonical `https://openrouter.ai/api/v1` base and explicit
 no-fallback parameter routing. Existing nonstreaming endpoints remain unchanged.
 
 The gateway reserves one durable request ID/quota entry and shared in-flight
-slot, with one concurrent streaming lease per installation even across token
-rotation; no repeat spend on a duplicate or automatic replay of uncertain
+slot, with one concurrent streaming lease within the combined per-installation
+provider cap even across token rotation; no repeat spend on a duplicate or automatic replay of uncertain
 billing. Active streams independently recheck the admitted installation bearer
 before the upstream opens and at most once per second in the existing watcher.
 Revocation, rotation, expiry or unavailable authorization storage closes the
@@ -438,18 +449,29 @@ bytes cannot be recalled, and already-admitted nonstream calls remain separate.
 The durable reservation is never refunded or replayed automatically. No raw provider error, credential, tool or reasoning is forwarded.
 A genuine provider stop plus explicit sentinel (and documented OpenRouter usage
 frame) is required for completion. The runtime validates upstream HTTPS/SSE
-status/headers, uses bounded reads/write flushes, checks cancellation/deadlines
-and closes upstream on disconnect, with no unbounded queue. A validated terminal
+status/headers. The initial stream attempt uses a bounded shared two-slot OS
+resolver with no wait queue, then one validated numeric address, nonblocking
+TCP and verified TLS 1.2+ handshake under the same monotonic stream deadline.
+It never redials a second resolved address and preserves the exact configured
+origin hostname/certificate and HTTP/1.1 (rejects incompatible negotiated ALPN). A blocked
+OS resolver cannot be forcibly stopped by Python, so its finite daemon slot
+remains held until resolution returns, while the request fails closed on its
+deadline. The operator's existing private/hybrid HTTPS origin policy remains;
+no request-supplied origin, unspecified/multicast address, proxy, redirect or
+fallback. Raw/TLS socket registration lets the existing watcher interrupt an
+initial connection too. The transport uses bounded reads/write flushes, checks
+cancellation/deadlines and closes upstream on disconnect, with no unbounded queue. A validated terminal
 or pre-stream error is exposed only after upstream closure and lease release;
 partial deltas never release an active stream early. Partial/EOF/error
 is not complete; a disconnected or cancelled provider call may still incur cost.
 
 See [streaming contract and remaining release gates](../docs/STREAMING-TRANSPORT-PLAN.md)
-and `openapi.json`. Tests: `python3 -m unittest test_stream_protocol test_stream_transport -v`.
+and `openapi.json`. Tests: `python3 -m unittest test_stream_protocol test_stream_transport test_stream_connect -v`.
 These are actual synthetic local upstream/downstream fixtures; no live provider
 key, charge, Android streaming UI, publicly exposed listener or VPS deployment.
 The existing proxy template denies this new route until separately reviewed;
-shared multi-process/replica scheduling, actual edge/mobile TLS and timeout/
+shared multi-process/replica scheduling, actual production OS resolver worker
+lifetime/load and edge/mobile TLS and timeout/
 disconnect verification, user-approved live provider budget/profile and
 production release checks remain required.
 
