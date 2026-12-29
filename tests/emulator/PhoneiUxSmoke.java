@@ -17,6 +17,8 @@ import android.os.ParcelFileDescriptor;
 import android.os.SystemClock;
 import android.speech.SpeechRecognizer;
 import android.view.accessibility.AccessibilityNodeInfo;
+import android.view.InputDevice;
+import android.view.MotionEvent;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.util.Locale;
@@ -79,9 +81,10 @@ public final class PhoneiUxSmoke extends Instrumentation {
         verifyConfiguration();
         targetBounds("Send ↑");
         checkpoint("home","Send ↑",false);
+        checkpoint("home-device-target","Control my phone",false);
         tapReachable("Control my phone");await("Quick controls");
         checkpoint("device","Quick controls",false);
-        requireReachable("Calculator");checkpoint("device-tools","Calculator",false);
+        checkpoint("device-tools","Calculator",false);
         backHome();
 
         tapReachable("Research anything");await("Prepare search");
@@ -313,7 +316,95 @@ public final class PhoneiUxSmoke extends Instrumentation {
         }
         await(label);
     }
-    private void tapReachable(String label){requireReachable(label);tap(label);}
+    /** An accessibility node can exist while its card is clipped or not yet clickable. */
+    private static AccessibilityNodeInfo findIncludingClipped(AccessibilityNodeInfo node,String label){
+        if(node==null)return null;
+        if(equalsLabel(node.getText(),label)||equalsLabel(node.getContentDescription(),label))return node;
+        for(int i=0;i<node.getChildCount();i++){
+            AccessibilityNodeInfo child=findIncludingClipped(node.getChild(i),label);if(child!=null)return child;
+        }
+        return null;
+    }
+    private AccessibilityNodeInfo requireReadableTarget(String label){
+        long until=SystemClock.uptimeMillis()+24000;
+        boolean forward=true,showRequested=false;
+        int pageMoves=0;
+        Rect lastViewport=new Rect(),lastBounds=new Rect();
+        while(SystemClock.uptimeMillis()<until){
+            waitPackage(APP);
+            AccessibilityNodeInfo current=root(),container=scrollable(current);
+            if(current==null){SystemClock.sleep(150);continue;}
+            AccessibilityNodeInfo target=clickableAncestor(findIncludingClipped(current,label));
+            Rect viewport=new Rect(),bounds=new Rect();
+            (container==null?current:container).getBoundsInScreen(viewport);
+            if(target!=null)target.getBoundsInScreen(bounds);
+            lastViewport.set(viewport);lastBounds.set(bounds);
+            float density=getTargetContext().getResources().getDisplayMetrics().density;
+            int margin=Math.max(2,Math.round(2*density)),min=Math.round(48*density);
+            if(target!=null&&target.isVisibleToUser()&&bounds.width()>=min&&bounds.height()>=min
+                &&bounds.left>=viewport.left&&bounds.right<=viewport.right
+                &&bounds.top>=viewport.top+margin&&bounds.bottom<=viewport.bottom-margin)return target;
+            if(container==null||viewport.height()<min)break;
+            if(target!=null&&!showRequested){
+                showRequested=true;
+                // Native requestRectangleOnScreen where supported; the result is re-queried.
+                if(target.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SHOW_ON_SCREEN.getId())){
+                    SystemClock.sleep(350);continue;
+                }
+            }
+            if(target!=null&&!bounds.isEmpty()&&Rect.intersects(bounds,viewport)){
+                // A visible sliver isn't a clickable card. Move the actual scroll viewport,
+                // above the fixed composer, until the whole actionable target has settled.
+                nudgeScroll(viewport,bounds.centerY()>viewport.centerY());
+                continue;
+            }
+            boolean moved=container.performAction(forward?AccessibilityNodeInfo.ACTION_SCROLL_FORWARD:AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD);
+            if(moved){
+                SystemClock.sleep(280);
+                // A stale accessibility scroll can report success without movement.
+                // Every other page retry uses a real bounded gesture in the viewport.
+                if(++pageMoves%2==0)nudgeScroll(viewport,forward);
+            }else if(forward){
+                // Try a real forward gesture before reversing; then check the opposite range.
+                nudgeScroll(viewport,true);forward=false;
+            }else{
+                nudgeScroll(viewport,false);
+                SystemClock.sleep(200);
+            }
+        }
+        throw new AssertionError("Could not expose complete actionable control "+label+" bounds="+lastBounds+" viewport="+lastViewport);
+    }
+    private void nudgeScroll(Rect viewport,boolean forward){
+        float x=viewport.exactCenterX(),start=viewport.top+viewport.height()*(forward?.70f:.30f);
+        float end=viewport.top+viewport.height()*(forward?.37f:.63f);
+        long down=SystemClock.uptimeMillis();
+        injectSwipeEvent(down,MotionEvent.ACTION_DOWN,x,start);
+        for(int i=1;i<=8;i++){
+            SystemClock.sleep(35);
+            injectSwipeEvent(down,MotionEvent.ACTION_MOVE,x,start+(end-start)*i/8f);
+        }
+        SystemClock.sleep(120); // finish at rest, reducing an accidental fling
+        injectSwipeEvent(down,MotionEvent.ACTION_UP,x,end);
+        SystemClock.sleep(350);
+    }
+    private void injectSwipeEvent(long down,int action,float x,float y){
+        MotionEvent event=MotionEvent.obtain(down,SystemClock.uptimeMillis(),action,x,y,0);
+        event.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+        try{if(!ui.injectInputEvent(event,true))throw new AssertionError("QA scroll gesture rejected");}
+        finally{event.recycle();}
+    }
+    private void tapReachable(String label){
+        AccessibilityNodeInfo target=requireReadableTarget(label);
+        if(target.performAction(AccessibilityNodeInfo.ACTION_CLICK))return;
+        // Only touch the center of a freshly revalidated, fully visible actionable card.
+        // The existing next-page assertions still prove the requested action actually happened.
+        target=requireReadableTarget(label);
+        Rect bounds=new Rect();target.getBoundsInScreen(bounds);
+        long down=SystemClock.uptimeMillis();
+        injectSwipeEvent(down,MotionEvent.ACTION_DOWN,bounds.exactCenterX(),bounds.exactCenterY());
+        SystemClock.sleep(80);
+        injectSwipeEvent(down,MotionEvent.ACTION_UP,bounds.exactCenterX(),bounds.exactCenterY());
+    }
     private void targetBounds(String label) throws Exception{
         AccessibilityNodeInfo action=clickableAncestor(await(label));
         if(action==null)throw new AssertionError("No actionable target "+label);
@@ -346,7 +437,9 @@ public final class PhoneiUxSmoke extends Instrumentation {
         // No arbitrary foreground windows, messages, or files enter the artifact.
         try{ui.waitForIdle(300,2500);}catch(TimeoutException ignored){}
         if(permission)waitPermissionController();else waitPackage(APP);
-        if(label!=null)await(label);
+        if("device-tools".equals(name))requireReadableTarget(label);
+        else if("home-device-target".equals(name))requireReadableTarget(label);
+        else if(label!=null)await(label);
         if(permission?!packageName().contains("permissioncontroller"):!APP.equals(packageName()))
             throw new AssertionError("Foreground changed before screenshot");
         String path=DIR+"/"+profile+"-"+name+".png";

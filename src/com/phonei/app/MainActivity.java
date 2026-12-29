@@ -174,7 +174,18 @@ public class MainActivity extends Activity {
         // The platform may reapply initial Window theme flags at attachment/first focus.
         shell.post(()->{if(shell.isAttachedToWindow())applySystemBarAppearance();});
         shell.requestApplyInsets();header(title,home);
-        scroll=new ScrollView(this);scroll.setFillViewport(home);scroll.setClipToPadding(false);
+        Context scrollContext=InputPresentationPolicy.legacyDarkScrollTheme(Build.VERSION.SDK_INT,design.dark)
+            ?new ContextThemeWrapper(this,android.R.style.Theme_Material_NoActionBar):this;
+        scroll=new ScrollView(scrollContext);scroll.setFillViewport(home);scroll.setClipToPadding(false);
+        if(InputPresentationPolicy.paletteScrollThumb(Build.VERSION.SDK_INT,design.dark)){
+            GradientDrawable thumb=round(design.secondary,2);thumb.setSize(dp(4),dp(24));
+            scroll.setVerticalScrollbarThumbDrawable(thumb);scroll.setScrollBarSize(dp(4));
+        }
+        // The native ScrollView only shows a thumb when content overflows. Make that indication
+        // persistent at increased text size, where critical controls may start below the fold.
+        if(InputPresentationPolicy.persistentScrollThumb(getResources().getConfiguration().fontScale)){
+            scroll.setVerticalScrollBarEnabled(true);scroll.setScrollbarFadingEnabled(false);
+        }
         content=vertical();scroll.addView(content,new ScrollView.LayoutParams(-1,-2));
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
     }

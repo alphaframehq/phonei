@@ -78,3 +78,7 @@ Visual inspection showed generally readable layouts and wrapping, but not full v
 - API 36 dark public HTTPS dialog: URL hint and underline have insufficient contrast.
 - API 36 200% fonts: the research prompt placeholder truncates within its single-line field. Prefer a short accessible hint or a responsive alternative.
 - Native denial permission screenshot caught the dimmed app before the dialog finished painting. The instrumentation did click the native controller and verified denial; improve screenshot synchronization rather than treating the image itself as proof of the dialog.
+
+## Third-batch accessibility regression and corrective QA
+
+[Third CI 52530754641](https://github.com/alphaframehq/phonei/actions/runs/52530754641) originally passed six jobs and failed the compact dark 200%-font UX case at the Home **Control my phone** click. The captured Home viewport showed the hero and fixed composer with quick-action cards below the fold. The updated test requires the complete actionable target within the scroll viewport, asks Android to show it on screen, and uses bounded fresh scroll and actual input actions before checking the destination. It preserves all nine prior responsive checkpoints plus a mandatory pre-click `home-device-target` PNG. The scroll-thumb contrast/visibility fix addresses discoverability; responsive acceptance requires actual rerun images and not just a compile. See [recovery test details](HOME-NAVIGATION-QA-RECOVERY.md), [scroll discovery](SCROLL-DISCOVERY-QA.md).

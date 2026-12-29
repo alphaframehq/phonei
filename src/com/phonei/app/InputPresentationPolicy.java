@@ -9,4 +9,8 @@ final class InputPresentationPolicy {
     static boolean persistentResearchPrompt(int widthDp,float fontScale){
         return widthDp<360||fontScale>1.2f;
     }
+    // Native thumb customization is public on API29+; older dark views use a dark theme context.
+    static boolean paletteScrollThumb(int api,boolean dark){return dark&&api>=29;}
+    static boolean legacyDarkScrollTheme(int api,boolean dark){return dark&&api<29;}
+    static boolean persistentScrollThumb(float fontScale){return fontScale>1.2f;}
 }
