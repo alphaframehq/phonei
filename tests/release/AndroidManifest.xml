@@ -1,0 +1,7 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.phonei.release.tests">
+    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="36"/>
+    <application android:label="Phonei update rehearsal" android:testOnly="true"/>
+    <instrumentation android:name="com.phonei.release.InstalledReleaseSmoke"
+        android:targetPackage="com.phonei.app.direct"
+        android:label="Phonei update rehearsal"/>
+</manifest>

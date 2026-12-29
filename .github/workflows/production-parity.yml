@@ -1,10 +1,12 @@
-name: Unsigned production shape parity (evidence only)
+name: Android production packaging evidence
 on:
   push:
-    branches: [phonei/next-batch]
+    branches: [phonei/next-batch, work/phonei-production-readiness]
     paths:
       - '.github/workflows/production-parity.yml'
       - 'build-parity/**'
+      - 'scripts/rehearse-android-update.sh'
+      - 'tests/release/**'
       - 'src/**'
       - 'res/**'
       - 'assets/**'
@@ -18,7 +20,8 @@ permissions:
   contents: read
 jobs:
   unsigned-parity:
-    if: github.ref == 'refs/heads/phonei/next-batch'
+    name: ${{ github.ref == 'refs/heads/phonei/next-batch' && 'Unsigned shape parity' || 'Signed Direct update rehearsal (API 36)' }}
+    if: github.ref == 'refs/heads/phonei/next-batch' || github.ref == 'refs/heads/work/phonei-production-readiness'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
@@ -66,7 +69,7 @@ jobs:
           java-version: '17'
       - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
         with:
-          packages: 'platforms;android-36 build-tools;36.0.0'
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
       - name: Refuse unreviewed SDK bytes before packaging tool execution
         shell: bash
         run: |
@@ -115,6 +118,7 @@ jobs:
           python3 build-parity/test_parity.py
           python3 build-parity/test_agp9_guard.py
       - name: Two independent unsigned shapes, package checks and evidence only
+        if: github.ref == 'refs/heads/phonei/next-batch'
         shell: bash
         run: |
           set -euo pipefail
@@ -165,3 +169,23 @@ jobs:
           PY
             printf '%s\n' 'Both unsigned shapes byte-identical; production-shaped legacy comparator only, no signed release or install.'
           } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Allow the runner to access KVM
+        if: github.ref == 'refs/heads/work/phonei-production-readiness'
+        run: |
+          set -euo pipefail
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-phonei-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          sudo udevadm settle --timeout=15
+          test -r /dev/kvm && test -w /dev/kvm
+      - name: Rehearse signed Direct install and update
+        if: github.ref == 'refs/heads/work/phonei-production-readiness'
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          enable-hw-keyboard: true
+          script: bash scripts/rehearse-android-update.sh
