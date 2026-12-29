@@ -25,6 +25,7 @@ public final class SourceCheckTest {
         check(plan("focus modes",true,routes,false,true).route==RequestRouter.Route.CLOUD_ANALYSIS,"shared fuzzy alias safe");
         check(plan("focus mode",false,routes,true,false).steps.size()==2,"ordered typed routine");
         checkRouteEditing();
+        checkRoutineCheckpoints();
         Command weather=Command.parse("Weather");
         Command lookUp=Command.parse("Search for parks & cafés #nearby");
         Command map=Command.parse("Map नई दिल्ली & आस-पास");
@@ -171,6 +172,50 @@ public final class SourceCheckTest {
             && routes.size()==100,"route limit rejects new records");
         check(RouteBook.write(routes,"focus setup",after,before)==RouteBook.WriteResult.SAVED
             && routes.size()==100,"editing an existing route works at capacity");
+    }
+    static void checkRoutineCheckpoints(){
+        UUID run=UUID.fromString("3290390f-bc9a-4ead-930a-7ec92f738f92");
+        UUID route=UUID.fromString("5204ced9-008f-4ff4-8fbf-98618695eb79");
+        UUID different=UUID.fromString("de054df7-f6d9-45bc-9035-c95a90fb58fb");
+        UUID nil=new UUID(0,0);
+        WorkflowSession.Checkpoint review=WorkflowSession.Checkpoint.awaitingReview(run,route,9,2);
+        String wire=review.encode();
+        WorkflowSession.Checkpoint restored=WorkflowSession.Checkpoint.restore(wire,route,9,3);
+        check(restored!=null && restored.runId.equals(run) && restored.routeId.equals(route)
+            && restored.routeRevision==9 && restored.ordinal==2
+            && restored.phase==WorkflowSession.Checkpoint.Phase.REVIEW_REQUIRED
+            && restored.encode().equals(wire),"review-only checkpoint restores the same ordinal and opaque IDs");
+        WorkflowSession.Checkpoint unknown=review.outcomeUnknown();
+        check(unknown!=null && unknown.phase==WorkflowSession.Checkpoint.Phase.OUTCOME_UNKNOWN
+            && unknown.ordinal==review.ordinal && unknown.runId.equals(run) && unknown.routeRevision==9
+            && review.phase==WorkflowSession.Checkpoint.Phase.REVIEW_REQUIRED,
+            "before-handoff marker is immutable and does not advance a step");
+        WorkflowSession.Checkpoint uncertain=WorkflowSession.Checkpoint.restore(unknown.encode(),route,9,3);
+        check(uncertain!=null && uncertain.ordinal==2 && uncertain.outcomeUnknown()==null
+            && uncertain.phase==WorkflowSession.Checkpoint.Phase.OUTCOME_UNKNOWN,
+            "an uncertain handoff never restores as ready to retry or advances the ordinal");
+        check(WorkflowSession.Checkpoint.restore(wire,route,10,3)==null
+            && WorkflowSession.Checkpoint.restore(wire,different,9,3)==null
+            && WorkflowSession.Checkpoint.restore(wire,null,9,3)==null,
+            "changed, replaced and deleted route metadata invalidates the checkpoint");
+        check(WorkflowSession.Checkpoint.restore(wire,route,9,1)==null
+            && WorkflowSession.Checkpoint.restore(wire,route,9,6)==null
+            && WorkflowSession.Checkpoint.restore(
+                WorkflowSession.Checkpoint.awaitingReview(run,route,9,4).encode(),route,9,3)==null,
+            "checkpoint or route with an out-of-range step count cannot restore");
+        for(String malformed:Arrays.asList(null,"","2"+wire.substring(1),wire+"|extra",wire.replace("|9|","|0|"),
+                wire.replace("|9|","|9999999999999999999|"),wire.replace("|2|","|0|"),
+                wire.replace(run.toString(),nil.toString()),wire.replace("REVIEW_REQUIRED","APPROVED"),wire+"\n")){
+            check(WorkflowSession.Checkpoint.restore(malformed,route,9,3)==null,"malformed checkpoint is rejected");
+        }
+        WorkflowSession.Checkpoint max=WorkflowSession.Checkpoint.awaitingReview(run,route,Long.MAX_VALUE,5).outcomeUnknown();
+        check(WorkflowSession.Checkpoint.restore(max.encode(),route,Long.MAX_VALUE,5)!=null,
+            "valid maximum revision and ordinal remain round-trippable");
+        check(!WorkflowSession.Checkpoint.awaitingReview(different,route,9,2).encode().equals(wire),
+            "independent runs of the same route have distinct markers");
+        boolean invalid=false;
+        try{WorkflowSession.Checkpoint.awaitingReview(nil,route,9,2);}catch(IllegalArgumentException expected){invalid=true;}
+        check(invalid,"checkpoint creation rejects an unset run identifier");
     }
     static double contrast(int a,int b){double x=lum(a),y=lum(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05);}
     static double lum(int value){return .2126*linear((value>>16)&255)+.7152*linear((value>>8)&255)+.0722*linear(value&255);}
