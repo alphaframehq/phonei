@@ -288,10 +288,47 @@ public final class PhoneiUxSmoke extends Instrumentation {
         if(contains(n,"Listener is off."))return "IDLE";
         return "UNRECOGNIZED";
     }
+    private boolean terminalWakeDialog(AccessibilityNodeInfo n){
+        if(n==null||!APP.contentEquals(n.getPackageName()==null?"":n.getPackageName())||find(n,BG_TITLE)==null||find(n,"Close")==null)return false;
+        String state=observedWakeStatus(n);
+        if("UNRECOGNIZED".equals(state))throw new AssertionError("Unrecognized wake status dialog after service release");
+        return !"STARTING".equals(state)&&!"LISTENING".equals(state)&&!"STOPPING".equals(state);
+    }
+    private void settleWakeNavigation(){
+        try{ui.waitForIdle(300,2000);}catch(TimeoutException ignored){}
+        waitPackage(APP);
+    }
     private void reopenWakeDialog(boolean shadeOpened){
         if(shadeOpened&&packageName().contains("systemui"))ui.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK);
-        launch();if(find(root(),"Voice & wake word")==null){await("Send ↑");tap("Menu");tap("Settings");tapReachable("Voice & wake word");}
-        tapReachable(BG_TITLE);await("Close");
+        launch();settleWakeNavigation();
+        // An accepted accessibility click during a task/shade transition may be
+        // stale. Re-query our actual row and require the real status modal.
+        for(int attempt=0;attempt<3;attempt++){
+            AccessibilityNodeInfo n=root();
+            if(terminalWakeDialog(n))return;
+            if(find(n,"Close")!=null){
+                if(find(n,BG_TITLE)==null)throw new AssertionError("Unexpected dialog after wake service release");
+                closeWakeDialog();settleWakeNavigation();n=root();
+            }
+            if(findIncludingClipped(n,BG_TITLE)==null){
+                if(find(n,"Send ↑")!=null){tap("Menu");tap("Settings");settleWakeNavigation();}
+                if(findIncludingClipped(root(),BG_TITLE)==null){
+                    if(findIncludingClipped(root(),"Voice & wake word")==null){settleWakeNavigation();continue;}
+                    tapReachable("Voice & wake word");settleWakeNavigation();
+                }
+            }
+            // The status row only opens a report; never choose listening duration again.
+            if(findIncludingClipped(root(),BG_TITLE)==null){settleWakeNavigation();continue;}
+            tapReachable(BG_TITLE);
+            long until=SystemClock.uptimeMillis()+2500;
+            while(SystemClock.uptimeMillis()<until){
+                n=root();if(terminalWakeDialog(n))return;
+                if(find(n,"Close")!=null&&find(n,BG_TITLE)!=null){closeWakeDialog();break;}
+                SystemClock.sleep(150);
+            }
+            settleWakeNavigation();
+        }
+        throw new AssertionError("Could not reopen actual terminal wake status dialog after service release");
     }
     private boolean inputUnavailable(String state){return "INPUT_FAILED".equals(state)||"INPUT_SILENCED".equals(state);}
     private void verifyBackgroundWake() throws Exception{
