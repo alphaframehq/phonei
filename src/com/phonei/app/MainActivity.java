@@ -825,6 +825,7 @@ public class MainActivity extends Activity {
                 base(tr("Intelligence router","इंटेलिजेंस राउटर"),false);
                 choose(tr("Intelligence mode","बुद्धिमत्ता मोड"),"mode",new String[]{"Cloud","Offline"},"Cloud");
                 row(tr("Development AI server","डेवलपमेंट AI सर्वर"),store.str("server","Not configured"),()->serverDialog());
+                row(tr("Use a one-time invitation","एक बार का आमंत्रण उपयोग करें"),tr("Activate an operator-issued installation token.","ऑपरेटर के दिए इंस्टॉलेशन टोकन का सक्रियण करें।"),()->activateGatewayInvitation());
                 row(tr("Check session status","सेशन की स्थिति देखें"),tr("Check expiry and remaining AI calls with your configured server.","अपने सर्वर से सेशन की अवधि और बची AI कॉल देखें।"),()->checkGatewayStatus());
                 label(content,tr("Local commands require no model. Optional local chat models and background wake service are not included. The trained wake detector is a foreground prototype.","लोकल कमांड को मॉडल की ज़रूरत नहीं। लोकल चैट मॉडल और बैकग्राउंड वेक सेवा नहीं हैं। सीखा वेक डिटेक्टर फ़ोरग्राउंड प्रयोग है।"),14,muted);
                 break;
@@ -958,6 +959,72 @@ public class MainActivity extends Activity {
             dialog.setMessage(message);
         });
     }
+    void activateGatewayInvitation(){
+        cancelGatewayStatus();
+        final String origin=GatewaySession.originOf(store.str("server",""));
+        if(store.str("mode","Cloud").equals("Offline")||origin==null){
+            dialogBuilder().setTitle(tr("One-time invitation","एक बार का आमंत्रण"))
+                .setMessage(tr("Use a configured HTTPS server in cloud mode. Offline commands and typing still work.","क्लाउड मोड में HTTPS सर्वर सेट करें। ऑफ़लाइन कमांड और टाइपिंग अब भी काम करते हैं।"))
+                .setPositiveButton("OK",null).show();
+            return;
+        }
+        LinearLayout box=vertical();box.setPadding(dp(20),dp(6),dp(20),dp(12));
+        label(box,tr("Activate only with an invitation from your server operator.","केवल अपने सर्वर ऑपरेटर के आमंत्रण से सक्रिय करें।"),14,fg);
+        TextView target=txt(origin,14,fg);target.setTextDirection(View.TEXT_DIRECTION_LTR);box.addView(target);
+        TextView notice=txt(tr("Only the invitation goes to this HTTPS server. No chat, provider API key or existing token is sent. Activation does not invoke AI; future cloud AI calls use the operator’s quota and may have costs. A successful response replaces your temporary token in memory only. If the result is lost, ask the operator for a fresh invitation.","इस HTTPS सर्वर को केवल आमंत्रण भेजा जाएगा। चैट, प्रदाता API key या वर्तमान टोकन नहीं। सक्रियण में AI नहीं चलता; आगे क्लाउड AI कॉल ऑपरेटर का कोटा उपयोग करेंगी और लागत हो सकती है। सफल होने पर अस्थायी टोकन केवल मेमोरी में बदलेगा। नतीजा न मिले तो ऑपरेटर से नया आमंत्रण लें।"),13,muted);
+        box.addView(notice,new LinearLayout.LayoutParams(-1,-2));
+        EditText invite=new EditText(this);invite.setHint(tr("One-time invitation","एक बार का आमंत्रण"));
+        invite.setSingleLine(true);invite.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        invite.setSaveEnabled(false);invite.setSaveFromParentEnabled(false);invite.setFreezesText(false);
+        invite.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
+        invite.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING|android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
+        invite.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(128)});
+        box.addView(invite);
+        ScrollView inviteScroll=new ScrollView(this);inviteScroll.addView(box);
+        final AlertDialog dialog=dialogBuilder().setTitle(tr("Review invitation activation","आमंत्रण सक्रियण की समीक्षा"))
+            .setView(inviteScroll).setNegativeButton(tr("Cancel","रद्द"),null)
+            .setPositiveButton(tr("Activate once","एक बार सक्रिय करें"),null).create();
+        final boolean[] submitted={false};
+        gatewayStatusDialog=dialog;
+        dialog.setOnDismissListener(d->{
+            invite.getText().clear();
+            if(gatewayStatusDialog==dialog){gatewayStatusDialog=null;gatewayStatusClient.cancel();}
+        });
+        if(dialog.getWindow()!=null)dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        dialog.setOnShowListener(d->dialog.getButton(-1).setOnClickListener(v->{
+            if(submitted[0])return;
+            if(!foreground||!page.equals("ai")||!GatewaySession.sameOrigin(origin,store.str("server",""))
+                ||store.str("mode","Cloud").equals("Offline")){dialog.dismiss();return;}
+            GatewayOnboarding.ActivationAttempt reviewed;
+            try {
+                reviewed=GatewayOnboarding.prepareActivation(origin,invite.getText().toString().trim(),true);
+            }catch(GatewayOnboarding.Failure e){
+                invite.setError(tr("Enter the operator’s valid one-time invitation.","ऑपरेटर का वैध एक बार का आमंत्रण डालें।"));return;
+            }
+            submitted[0]=true;dialog.getButton(-1).setEnabled(false);
+            dialog.getButton(-2).setText(tr("Close","बंद करें"));
+            InputMethodManager keyboard=(InputMethodManager)getSystemService(INPUT_METHOD_SERVICE);
+            if(keyboard!=null)keyboard.hideSoftInputFromWindow(invite.getWindowToken(),0);
+            invite.getText().clear();box.removeView(invite);
+            notice.setText(tr("Activating once… If you close this dialog or the response is lost, the invitation may have been used. Do not resend it; ask for a fresh invitation.","एक बार सक्रिय कर रहे हैं… डायलॉग बंद होने या नतीजा खोने पर आमंत्रण उपयोग हो चुका हो सकता है। दोबारा न भेजें; नया आमंत्रण लें।"));
+            gatewayStatusClient.activate(origin,gatewaySession,reviewed,(credential,error)->{
+                String current=store.str("server","");
+                if(gatewayStatusDialog!=dialog||!foreground||!page.equals("ai")
+                    ||!GatewaySession.sameOrigin(origin,current)||store.str("mode","Cloud").equals("Offline"))return;
+                if(credential!=null){
+                    try {
+                        String installed=credential.takeFor(current);
+                        cancelCloud();cancelPack();cloud.cancel();
+                        gatewaySession.set(current,installed);
+                        notice.setText(tr("Installation token activated in memory. It expires (UTC): ","इंस्टॉलेशन टोकन मेमोरी में सक्रिय है। समाप्ति (UTC): ")+credential.expiresAt
+                            +"\n\n"+tr("You can check session status manually. Your token is not saved.","सेशन की स्थिति स्वयं जाँच सकते हैं। टोकन सहेजा नहीं गया है।"));
+                        return;
+                    }catch(GatewayOnboarding.Failure e){/* Discard stale or already claimed credentials. */}
+                }
+                notice.setText(tr("Activation was not completed here. Your previous token was not changed. Ask your server operator for a fresh invitation before trying again. Offline commands and typing still work.","यहाँ सक्रियण पूरा नहीं हुआ। पुराना टोकन नहीं बदला। फिर कोशिश करने से पहले सर्वर ऑपरेटर से नया आमंत्रण लें। ऑफ़लाइन कमांड और टाइपिंग अब भी काम करते हैं।"));
+            });
+        }));dialog.show();
+    }
     void serverDialog(){
         cancelGatewayStatus();
         LinearLayout box=vertical();box.setPadding(dp(20),dp(6),dp(20),dp(12));
@@ -973,14 +1040,13 @@ public class MainActivity extends Activity {
                 if(!Objects.equals(editingOrigin[0],next)){token.setText("");editingOrigin[0]=next;}
             }
         });
-        label(box,tr("Use your own Phonei HTTPS server. This temporary token is never stored. Do not enter a provider API key.","अपना Phonei HTTPS सर्वर उपयोग करें। अस्थायी टोकन सहेजा नहीं जाएगा। प्रदाता की API key न डालें।"),13,muted);
+        label(box,tr("Use your own Phonei HTTPS server. Leave the token blank if you will use an operator invitation. A different origin clears the old token. Temporary tokens are never stored. Do not enter a provider API key.","अपना Phonei HTTPS सर्वर उपयोग करें। ऑपरेटर का आमंत्रण उपयोग करना हो तो टोकन खाली छोड़ें। अलग origin पुराना टोकन मिटाता है। अस्थायी टोकन सहेजा नहीं जाएगा। प्रदाता की API key न डालें।"),13,muted);
         AlertDialog dialog=dialogBuilder().setTitle(tr("Development server","डेवलपमेंट सर्वर")).setView(box)
             .setNegativeButton(tr("Cancel","रद्द"),null).setPositiveButton(tr("Save","सहेजें"),null).create();
         dialog.setOnShowListener(d->dialog.getButton(-1).setOnClickListener(v->{
             String url=endpoint.getText().toString().trim(),temp=token.getText().toString().trim();
             if(!url.isEmpty()&&!CloudClient.validEndpoint(url)){endpoint.setError(tr("HTTPS origin only","केवल HTTPS origin"));return;}
-            if(temp.contains("\n")||temp.contains("\r")||temp.length()>512
-                ||(!url.isEmpty()&&!GatewaySession.sameOrigin(savedOrigin,url)&&temp.isEmpty())){
+            if(temp.contains("\n")||temp.contains("\r")||temp.length()>512){
                 token.setError("Invalid token");return;
             }
             cancelCloud();cancelPack();cloud.cancel();
