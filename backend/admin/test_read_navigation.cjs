@@ -6,7 +6,8 @@ const IDS=["notice","login-panel","dashboard","dashboard-heading","actor","nav-o
   "prev-button","next-button","operator","password","login-form","login-button","logout-button","revoke-dialog","revoke-impact",
   "revoke-cancel","revoke-confirm","reauth-fields","revoke-password","revoke-auth-error","admin-language","admin-theme","admin-density","admin-preferences-reset"];
 function deferred(){let resolve;const promise=new Promise(r=>resolve=r);return{promise,resolve};}
-function fixture(){
+function fixture(deferDialogClose=false){
+  const closeTasks=[];
   const document={events:{},nodes:{},activeElement:null};
   class Element {
     constructor(tag,id){this.tag=tag;this.id=id;this.children=[];this.attributes={};this.dataset={};this.events={};this.hidden=false;this._disabled=false;this.value="";this.ownText="";this.open=false;}
@@ -23,8 +24,14 @@ function fixture(){
     addEventListener(name,fn){(this.events[name]??=[]).push(fn);}
     trigger(name){return Promise.all((this.events[name]??[]).map(fn=>fn({preventDefault(){},target:this})));}
     focus(){if(!this.disabled)document.activeElement=this;}
-    showModal(){this.open=true;}
-    close(){this.open=false;document.activeElement=document.body;queueMicrotask(()=>this.trigger("close"));}
+    showModal(){this.opener=document.activeElement;this.open=true;}
+    close(){
+      this.open=false;
+      // Browser may restore prior focus before the queued close event.
+      document.activeElement=this.opener||document.body;
+      const fire=()=>this.trigger("close");
+      if(deferDialogClose)closeTasks.push(fire);else queueMicrotask(fire);
+    }
   }
   document.body=new Element("body","body");
   document.activeElement=document.body;
@@ -35,7 +42,7 @@ function fixture(){
   document.querySelectorAll=()=>["overview","installations","audit","agent"].map(v=>document.nodes["nav-"+v]);
   document.addEventListener=(name,fn)=>(document.events[name]??=[]).push(fn);
   const n=id=>document.nodes[id], requests=[], handlers=new Map();
-  let signed="", revoked=false, locale="en", currentPage=0;
+  let signed="", revoked=false, rotated=false, locale="en", currentPage=0;
   const response=(status,value)=>({ok:status>=200&&status<300,status,json:async()=>value});
   const overview={sessions:{active:1,expired:0,total:1,revoked_by_console:0},quota:{reserved_today:1,global_limit:10,install_limit:3,resets_at:"2026-01-01T00:00:00Z"},health:{database:"ready"},provider:{configured:true,source:"operator_reported",checked_at:null}};
   const records=id=>({items:[{installation_id:id,state:"active",expires_at:"2026-02-01T00:00:00Z",reserved_today:1,install_limit:3}],next_cursor:null});
@@ -50,10 +57,19 @@ function fixture(){
     if(route==="/auth/challenge")return response(200,{csrf:"synthetic"});
     if(route==="/auth/login"){signed=JSON.parse(options.body).operator;return response(200,{csrf:"synthetic",operator:{id:signed,role: signed==="owner"?"owner":"support",scopes:signed==="owner"?["installations","audit","revoke"]:["installations"]}});}
     if(route==="/auth/logout"){signed="";return response(200,{});}
+    if(route==="/auth/reauth"){
+      assert.equal(JSON.parse(options.body).password,"synthetic-only");
+      assert.equal(options.headers["X-CSRF-Token"],"synthetic");
+      rotated=true;
+      return response(200,{csrf:"synthetic-rotated",operator:{id:signed,role:"owner",scopes:["installations","audit","revoke"]}});
+    }
     if(route==="/overview")return response(200,overview);
     if(route==="/audit")return response(200,{events:[]});
     if(route==="/installations")return response(200,revoked?{items:[],next_cursor:null}:records(signed+"-installation"));
-    if(route==="/installations/revoke"){revoked=true;return response(200,{});}
+    if(route==="/installations/revoke"){
+      if(rotated)assert.equal(options.headers["X-CSRF-Token"],"synthetic-rotated");
+      revoked=true;return response(200,{});
+    }
     throw Error("unexpected test route");
   };
   const context=vm.createContext({document,window:{PhoneiAdminI18n:I,PhoneiAdminAgent:{create:()=>agent}},fetch,Intl,Date,Set,Array,Error,Number,encodeURIComponent,queueMicrotask});
@@ -62,10 +78,11 @@ function fixture(){
   const login=async id=>{n("operator").value=id;n("password").value="synthetic-only";await n("login-form").trigger("submit");await tick();};
   const hold=route=>{
     const waiter=deferred();const queue=handlers.get(route)??[];queue.push(()=>waiter.promise);handlers.set(route,queue);
-    return{ok:value=>waiter.resolve(response(200,value)),error:status=>waiter.resolve(response(status,{error:"session_expired"}))};
+    return{ok:value=>waiter.resolve(response(200,value)),error:(status,code="session_expired")=>waiter.resolve(response(status,{error:code}))};
   };
   const click=async id=>{n(id).focus();await n(id).trigger("click");await tick();};
-  return{n,document,login,click,tick,hold,records,I,requests,respond:response};
+  return{n,document,login,click,tick,hold,records,I,requests,respond:response,
+    flushClose:async()=>{assert.ok(closeTasks.length);await closeTasks.shift()();}};
 }
 test("stale owner result and stale unauthorized read cannot overwrite replacement actor or view",async()=>{
   const f=fixture();await f.tick();await f.login("owner");
@@ -121,3 +138,34 @@ test("failed page leaves previous cursor and retry remains an explicit action",a
   assert.equal(f.n("prev-button").disabled,false);
 });
 
+
+test("queued close from previous modal cannot erase newly reopened review or step-up",async()=>{
+  const f=fixture(true);await f.tick();await f.login("owner");await f.click("nav-installations");
+  const opener=f.n("installation-list").querySelectorAll("button[data-installation-id]")[0];
+  opener.focus();await opener.trigger("click");
+  await f.n("revoke-cancel").trigger("click");
+  assert.equal(f.document.activeElement,opener,"browser already restored native opener focus");
+  await opener.trigger("click");
+  assert.equal(f.n("revoke-dialog").open,true);
+  await f.flushClose(); // old queued close event arrives AFTER next modal is open
+  assert.equal(f.n("revoke-dialog").open,true);
+  const afterOldClose=f.document.activeElement;
+  const held=f.hold("/installations/revoke");
+  const attempt=f.n("revoke-confirm").trigger("click");await f.tick();
+  assert.equal(f.requests.filter(([route,method])=>route==="/installations/revoke"&&method==="POST").length,1,
+    "newly reviewed target still submits exactly once");
+  assert.equal(afterOldClose,f.n("revoke-cancel"),"stale close must not move focus outside current modal");
+  held.error(403,"reauth_required");await attempt;await f.tick();
+  assert.equal(f.n("reauth-fields").hidden,false);
+  assert.equal(f.document.activeElement,f.n("revoke-password"));
+  assert.equal(f.requests.filter(([route])=>route==="/auth/reauth").length,0,"no automatic step-up");
+  f.n("revoke-password").value="synthetic-only";
+  await f.n("revoke-confirm").trigger("click");await f.tick();await f.flushClose();
+  assert.equal(f.requests.filter(([route])=>route==="/auth/reauth").length,1,"explicit password step-up only");
+  assert.equal(f.requests.filter(([route,method])=>route==="/installations/revoke"&&method==="POST").length,2,
+    "one explicit confirmation after authorized rotation");
+  assert.equal(f.n("revoke-dialog").open,false);
+  assert.equal(f.n("revoke-password").value,"");
+  assert.equal(f.document.activeElement,f.n("dashboard-heading"));
+  assert.match(f.n("notice").textContent,/revoke_success/);
+});

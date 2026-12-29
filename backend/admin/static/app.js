@@ -304,7 +304,7 @@
   }
 
   function openRevoke(installation) {
-    if (!allowed("revoke")) return;
+    if (!allowed("revoke")||byId("revoke-dialog").open) return;
     state.target = installation;
     revokeReturn={installation,generation,heading:false};
     state.reauthNeeded=false;
@@ -376,6 +376,10 @@
   byId("revoke-confirm").addEventListener("click",confirmRevoke);
   byId("revoke-dialog").addEventListener("cancel",event => { if(byId("revoke-confirm").disabled)event.preventDefault(); });
   byId("revoke-dialog").addEventListener("close",() => {
+    // Native close restores opener focus before its queued close event. A
+    // rapid keyboard reopen can already own this dialog again when the old
+    // event arrives; never clear its target, credentials or modal focus.
+    if(byId("revoke-dialog").open)return;
     const origin=revokeReturn;revokeReturn=null;
     state.target=null; state.reauthNeeded=false; state.reauthError=null; byId("revoke-password").value="";
     if(origin&&origin.generation===generation&&state.session&&state.view==="installations"){

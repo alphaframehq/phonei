@@ -99,11 +99,23 @@ class AdminReadNavigationTest(unittest.TestCase):
             expect(page.locator("#revoke-dialog")).not_to_be_visible()
             expect(translated).to_be_focused()
             page.keyboard.press("Enter")
-            page.locator("#revoke-confirm").click()
-            page.wait_for_function("() => !document.querySelector('#revoke-dialog').open || !document.querySelector('#reauth-fields').hidden")
-            if page.locator("#revoke-dialog").is_visible():
-                page.locator("#revoke-password").fill(fixture.owner_secret)
+            # Require the real authenticated request and explicit step-up; a
+            # fresh ordinary login may never revoke directly. Capture only
+            # HTTP status, not cookie, credential, CSRF or request body.
+            revoke_post=lambda response: response.url.endswith("/admin/api/v1/installations/revoke") and response.request.method=="POST"
+            reauth_post=lambda response: response.url.endswith("/admin/api/v1/auth/reauth") and response.request.method=="POST"
+            with page.expect_response(revoke_post) as challenge:
                 page.locator("#revoke-confirm").click()
+            self.assertEqual(challenge.value.status,403)
+            expect(page.locator("#reauth-fields")).to_be_visible()
+            expect(page.locator("#revoke-auth-error")).to_have_text(message(page,"reauth_required"))
+            expect(page.locator("#revoke-password")).to_be_focused()
+            self.assertTrue(fixture.store.authorized("Bearer "+fixture.token))
+            page.locator("#revoke-password").fill(fixture.owner_secret)
+            with page.expect_response(reauth_post) as step_up, page.expect_response(revoke_post) as completed:
+                page.locator("#revoke-confirm").click()
+            self.assertEqual(step_up.value.status,200)
+            self.assertEqual(completed.value.status,200)
             expect(page.locator("#revoke-dialog")).not_to_be_visible()
             expect(page.locator("#notice")).to_have_text(message(page,"revoke_success"))
             expect(page.locator("#dashboard-heading")).to_be_focused()
