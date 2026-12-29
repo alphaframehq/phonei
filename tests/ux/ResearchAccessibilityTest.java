@@ -52,6 +52,8 @@ public final class ResearchAccessibilityTest {
         check(activity.contains("persistentScrollThumb(getResources().getConfiguration().fontScale)")&&activity.contains("setScrollbarFadingEnabled(false)"),"large-font overflow thumb retained");
         String qa=read("tests/emulator/PhoneiUxSmoke.java");
         check(qa.contains("if(\"device-tools\".equals(name))requireReadableTarget(label)")&&qa.contains("bounds.bottom<=viewport.bottom-margin")&&qa.contains("bounds.top>=viewport.top+margin"),"actual device-tools checkpoint requires whole readable action bounds");
+        check(qa.contains("ACTION_SHOW_ON_SCREEN")&&qa.contains("AccessibilityNodeInfo target=requireReadableTarget(label)")&&qa.contains("target.performAction(AccessibilityNodeInfo.ACTION_CLICK)"),"scrollable action revealed before fresh click");
+        check(qa.contains("checkpoint(\"home-device-target\",\"Control my phone\",false)")&&qa.contains("tapReachable(\"Control my phone\");await(\"Quick controls\")"),"actual Home target checkpoint and destination assertion retained");
         String workspace=read("src/com/phonei/app/WorkspaceScreen.java");
         check(workspace.contains("persistentResearchPrompt(a.availableWidth()")&&
             workspace.contains("promptLabel.setLabelFor(search.getId())"),"wrapped accessible prompt wired to research field");

@@ -81,6 +81,7 @@ public final class PhoneiUxSmoke extends Instrumentation {
         verifyConfiguration();
         targetBounds("Send ↑");
         checkpoint("home","Send ↑",false);
+        checkpoint("home-device-target","Control my phone",false);
         tapReachable("Control my phone");await("Quick controls");
         checkpoint("device","Quick controls",false);
         checkpoint("device-tools","Calculator",false);
@@ -315,26 +316,63 @@ public final class PhoneiUxSmoke extends Instrumentation {
         }
         await(label);
     }
-    /** A grouped accessibility node can be visible while only a sliver of its card is on screen. */
-    private void requireReadableTarget(String label){
-        requireReachable(label);
-        for(int attempt=0;attempt<8;attempt++){
+    /** An accessibility node can exist while its card is clipped or not yet clickable. */
+    private static AccessibilityNodeInfo findIncludingClipped(AccessibilityNodeInfo node,String label){
+        if(node==null)return null;
+        if(equalsLabel(node.getText(),label)||equalsLabel(node.getContentDescription(),label))return node;
+        for(int i=0;i<node.getChildCount();i++){
+            AccessibilityNodeInfo child=findIncludingClipped(node.getChild(i),label);if(child!=null)return child;
+        }
+        return null;
+    }
+    private AccessibilityNodeInfo requireReadableTarget(String label){
+        long until=SystemClock.uptimeMillis()+24000;
+        boolean forward=true,showRequested=false;
+        int pageMoves=0;
+        Rect lastViewport=new Rect(),lastBounds=new Rect();
+        while(SystemClock.uptimeMillis()<until){
             waitPackage(APP);
-            AccessibilityNodeInfo current=root(),target=clickableAncestor(find(current,label));
-            if(target==null){requireReachable(label);continue;}
-            AccessibilityNodeInfo container=scrollable(current);
+            AccessibilityNodeInfo current=root(),container=scrollable(current);
+            if(current==null){SystemClock.sleep(150);continue;}
+            AccessibilityNodeInfo target=clickableAncestor(findIncludingClipped(current,label));
             Rect viewport=new Rect(),bounds=new Rect();
             (container==null?current:container).getBoundsInScreen(viewport);
-            target.getBoundsInScreen(bounds);
+            if(target!=null)target.getBoundsInScreen(bounds);
+            lastViewport.set(viewport);lastBounds.set(bounds);
             float density=getTargetContext().getResources().getDisplayMetrics().density;
             int margin=Math.max(2,Math.round(2*density)),min=Math.round(48*density);
-            if(bounds.width()>=min&&bounds.height()>=min&&bounds.left>=viewport.left&&bounds.right<=viewport.right
-                &&bounds.top>=viewport.top+margin&&bounds.bottom<=viewport.bottom-margin)return;
+            if(target!=null&&target.isVisibleToUser()&&bounds.width()>=min&&bounds.height()>=min
+                &&bounds.left>=viewport.left&&bounds.right<=viewport.right
+                &&bounds.top>=viewport.top+margin&&bounds.bottom<=viewport.bottom-margin)return target;
             if(container==null||viewport.height()<min)break;
-            // Small real scroll, rather than a whole-page jump, to settle the complete card on-screen.
-            nudgeScroll(viewport,bounds.centerY()>viewport.centerY());
+            if(target!=null&&!showRequested){
+                showRequested=true;
+                // Native requestRectangleOnScreen where supported; the result is re-queried.
+                if(target.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SHOW_ON_SCREEN.getId())){
+                    SystemClock.sleep(350);continue;
+                }
+            }
+            if(target!=null&&!bounds.isEmpty()&&Rect.intersects(bounds,viewport)){
+                // A visible sliver isn't a clickable card. Move the actual scroll viewport,
+                // above the fixed composer, until the whole actionable target has settled.
+                nudgeScroll(viewport,bounds.centerY()>viewport.centerY());
+                continue;
+            }
+            boolean moved=container.performAction(forward?AccessibilityNodeInfo.ACTION_SCROLL_FORWARD:AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD);
+            if(moved){
+                SystemClock.sleep(280);
+                // A stale accessibility scroll can report success without movement.
+                // Every other page retry uses a real bounded gesture in the viewport.
+                if(++pageMoves%2==0)nudgeScroll(viewport,forward);
+            }else if(forward){
+                // Try a real forward gesture before reversing; then check the opposite range.
+                nudgeScroll(viewport,true);forward=false;
+            }else{
+                nudgeScroll(viewport,false);
+                SystemClock.sleep(200);
+            }
         }
-        throw new AssertionError("Checkpoint could not expose complete actionable control "+label);
+        throw new AssertionError("Could not expose complete actionable control "+label+" bounds="+lastBounds+" viewport="+lastViewport);
     }
     private void nudgeScroll(Rect viewport,boolean forward){
         float x=viewport.exactCenterX(),start=viewport.top+viewport.height()*(forward?.70f:.30f);
@@ -355,7 +393,18 @@ public final class PhoneiUxSmoke extends Instrumentation {
         try{if(!ui.injectInputEvent(event,true))throw new AssertionError("QA scroll gesture rejected");}
         finally{event.recycle();}
     }
-    private void tapReachable(String label){requireReachable(label);tap(label);}
+    private void tapReachable(String label){
+        AccessibilityNodeInfo target=requireReadableTarget(label);
+        if(target.performAction(AccessibilityNodeInfo.ACTION_CLICK))return;
+        // Only touch the center of a freshly revalidated, fully visible actionable card.
+        // The existing next-page assertions still prove the requested action actually happened.
+        target=requireReadableTarget(label);
+        Rect bounds=new Rect();target.getBoundsInScreen(bounds);
+        long down=SystemClock.uptimeMillis();
+        injectSwipeEvent(down,MotionEvent.ACTION_DOWN,bounds.exactCenterX(),bounds.exactCenterY());
+        SystemClock.sleep(80);
+        injectSwipeEvent(down,MotionEvent.ACTION_UP,bounds.exactCenterX(),bounds.exactCenterY());
+    }
     private void targetBounds(String label) throws Exception{
         AccessibilityNodeInfo action=clickableAncestor(await(label));
         if(action==null)throw new AssertionError("No actionable target "+label);
@@ -389,6 +438,7 @@ public final class PhoneiUxSmoke extends Instrumentation {
         try{ui.waitForIdle(300,2500);}catch(TimeoutException ignored){}
         if(permission)waitPermissionController();else waitPackage(APP);
         if("device-tools".equals(name))requireReadableTarget(label);
+        else if("home-device-target".equals(name))requireReadableTarget(label);
         else if(label!=null)await(label);
         if(permission?!packageName().contains("permissioncontroller"):!APP.equals(packageName()))
             throw new AssertionError("Foreground changed before screenshot");
