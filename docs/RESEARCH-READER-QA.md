@@ -17,11 +17,12 @@ This checks the existing development APK resources, manifest-independent DEX str
 
 The fixture at [tests/reader-device/fixtures/valid.html](../tests/reader-device/fixtures/valid.html) contains only synthetic text, the fixed marker and inert HTML. Raw GitHub may deliver HTML source as `text/plain; charset=utf-8`; that is a supported reader representation. This positive smoke checks approved HTTPS retrieval, marker/source visibility and a local analysis draft, not HTML extraction when the server serves plain text.
 
-On a checkout containing the published fixture, select the commit that last changed it:
+Verified immutable fixture (commit `a8e413e463c7b88e4894dc8b743b1e2fe7259002`): HTTP 200, `Content-Type: text/plain; charset=utf-8`, no Content-Encoding or redirect, 268 bytes, marker present, SHA-256 `7ff73db6489f099e130bde7f4e4ff3f5b0a04c097c21da2bcb2583a3a10fdb15`. The ordinary cloud availability preflight passed; a direct production-JVM preflight could not resolve the hostname in that cloud environment (before any connection). No DNS/TLS safeguard was bypassed. The final positive-only test package compiled, aligned and matched the target app signing certificate. Installed-device retrieval remains pending.
+
+On the dedicated emulator, use this exact published raw URL:
 
 ```bash
-fixture_commit=$(git log -1 --format=%H -- tests/reader-device/fixtures/valid.html)
-export PHONEI_QA_VALID_URL="https://raw.githubusercontent.com/alphaframehq/phonei/${fixture_commit}/tests/reader-device/fixtures/valid.html"
+export PHONEI_QA_VALID_URL='https://raw.githubusercontent.com/alphaframehq/phonei/a8e413e463c7b88e4894dc8b743b1e2fe7259002/tests/reader-device/fixtures/valid.html'
 # Optional local fixture preflight: confirm HTTP 200 and text/plain or text/html.
 curl --fail --silent --show-error -D - -o /dev/null -H 'Accept-Encoding: identity' "$PHONEI_QA_VALID_URL"
 
