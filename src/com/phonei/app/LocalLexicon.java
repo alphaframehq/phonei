@@ -1,11 +1,38 @@
 package com.phonei.app;
 import java.util.*;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 /** Explicit conservative offline intents, never generated or executed by a model. */
 final class LocalLexicon {
     private static final class Entry {
         final Command.Kind kind;
         final String language;
         Entry(Command.Kind kind,String language){this.kind=kind;this.language=language;}
+    }
+    private static final class NativeTimer {
+        final String language;
+        final int minutes;
+        NativeTimer(String language,int minutes){this.language=language;this.minutes=minutes;}
+    }
+    private static final Pattern BENGALI_TIMER=Pattern.compile(
+        "([0-9]{1,3}) মিনিটের জন্য (?:একটি )?টাইমার (?:সেট (?:করো|করুন)|চালু করুন)");
+    private static final Pattern MARATHI_TIMER=Pattern.compile(
+        "([0-9]{1,3}) (मिनिटाचा|मिनिटांचा|मिनिटांसाठी) टायमर सेट करा");
+    private static NativeTimer numericTimer(String normalized){
+        Matcher bn=BENGALI_TIMER.matcher(normalized);
+        if(bn.matches()){
+            int minutes=Integer.parseInt(bn.group(1));
+            return minutes>=1&&minutes<=180?new NativeTimer("bn",minutes):null;
+        }
+        Matcher mr=MARATHI_TIMER.matcher(normalized);
+        if(mr.matches()){
+            int minutes=Integer.parseInt(mr.group(1));
+            // Restrict to the evidenced singular genitive or plural duration forms.
+            boolean singular=mr.group(2).equals("मिनिटाचा");
+            if(minutes>=1&&minutes<=180&&(minutes==1)==singular)
+                return new NativeTimer("mr",minutes);
+        }
+        return null;
     }
     private static final Map<String,Entry> EXACT=new HashMap<>();
     private static final String[] INDIAN={"Hindi","mr","bn","gu","ta","te","kn","ml","pa","ur","or","as"};
@@ -39,11 +66,15 @@ final class LocalLexicon {
     }
     static Command match(String normalized){
         Entry entry=EXACT.get(normalized);
-        return entry==null?null:new Command(entry.kind,0);
+        if(entry!=null)return new Command(entry.kind,0);
+        NativeTimer timer=numericTimer(normalized);
+        return timer==null?null:new Command(Command.Kind.TIMER,timer.minutes);
     }
     static String languageFor(String normalized,String preferred){
         Entry entry=EXACT.get(normalized);
-        if(entry==null)return null;
-        return "Auto".equals(preferred)?entry.language:preferred;
+        if(entry!=null)return "Auto".equals(preferred)?entry.language:preferred;
+        NativeTimer timer=numericTimer(normalized);
+        if(timer==null)return null;
+        return "Auto".equals(preferred)?timer.language:preferred;
     }
 }
