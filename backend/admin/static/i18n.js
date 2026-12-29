@@ -4,11 +4,11 @@
 
   const messages = Object.freeze({
     app_title: ["Phonei Admin", "Phonei व्यवस्थापक"],
-    staging_badge: ["Staging", "परीक्षण परिवेश"],
+    staging_badge: ["Private staging", "निजी परीक्षण परिवेश"],
     sign_in: ["Sign in", "साइन इन करें"],
     operator: ["Operator", "ऑपरेटर"],
     password: ["Password", "पासवर्ड"],
-    sign_in_help: ["Use your administrator account to sign in.", "साइन इन करने के लिए अपने व्यवस्थापक खाते का उपयोग करें।"],
+    sign_in_help: ["Sign in with your separately provisioned local operator identity.", "साइन इन करने के लिए अलग से बनाए गए अपने स्थानीय ऑपरेटर खाते का उपयोग करें।"],
     sign_out: ["Sign out", "साइन आउट करें"],
     session_expired: ["Your session has expired. Sign in again.", "आपका सत्र समाप्त हो गया है। फिर से साइन इन करें।"],
     overview: ["Overview", "सारांश"],
@@ -18,7 +18,7 @@
     provider_unknown: ["Unknown", "अज्ञात"],
     provider_configured: ["Configured", "कॉन्फ़िगर किया गया"],
     provider_not_configured: ["Not configured", "कॉन्फ़िगर नहीं किया गया"],
-    provider_reported: ["Reported by the server", "सर्वर द्वारा बताई गई स्थिति"],
+    provider_reported: ["Operator-reported status, not live-verified.", "ऑपरेटर द्वारा बताई गई स्थिति, लाइव जाँच नहीं की गई है।"],
     active: ["Active", "सक्रिय"],
     expired: ["Expired", "समाप्त"],
     total: ["Total", "कुल"],
@@ -77,8 +77,8 @@
     action: ["Action", "कार्रवाई"],
     actor: ["Operator", "ऑपरेटर"],
     target: ["Target", "लक्ष्य"],
-    no_invite: ["Invitation not available.", "आमंत्रण उपलब्ध नहीं है।"],
-    staging_notice: ["Staging environment. Use only test data.", "यह परीक्षण परिवेश है। केवल परीक्षण डेटा का उपयोग करें।"],
+    no_invite: ["Invitation issuance, role editing and provider changes are not available in this console.", "इस कंसोल में आमंत्रण जारी करने, भूमिकाएँ बदलने या प्रदाता बदलने की सुविधा नहीं है।"],
+    staging_notice: ["Private loopback staging only. No public sign-up or provider calls from this console.", "केवल निजी स्थानीय परीक्षण परिवेश। इस कंसोल से सार्वजनिक साइन-अप या प्रदाता अनुरोध उपलब्ध नहीं हैं।"],
     skip_content: ["Skip to main content", "मुख्य सामग्री पर जाएँ"],
     preferences: ["Display preferences", "प्रदर्शन की प्राथमिकताएँ"],
     operator_placeholder: ["Enter operator ID", "ऑपरेटर आईडी डालें"],
@@ -108,7 +108,11 @@
     audit_note: ["This log covers actions in this console only.", "इस लॉग में केवल इस कंसोल की कार्रवाइयाँ दर्ज हैं।"],
     scope_single: ["Single private staging deployment; no tenant management.", "एक निजी परीक्षण परिनियोजन; अलग-अलग टेनेंट के प्रबंधन की सुविधा नहीं है।"],
     navigation: ["Navigation", "नेविगेशन"],
-    panel_preferences: ["Panel preferences", "पैनल की प्राथमिकताएँ"]
+    panel_preferences: ["Panel preferences", "पैनल की प्राथमिकताएँ"],
+    reauth_required: ["Confirm your operator secret before revoking access.", "पहुँच रद्द करने से पहले अपने ऑपरेटर खाते के पासवर्ड की पुष्टि करें।"],
+    reauth_password: ["Operator secret", "ऑपरेटर खाते का पासवर्ड"],
+    reauth_help: ["Your recent authentication has expired. Confirm your identity to continue.", "हाल की पहचान पुष्टि की अवधि समाप्त हो गई है। आगे बढ़ने के लिए अपनी पहचान की पुष्टि करें।"],
+    reauth_failed: ["Identity confirmation failed. Check your operator secret and try again.", "पहचान की पुष्टि नहीं हो सकी। अपने ऑपरेटर खाते का पासवर्ड जाँचें और फिर कोशिश करें।"]
   });
 
   const storageKey = "phonei.admin.preferences.v1";

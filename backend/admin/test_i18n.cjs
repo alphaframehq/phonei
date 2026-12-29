@@ -118,3 +118,21 @@ test("message substitutions remain literal, and unknown keys never echo remote t
   assert.equal(api.t("revoke_confirm", {installation:"synthetic-test-001"}), "इंस्टॉलेशन synthetic-test-001 की पहुँच रद्द करें?");
   assert.ok(api.t("signed_in_as",{operator:suspect,role:api.t("role_admin")}).includes(suspect));
 });
+
+test("all fixed catalog entries provide nonempty English and Hindi text", () => {
+  const {api} = harness();
+  const keys = [...source.matchAll(/^\s{4}([a-z_]+): \[/gm)].map(match => match[1]);
+  assert.ok(keys.length >= 100);
+  assert.equal(new Set(keys).size, keys.length);
+  const params = {operator:"synthetic-operator", role:"test-role", installation:"synthetic-installation"};
+  for (const key of keys) {
+    assert.ok(api.t(key, params).trim(), "missing English "+key);
+    assert.doesNotMatch(api.t(key, params), /\{[A-Za-z][A-Za-z0-9_]*\}/, "unresolved English placeholder "+key);
+  }
+  api.setLanguage("hi");
+  for (const key of keys) {
+    assert.ok(api.t(key, params).trim(), "missing Hindi "+key);
+    assert.doesNotMatch(api.t(key, params), /\{[A-Za-z][A-Za-z0-9_]*\}/, "unresolved Hindi placeholder "+key);
+    if (key !== "english") assert.match(api.t(key, params), /[\u0900-\u097f]/, "missing Hindi script "+key);
+  }
+});
