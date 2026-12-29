@@ -48,7 +48,7 @@ case "$expected_api" in
         fi
         ;;
 esac
-if [[ "${1:-}" = "--live-voice-only" || "${1:-}" = "--installed-stream-only" || "${1:-}" = "--routine-storage-only" || "${1:-}" = "--installed-tts-only" ]]; then
+if [[ "${1:-}" = "--live-voice-only" || "${1:-}" = "--installed-stream-only" || "${1:-}" = "--routine-storage-only" || "${1:-}" = "--installed-tts-only" || "${1:-}" = "--notifications-only" ]]; then
     if [[ "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" != 1 &&
           "$(adb shell getprop ro.boot.qemu | tr -d '\r')" != 1 ]]; then
         echo "Refusing installed synthetic QA on a non-emulator." >&2; exit 1
@@ -60,6 +60,25 @@ fi
 adb install -r build/play.apk
 adb shell pm clear com.phonei.app.dev
 adb install -r -t "$out/test.apk"
+if [ "${1:-}" = "--notifications-only" ]; then
+    [[ "$api" = 36 ]] || { echo "Notification QA requires API 36." >&2; exit 1; }
+    adb shell pm grant com.phonei.app.dev android.permission.POST_NOTIFICATIONS
+    adb shell am instrument -w -r com.phonei.emulator.tests/com.phonei.emulator.PhoneiNotificationsSmoke \
+        | tee "$out/notifications.log"
+    grep -Fq 'PHONEI_LOCAL_NOTIFICATIONS_PASS consent=true event_limit=true suggestion=true private=true revoke=true' "$out/notifications.log"
+    grep -Eq '^INSTRUMENTATION_CODE: -1[[:space:]]*$' "$out/notifications.log"
+    adb install -r build/play.apk
+    for _ in $(seq 1 50); do
+        notifications=$(adb shell dumpsys notification)
+        if grep -Eq 'NotificationRecord.*pkg=com\.phonei\.app\.dev .*id=22 .*channel=phonei_app_updates' <<<"$notifications"; then
+            echo "PHONEI_PACKAGE_REPLACEMENT_NOTIFICATION_PASS"
+            exit 0
+        fi
+        sleep .2
+    done
+    echo "Android did not deliver the app update notification." >&2
+    exit 1
+fi
 if [ "${1:-}" = "--routine-storage-only" ]; then
     # This runner requires a dedicated QEMU debug package and clears every
     # synthetic profile; no alarm/device action/notification execute path.

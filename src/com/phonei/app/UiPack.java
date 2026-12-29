@@ -45,6 +45,12 @@ final class UiPack {
         }catch(Exception e){chunks.clear();ids.clear();roman.clear();ver="";}
         version=ver;
     }
+    static String language(LocalStore store,UiPack pack){
+        String preference=LanguageEngine.canonical(store.str("language","Auto"));
+        if(!preference.equals("Auto"))return preference;
+        String learned=store.preferredLanguage();
+        return !learned.isEmpty()&&pack!=null&&pack.installed(learned)?learned:LanguageEngine.device();
+    }
     private static Map<String,Object> values(JSONObject result){
         Map<String,Object> out=new HashMap<>();
         if(result!=null){Iterator<String> keys=result.keys();while(keys.hasNext()){

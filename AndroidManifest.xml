@@ -28,6 +28,9 @@
             </intent-filter>
         </activity>
         <receiver android:name="com.phonei.app.RoutineReminderReceiver" android:exported="false"/>
+        <receiver android:name="com.phonei.app.AppUpdateReceiver" android:exported="false">
+            <intent-filter><action android:name="android.intent.action.MY_PACKAGE_REPLACED"/></intent-filter>
+        </receiver>
         <service android:name="com.phonei.app.PhoneiVoiceService" android:enabled="@bool/phonei_voice_session_supported" android:exported="true" android:permission="android.permission.BIND_VOICE_INTERACTION">
             <intent-filter><action android:name="android.service.voice.VoiceInteractionService"/></intent-filter>
             <meta-data android:name="android.voice_interaction" android:resource="@xml/phonei_voice_interaction"/>

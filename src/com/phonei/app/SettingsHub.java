@@ -15,7 +15,8 @@ final class SettingsHub {
         ScreenWidgets.cards(a,a.content,
             card(a,"⌘",a.tr("Device diagnostics","डिवाइस की जाँच"),a.tr("Device capabilities and diagnostics","डिवाइस क्षमता और जाँच"),UiDesign.Tone.DEVICE,"advanced"),
             card(a,"↻",a.tr("Routines & approvals","रूटीन और अनुमतियाँ"),a.tr("Learned routes and confirmations","सीखी रूटीन और पुष्टि"),UiDesign.Tone.AUTOMATION,"actions"),
-            card(a,"⌕",a.tr("Web & research","वेब और खोज"),a.tr("Phone-side web and research","फ़ोन पर वेब और खोज"),UiDesign.Tone.RESEARCH,"browser"));
+            card(a,"⌕",a.tr("Web & research","वेब और खोज"),a.tr("Phone-side web and research","फ़ोन पर वेब और खोज"),UiDesign.Tone.RESEARCH,"browser"),
+            card(a,"•",a.tr("Notifications","नोटिफिकेशन"),a.tr("App events, updates and suggestions","ऐप गतिविधियाँ, अपडेट और सुझाव"),UiDesign.Tone.NEUTRAL,"notifications"));
         ScreenWidgets.group(a,a.content,a.tr("Privacy & data","गोपनीयता और डेटा"));
         ScreenWidgets.cards(a,a.content,
             card(a,"◇",a.tr("Memory & learning","मेमोरी और सीखना"),a.tr("Local chats and adaptive preferences","लोकल चैट और अनुकूल पसंद"),UiDesign.Tone.NEUTRAL,"memory"),

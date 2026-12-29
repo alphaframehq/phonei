@@ -23,6 +23,9 @@ import java.util.*;
 public class MainActivity extends Activity {
     LocalStore store;
     UiPack uiPack;
+    private AppNotifications notifications;
+    private TextView notificationStatus;
+    private static final int NOTIFICATION_PERMISSION_REQUEST = 40;
     boolean packDownloading;
     String sessionLanguage="Auto";
     final CloudClient cloud=new CloudClient();
@@ -126,12 +129,7 @@ public class MainActivity extends Activity {
 
     int availableWidth(){return getResources().getConfiguration().screenWidthDp;}
     int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
-    String uiLanguage(){
-        String pref=LanguageEngine.canonical(store.str("language","Auto"));
-        if(!pref.equals("Auto"))return pref;
-        String learned=store.preferredLanguage();
-        return !learned.isEmpty()&&uiPack!=null&&uiPack.installed(learned)?learned:LanguageEngine.device();
-    }
+    String uiLanguage(){return UiPack.language(store,uiPack);}
     String tr(String en,String hindi){return uiPack==null?en:uiPack.text(uiLanguage(),en,hindi);}
     String replyLanguage(){return LanguageEngine.canonical(store.str("replyLanguage","Auto"));}
     String speechLanguage(){
@@ -275,7 +273,8 @@ public class MainActivity extends Activity {
     }
 
     @Override public void onCreate(Bundle stateBundle){
-        super.onCreate(stateBundle);store=new LocalStore(this);uiPack=new UiPack(this,store);PhoneiVoiceService.attachActivity(this);
+        super.onCreate(stateBundle);store=new LocalStore(this);uiPack=new UiPack(this,store);
+        notifications=new AppNotifications(this,store,uiPack);PhoneiVoiceService.attachActivity(this);
         if(store.bool("historyEnabled",false)){
             try{ messages=new JSONArray(store.str("currentChat","[]")); }catch(JSONException ignored){}
         }
@@ -357,6 +356,7 @@ public class MainActivity extends Activity {
     }
     @Override protected void onResume(){super.onResume();foreground=true;registerSpeechScreenOff();
         if(page.equals("home"))updateState(sharedDraft ? analysisStatus() : modeStatus());
+        else if(page.equals("notifications"))refreshNotificationStatus();
         else refreshConnectionStatus();
     }
     @Override protected void onPause(){
@@ -789,7 +789,9 @@ public class MainActivity extends Activity {
         routineCheckpoint=next;
         workflow.confirmResult(true);
         if(workflow.complete()){
-            store.observeRoutine(workflow.title,true);workflow=null;append("assistant",tr("Routine finished. You confirmed all results.","रूटीन पूरी हुई। आपने सभी परिणामों की पुष्टि की।"));
+            store.observeRoutine(workflow.title,true);workflow=null;
+            append("assistant",tr("Routine finished. You confirmed all results.","रूटीन पूरी हुई। आपने सभी परिणामों की पुष्टि की।"));
+            notifications.routineFinished();
         }else append("assistant",tr("Result confirmed. Review the next step when ready.","परिणाम की पुष्टि हुई। तैयार होने पर अगला चरण देखें।"));
     }
     void append(String role,String message){
@@ -1179,7 +1181,7 @@ public class MainActivity extends Activity {
                 activeDialog=null;
                 DeviceHandoff.Outcome outcome=launchDeviceIntent(action.intent);
                 if(outcome==DeviceHandoff.Outcome.OPENED){
-                    store.observeAction(command.kind);
+                    notifications.observeAction(command.kind);
                     phoneStatus(owner,tr("Request handed to Android. Check the other app.","अनुरोध Android को दिया। संबंधित ऐप में देखें।"));
                 }else if(outcome==DeviceHandoff.Outcome.BLOCKED)
                     phoneStatus(owner,tr("Android blocked this action.","Android ने यह कार्रवाई रोक दी।"));
@@ -1315,7 +1317,7 @@ public class MainActivity extends Activity {
 
     private void reportHandoff(Command command, WorkflowSession run, DeviceHandoff.Outcome outcome) {
         if (outcome == DeviceHandoff.Outcome.OPENED) {
-            store.observeAction(command.kind);
+            notifications.observeAction(command.kind);
             append("assistant",tr("Request handed to Android. Check the other app.","अनुरोध Android को दिया। संबंधित ऐप में देखें।"));
             return;
         }
@@ -1429,7 +1431,11 @@ public class MainActivity extends Activity {
         }
         if(index==uiPack.chunks.size()){
             packDownloading=false;
-            if(uiPack.save(code,result)){section("appearance");new AlertDialog.Builder(this).setMessage(tr("Language pack saved for offline use.","भाषा पैक ऑफ़लाइन उपयोग के लिए सहेजा गया।")).setPositiveButton("OK",null).show();}
+            if(uiPack.save(code,result)){
+                section("appearance");
+                new AlertDialog.Builder(this).setMessage(tr("Language pack saved for offline use.","भाषा पैक ऑफ़लाइन उपयोग के लिए सहेजा गया।")).setPositiveButton("OK",null).show();
+                notifications.languagePackSaved();
+            }
             return;
         }
         section("appearance");
@@ -1448,16 +1454,54 @@ public class MainActivity extends Activity {
     }
     void cancelPack(){if(packDownloading){packDownloading=false;cloud.cancel();setTitle("Phonei");}}
     void toggle(String title,String description,String key,boolean fallback){
-        LinearLayout item=vertical();Switch sw=new Switch(this);sw.setMinHeight(dp(48));sw.setText(title);sw.setTextColor(fg);sw.setTextSize(16);sw.setChecked(store.bool(key,fallback));item.addView(sw,-1,-2);
-        label(item,description,13,muted);item.setPadding(dp(6),dp(12),dp(6),dp(12));content.addView(item);rule(content);
-        sw.setOnCheckedChangeListener((v,on)->{
+        toggle(title,description,store.bool(key,fallback),on->{
             if(key.equals("historyEnabled")||key.equals("personalize")){
                 if(key.equals("historyEnabled"))historyBoundary.beginAfter(messages.length());
                 if(!store.setPrivacyEnabled(key,on))privacyChangeFailed();
+                if(key.equals("personalize")&&!on)notifications.clearSuggestion();
                 // Render actual fail-closed local state. Never persist the pre-opt-in visible chat.
                 section(page);
             }else store.set(key,on);
         });
+    }
+    private void toggle(String title,String description,boolean enabled,java.util.function.Consumer<Boolean> changed){
+        LinearLayout item=vertical();Switch sw=new Switch(this);sw.setMinHeight(dp(48));sw.setText(title);sw.setTextColor(fg);sw.setTextSize(16);sw.setChecked(enabled);item.addView(sw,-1,-2);
+        label(item,description,13,muted);item.setPadding(dp(6),dp(12),dp(6),dp(12));content.addView(item);rule(content);
+        sw.setOnCheckedChangeListener((v,on)->changed.accept(on));
+    }
+    private void refreshNotificationStatus(){
+        if(notificationStatus==null)return;
+        notificationStatus.setText(notifications.androidEnabled()
+            ?tr("Android notifications allowed","Android नोटिफिकेशन की अनुमति है")
+            :tr("Android notifications are blocked. Change permission in Android settings.","Android नोटिफिकेशन बंद हैं। Android सेटिंग्स में अनुमति बदलें।"));
+    }
+    private void notificationToggle(AppNotifications.Category category,String title,String detail){
+        toggle(title,detail,notifications.enabled(category),on->{
+            notifications.setEnabled(category,on);
+            if(on&&foreground&&!AndroidRoutineReminder.permissionGranted(this)){
+                requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},NOTIFICATION_PERMISSION_REQUEST);
+            }
+            refreshNotificationStatus();
+        });
+    }
+    private void notificationSettings(){
+        base(tr("Notifications","नोटिफिकेशन"),false);
+        notificationStatus=txt("",14,muted);
+        content.addView(notificationStatus);
+        refreshNotificationStatus();
+        notificationToggle(AppNotifications.Category.EVENTS,tr("App events","ऐप गतिविधियाँ"),
+            tr("Completed routines and downloaded language packs.","पूरी हुई रूटीन और डाउनलोड किए भाषा पैक।"));
+        notificationToggle(AppNotifications.Category.UPDATES,tr("App updates","ऐप अपडेट"),
+            tr("One alert after a Phonei update is installed.","Phonei अपडेट इंस्टॉल होने पर एक सूचना।"));
+        notificationToggle(AppNotifications.Category.SUGGESTIONS,tr("Smart suggestions","स्मार्ट सुझाव"),
+            tr("Uses Adaptive preferences on this phone. At most one alert per week.","इसी फ़ोन की अनुकूल पसंद इस्तेमाल होती है। हर हफ़्ते ज़्यादा से ज़्यादा एक सूचना।"));
+        row(tr("Android notification settings","Android नोटिफिकेशन सेटिंग्स"),
+            tr("Manage notification permission and channels.","नोटिफिकेशन की अनुमति और चैनल प्रबंधित करें।"),()->{
+                DeviceHandoff.Outcome outcome=launchDeviceIntent(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE,getPackageName()));
+                if(outcome!=DeviceHandoff.Outcome.OPENED)Toast.makeText(this,
+                    tr("Android app settings could not be opened.","Android ऐप सेटिंग्स नहीं खुल सकीं।"),Toast.LENGTH_SHORT).show();
+            });
     }
     void section(String name){
         cancelGatewayStatus();
@@ -1542,7 +1586,7 @@ public class MainActivity extends Activity {
                 String learned=store.preferredLanguage();String shortcut=store.preferredShortcut();
                 // Keep the existing personalized prepared action, without a fourth welcome entry.
                 if(shortcut!=null)row(tr("Frequent action","अक्सर उपयोग"),shortcut,()->prepareDraft(shortcut));
-                row(tr("Reset learned preferences","सीखी पसंद रीसेट करें"),(learned.isEmpty()?tr("Learning locally","फ़ोन पर सीख रहा है"):LanguageEngine.name(learned))+(shortcut==null?"":" · "+shortcut),()->{if(!store.clearProfile())privacyChangeFailed();section("memory");});
+                row(tr("Reset learned preferences","सीखी पसंद रीसेट करें"),(learned.isEmpty()?tr("Learning locally","फ़ोन पर सीख रहा है"):LanguageEngine.name(learned))+(shortcut==null?"":" · "+shortcut),()->{if(!store.clearProfile())privacyChangeFailed();notifications.clearSuggestion();section("memory");});
                 row(tr("Manage learned routes","सीखी रूटीन प्रबंधित करें"),tr("Teach and edit offline routines","ऑफ़लाइन रूटीन सिखाएँ और बदलें"),()->go("actions"));
                 break;
             case "actions":
@@ -1562,6 +1606,9 @@ public class MainActivity extends Activity {
                 break;
             case "approvals":
                 showActionApprovals();
+                break;
+            case "notifications":
+                notificationSettings();
                 break;
             case "privacy":
                 base(tr("Permissions & privacy","अनुमतियाँ और गोपनीयता"),false);
@@ -2361,6 +2408,7 @@ public class MainActivity extends Activity {
     }
     @Override public void onRequestPermissionsResult(int id,String[] names,int[] values){
         super.onRequestPermissionsResult(id,names,values);
+        if(id==NOTIFICATION_PERMISSION_REQUEST){if(page.equals("notifications"))refreshNotificationStatus();return;}
         if(id==38||id==39){Toast.makeText(this,tr("Open Hands-free wake listener again to start when permissions are ready.","अनुमतियाँ तैयार होने पर हैंड्स-फ़्री वेक सेटिंग फिर खोलें।"),Toast.LENGTH_LONG).show();return;}
         if(id==3){
             if(foregroundWakeHome())updateState(values.length>0&&values[0]==PackageManager.PERMISSION_GRANTED

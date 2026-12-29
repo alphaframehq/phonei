@@ -18,6 +18,7 @@ VOICE="android.permission.BIND_VOICE_INTERACTION"
 COMPONENTS={
     ("activity",PREFIX+"MainActivity"):(True,None),
     ("receiver",PREFIX+"RoutineReminderReceiver"):(False,None),
+    ("receiver",PREFIX+"AppUpdateReceiver"):(False,None),
     ("service",PREFIX+"PhoneiVoiceService"):(True,VOICE),
     ("service",PREFIX+"PhoneiVoiceSessionService"):(True,VOICE),
     ("service",PREFIX+"PhoneiRecognitionCompatibilityService"):(False,None),
@@ -121,6 +122,11 @@ def verify_manifest(root, variant, code, version, debug=False):
         require(value(component,"android:permission")== (permission or ""),"component permission mismatch")
         seen[key]=component
     require(set(seen)==set(COMPONENTS),"missing app component")
+    updates=seen["receiver",PREFIX+"AppUpdateReceiver"]
+    intent_filter=one(updates,"intent-filter")
+    require(len(updates["children"])==1 and len(intent_filter["children"])==1
+            and value(one(intent_filter,"action"),"android:name")=="android.intent.action.MY_PACKAGE_REPLACED",
+            "app replacement receiver must handle only its own update")
     wake=seen["service",PREFIX+"BackgroundWakeService"]
     require(value(wake,"android:foregroundServiceType")=="(type 0x11)0x80"
             and is_true(wake,"android:stopWithTask"),"wake service boundary mismatch")
