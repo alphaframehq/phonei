@@ -12,6 +12,8 @@ import javax.net.ssl.HttpsURLConnection;
 public class GatewayStatusClientTest {
     private static final String ORIGIN="https://gateway.example";
     private static final String TOKEN="ps1_ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopq";
+    private static final String INVITE="pi1_abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ";
+    private static final String ACTIVATED="ps1_abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ";
     private static final String JSON="{\"status\":\"active\",\"expires_at\":\"2030-01-01T00:00:00Z\",\"remaining_calls\":7,\"quota_resets_at\":\"2029-12-31T00:00:00Z\"}";
     private static int checks;
     private static void check(boolean value,String label) {
@@ -23,13 +25,17 @@ public class GatewayStatusClientTest {
     }
     private static final class Fake extends HttpsURLConnection {
         final byte[] bytes;
-        int code=200, reads=0;
+        int code=200, reads=0, writes=0;
+        final ByteArrayOutputStream sent=new ByteArrayOutputStream();
         long declared=-1;
         String type="application/json; charset=utf-8", encoding;
         URL actual;
         volatile boolean disconnected;
         CountDownLatch waiting, release;
-        Fake(byte[] bytes)throws Exception {super(new URL(ORIGIN+"/v1/session/status"));this.bytes=bytes;}
+        Fake(byte[] bytes)throws Exception {this(bytes,"/v1/session/status");}
+        Fake(byte[] bytes,String path)throws Exception {super(new URL(ORIGIN+path));this.bytes=bytes;}
+        int declaredRequestLength(){return fixedContentLength;}
+        @Override public OutputStream getOutputStream(){writes++;return sent;}
         @Override public void connect(){}
         @Override public void disconnect(){disconnected=true;if(release!=null)release.countDown();}
         @Override public boolean usingProxy(){return false;}
@@ -51,6 +57,49 @@ public class GatewayStatusClientTest {
         @Override public InputStream getInputStream(){reads++;return new ByteArrayInputStream(bytes);}
     }
     private static Fake ok()throws Exception{return new Fake(JSON.getBytes(StandardCharsets.UTF_8));}
+    private static Fake activationOk()throws Exception{
+        return new Fake(("{\"access_token\":\""+ACTIVATED+"\",\"expires_at\":\"2030-01-01T00:00:00Z\"}")
+                        .getBytes(StandardCharsets.UTF_8),"/v1/session/activate");
+    }
+    private static GatewayOnboarding.ActivationAttempt invitation()throws Exception{
+        return GatewayOnboarding.prepareActivation(ORIGIN,INVITE,true);
+    }
+    private static void activationFailure(Fake f,GatewayOnboarding.Code expected)throws Exception{
+        AtomicInteger exchanges=new AtomicInteger();
+        try(GatewayOnboarding.ActivationAttempt attempt=invitation();
+            GatewayStatusClient.HttpTransport transport=new GatewayStatusClient.HttpTransport(url->{exchanges.incrementAndGet();return f;})){
+            try {attempt.execute(ORIGIN,transport);throw new AssertionError("activation accepted");}
+            catch(GatewayOnboarding.Failure e){check(e.code==expected,"activation error "+expected);}
+            try {attempt.execute(ORIGIN,transport);throw new AssertionError("activation replay");}
+            catch(GatewayOnboarding.Failure e){check(e.code==GatewayOnboarding.Code.ALREADY_USED,"failed attempt consumed");}
+        }
+        check(exchanges.get()==1&&f.disconnected,"exactly one connection on failure");
+    }
+    private static void activationTransport()throws Exception{
+        Fake f=activationOk();
+        try(GatewayOnboarding.ActivationAttempt attempt=invitation();
+            GatewayStatusClient.HttpTransport transport=new GatewayStatusClient.HttpTransport(url->f);
+            GatewayOnboarding.ActivationCredential credential=attempt.execute(ORIGIN+":443/",transport)){
+            check(credential.takeFor(ORIGIN).equals(ACTIVATED),"fresh credential returned once");
+            try {credential.takeFor(ORIGIN);throw new AssertionError("credential reused");}
+            catch(GatewayOnboarding.Failure e){check(e.code==GatewayOnboarding.Code.ALREADY_USED,"credential one-use");}
+        }
+        check(f.getRequestMethod().equals("POST")&&f.getDoOutput(),"one POST");
+        check(f.getRequestProperty("Authorization")==null,"no previous bearer");
+        check(f.getRequestProperty("Content-Type").equals("application/json"),"exact JSON media type");
+        check(f.sent.toString("UTF-8").equals("{\"invitation\":\""+INVITE+"\"}"),"only invitation sent");
+        check(f.declaredRequestLength()==f.sent.size(),"fixed length streaming");
+        check(!f.getInstanceFollowRedirects()&&!f.getUseCaches(),"no redirect or cache");
+        check(f.writes==1&&f.reads==1&&f.disconnected,"one exchange/disconnect");
+        Fake denied=activationOk();denied.code=401;activationFailure(denied,GatewayOnboarding.Code.ACTIVATION_DENIED);check(denied.reads==0,"denied response body ignored");
+        Fake disabled=activationOk();disabled.code=404;activationFailure(disabled,GatewayOnboarding.Code.DISABLED);check(disabled.reads==0,"disabled body ignored");
+        Fake limited=activationOk();limited.code=429;activationFailure(limited,GatewayOnboarding.Code.LIMIT_REACHED);
+        Fake redirect=activationOk();redirect.code=307;activationFailure(redirect,GatewayOnboarding.Code.INVALID_RESPONSE);check(redirect.reads==0,"redirect not followed");
+        Fake wrong=activationOk();wrong.actual=new URL("https://other.example/v1/session/activate");activationFailure(wrong,GatewayOnboarding.Code.INVALID_RESPONSE);
+        Fake large=new Fake(new byte[4097],"/v1/session/activate");activationFailure(large,GatewayOnboarding.Code.ACTIVATION_UNCERTAIN);
+        try {GatewayOnboarding.prepareActivation(ORIGIN,INVITE,false);throw new AssertionError("unreviewed invitation");}
+        catch(GatewayOnboarding.Failure e){check(e.code==GatewayOnboarding.Code.REVIEW_REQUIRED,"review required locally");}
+    }
     private static GatewayOnboarding.SessionStatus fetch(Fake f)throws Exception {
         try(GatewayStatusClient.HttpTransport t=new GatewayStatusClient.HttpTransport(url->f)){
             return GatewayOnboarding.fetchStatus(ORIGIN+":443/",session(TOKEN),t);
@@ -128,7 +177,51 @@ public class GatewayStatusClientTest {
             await(posted).run();check(opened.get()==5&&error.get()==GatewayOnboarding.Code.INSTALLATION_REQUIRED,"shared credential local failure");
         }
     }
+    private static void activationAsync()throws Exception{
+        BlockingQueue<Runnable> posted=new LinkedBlockingQueue<>();
+        AtomicInteger opened=new AtomicInteger(), replies=new AtomicInteger();
+        AtomicReference<Fake> next=new AtomicReference<>(activationOk());
+        AtomicReference<GatewayOnboarding.Code> error=new AtomicReference<>();
+        AtomicReference<GatewayOnboarding.ActivationCredential> returned=new AtomicReference<>();
+        GatewaySession live=session(TOKEN);
+        try(GatewayStatusClient client=new GatewayStatusClient(posted::add,url->{opened.incrementAndGet();return next.get();},1200)){
+            client.activate(ORIGIN,live,invitation(),(credential,e)->{
+                replies.incrementAndGet();returned.set(credential);
+                try{
+                    check(credential.takeFor(ORIGIN).equals(ACTIVATED),"fresh credential claim on owner");
+                    check(live.tokenFor(ORIGIN).equals(TOKEN),"no automatic installation");
+                }catch(GatewayOnboarding.Failure failure){throw new AssertionError(failure);}
+            });
+            await(posted).run();
+            check(opened.get()==1&&replies.get()==1,"one explicit activation");
+            try{returned.get().takeFor(ORIGIN);throw new AssertionError("credential retained");}
+            catch(GatewayOnboarding.Failure e){check(e.code==GatewayOnboarding.Code.ALREADY_USED,"credential closed after callback");}
+            next.set(activationOk());
+            client.activate(ORIGIN,live,invitation(),(credential,e)->replies.incrementAndGet());
+            Runnable stale=await(posted);
+            client.cancel();stale.run();check(replies.get()==1,"dismissed activation callback suppressed");
+            next.set(activationOk());
+            client.activate(ORIGIN,live,invitation(),(credential,e)->replies.incrementAndGet());
+            Runnable changed=await(posted);
+            live.set(ORIGIN,"replacement");changed.run();check(replies.get()==1,"changed session activation ignored");
+            check(live.tokenFor(ORIGIN).equals("replacement"),"previous token retained");
+            live.set(ORIGIN,TOKEN);
+            Fake blocking=activationOk();blocking.waiting=new CountDownLatch(1);blocking.release=new CountDownLatch(1);next.set(blocking);
+            client.activate(ORIGIN,live,invitation(),(credential,e)->replies.incrementAndGet());
+            check(blocking.waiting.await(2,TimeUnit.SECONDS),"activation sent once");
+            client.cancel();check(blocking.release.await(2,TimeUnit.SECONDS)&&blocking.disconnected,"dismiss activation disconnects");
+            check(posted.poll(200,TimeUnit.MILLISECONDS)==null,"cancelled activation emits no result");
+            Fake timeout=activationOk();timeout.waiting=new CountDownLatch(1);timeout.release=new CountDownLatch(1);next.set(timeout);
+            client.activate(ORIGIN,live,invitation(),(credential,e)->{replies.incrementAndGet();error.set(e);check(credential==null,"no uncertain token");});
+            await(posted).run();check(error.get()==GatewayOnboarding.Code.ACTIVATION_UNCERTAIN,"timeout is uncertain");
+            check(replies.get()==2,"single activation timeout callback");
+            check(posted.poll(200,TimeUnit.MILLISECONDS)==null,"no activation retry");
+            check(opened.get()==5,"only explicit activation exchanges");
+            check(live.tokenFor(ORIGIN).equals(TOKEN),"uncertainty retains existing token");
+        }
+    }
     public static void main(String[] args)throws Exception{
-        boundedTransport();asynchronous();System.out.println("Gateway status client: "+checks+" checks passed");
+        boundedTransport();asynchronous();activationTransport();activationAsync();
+        System.out.println("Gateway status and activation client: "+checks+" checks passed");
     }
 }

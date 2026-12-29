@@ -1,6 +1,7 @@
 package com.phonei.app;
 
-import java.io.ByteArrayOutputStream;
+import java.io.OutputStream;
+import java.util.Arrays;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URL;
@@ -8,17 +9,20 @@ import java.util.concurrent.*;
 import java.util.function.Consumer;
 import javax.net.ssl.HttpsURLConnection;
 
-/** Explicit settings-only status check. No activation, polling, or app-level retry. */
+/** Explicit settings-only status and one-time activation. No polling or app-level retry. */
 final class GatewayStatusClient implements AutoCloseable {
     interface Reply {
         void done(GatewayOnboarding.SessionStatus status, GatewayOnboarding.Code error);
+    }
+    interface ActivationReply {
+        void done(GatewayOnboarding.ActivationCredential credential, GatewayOnboarding.Code error);
     }
     interface ConnectionFactory {
         HttpsURLConnection open(URL url) throws IOException;
     }
 
     private static final int CONNECT_MS = 6000, READ_MS = 6000, TOTAL_MS = 12000;
-    private static final String PATH = "/v1/session/status";
+    private static final String STATUS_PATH = "/v1/session/status", ACTIVATE_PATH = "/v1/session/activate";
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final ScheduledExecutorService timer = Executors.newSingleThreadScheduledExecutor();
     private final ExecutorService disconnecter = Executors.newSingleThreadExecutor();
@@ -43,7 +47,7 @@ final class GatewayStatusClient implements AutoCloseable {
         if (closed) return;
         String origin = GatewaySession.originOf(endpoint);
         String token = session.tokenFor(endpoint);
-        Attempt attempt = new Attempt(new HttpTransport(factory));
+        Attempt attempt = new Attempt(new HttpTransport(factory), null);
         pending = attempt;
         GatewaySession snapshot = new GatewaySession();
         snapshot.set(origin, token);
@@ -64,6 +68,63 @@ final class GatewayStatusClient implements AutoCloseable {
             }
             finish(attempt, session, origin, token, reply, status, error);
         });
+    }
+
+    /** Takes ownership of the explicitly reviewed one-use invitation. Never replays it. */
+    synchronized void activate(String endpoint, GatewaySession session,
+                               GatewayOnboarding.ActivationAttempt reviewed, ActivationReply reply) {
+        cancel();
+        if (closed) { reviewed.close(); return; }
+        String origin = GatewaySession.originOf(endpoint);
+        String previousToken = session.tokenFor(endpoint);
+        Attempt attempt = new Attempt(new HttpTransport(factory), reviewed);
+        pending = attempt;
+        attempt.deadline = timer.schedule(() -> {
+            if (finishActivation(attempt, session, origin, previousToken, reply, null,
+                                GatewayOnboarding.Code.ACTIVATION_UNCERTAIN)) attempt.stop(disconnecter);
+        }, timeoutMs, TimeUnit.MILLISECONDS);
+        attempt.job = worker.submit(() -> {
+            GatewayOnboarding.ActivationCredential credential = null;
+            GatewayOnboarding.Code error = null;
+            try {
+                credential = reviewed.execute(endpoint, attempt.transport);
+            } catch (GatewayOnboarding.Failure e) {
+                error = e.code;
+            } finally {
+                reviewed.close();
+                attempt.transport.close();
+            }
+            finishActivation(attempt, session, origin, previousToken, reply, credential, error);
+        });
+    }
+
+    private boolean finishActivation(Attempt attempt, GatewaySession original, String origin,
+            String previousToken, ActivationReply reply, GatewayOnboarding.ActivationCredential credential,
+            GatewayOnboarding.Code error) {
+        synchronized (this) {
+            if (pending != attempt || attempt.completed) {
+                if (credential != null) credential.close();
+                return false;
+            }
+            attempt.completed = true;
+            attempt.hold(credential);
+            if (attempt.deadline != null) attempt.deadline.cancel(false);
+        }
+        poster.accept(() -> {
+            GatewayOnboarding.ActivationCredential result;
+            synchronized (this) {
+                if (pending != attempt) return;
+                pending = null;
+                result = attempt.claim();
+            }
+            try {
+                if (origin == null || !previousToken.equals(original.tokenFor(origin))) return;
+                reply.done(result, error);
+            } finally {
+                if (result != null) result.close();
+            }
+        });
+        return true;
     }
 
     private void finish(Attempt attempt, GatewaySession original, String origin, String token,
@@ -99,19 +160,33 @@ final class GatewayStatusClient implements AutoCloseable {
 
     private static final class Attempt {
         final HttpTransport transport;
+        final GatewayOnboarding.ActivationAttempt reviewed;
+        private GatewayOnboarding.ActivationCredential result;
         volatile Future<?> job;
         volatile ScheduledFuture<?> deadline;
         boolean completed;
-        Attempt(HttpTransport transport) { this.transport = transport; }
+        Attempt(HttpTransport transport, GatewayOnboarding.ActivationAttempt reviewed) {
+            this.transport = transport;
+            this.reviewed = reviewed;
+        }
+        synchronized void hold(GatewayOnboarding.ActivationCredential value) { result = value; }
+        synchronized GatewayOnboarding.ActivationCredential claim() {
+            GatewayOnboarding.ActivationCredential value = result;
+            result = null;
+            return value;
+        }
         void stop(Executor disconnecter) {
             if (deadline != null) deadline.cancel(false);
             if (job != null) job.cancel(true);
+            if (reviewed != null) reviewed.close();
+            GatewayOnboarding.ActivationCredential value = claim();
+            if (value != null) value.close();
             transport.abort(disconnecter);
         }
     }
 
-    /** Uses the platform's default TLS and hostname verification. Dedicated GET-only
-     * transport, rejects redirects and never reads server error bodies. */
+    /** Platform TLS and hostname verification, exact status and activation routes
+     * only, fixed-length POST streaming, no redirects or server error bodies. */
     static final class HttpTransport implements GatewayOnboarding.Transport, AutoCloseable {
         private final ConnectionFactory factory;
         private HttpsURLConnection active;
@@ -120,11 +195,13 @@ final class GatewayStatusClient implements AutoCloseable {
 
         @Override public GatewayOnboarding.Response exchange(GatewayOnboarding.Request request) throws IOException {
             URL url = new URL(request.url);
-            String origin = originOf(url);
-            if (origin == null || !"GET".equals(request.method) || !PATH.equals(url.getPath())
-                || url.getQuery() != null || url.getRef() != null || request.authorization() == null
-                || request.body().length != 0 || request.allowRedirects())
-                throw new IOException("Invalid status request");
+            String origin = originOf(url), path = url.getPath();
+            boolean status = "GET".equals(request.method) && STATUS_PATH.equals(path)
+                && request.authorization() != null && request.contentType() == null;
+            boolean activation = "POST".equals(request.method) && ACTIVATE_PATH.equals(path)
+                && request.authorization() == null && "application/json".equals(request.contentType());
+            if (origin == null || (!status && !activation) || url.getQuery() != null || url.getRef() != null
+                || request.allowRedirects()) throw new IOException("Invalid gateway request");
             synchronized (this) { if (cancelled) throw new IOException("Cancelled"); }
             HttpsURLConnection connection = factory.open(url);
             try {
@@ -132,21 +209,34 @@ final class GatewayStatusClient implements AutoCloseable {
                     if (cancelled) throw new IOException("Cancelled");
                     active = connection;
                 }
-                connection.setRequestMethod("GET");
+                connection.setRequestMethod(request.method);
                 connection.setInstanceFollowRedirects(false);
                 connection.setUseCaches(false);
                 connection.setConnectTimeout(CONNECT_MS);
                 connection.setReadTimeout(READ_MS);
-                connection.setRequestProperty("Authorization", request.authorization());
+                if (status) connection.setRequestProperty("Authorization", request.authorization());
                 connection.setRequestProperty("Accept", "application/json");
                 connection.setRequestProperty("Accept-Encoding", "identity");
                 connection.setRequestProperty("Cache-Control", "no-store");
                 connection.setRequestProperty("Connection", "close");
+                if (activation) {
+                    byte[] body = request.body();
+                    try {
+                        if (body.length == 0 || body.length > 128) throw new IOException("Invalid invitation body");
+                        synchronized (this) { if (cancelled) throw new IOException("Cancelled"); }
+                        connection.setDoOutput(true);
+                        connection.setRequestProperty("Content-Type", "application/json");
+                        // Streaming mode prevents buffering a replayable request body and
+                        // automatic HTTP authentication/redirect handling on Android.
+                        connection.setFixedLengthStreamingMode(body.length);
+                        try (OutputStream output = connection.getOutputStream()) { output.write(body); }
+                    } finally { Arrays.fill(body, (byte)0); }
+                }
                 int code = connection.getResponseCode();
                 URL actual = connection.getURL();
                 String actualOrigin = originOf(actual);
                 boolean redirected = (code >= 300 && code < 400)
-                    || !GatewaySession.sameOrigin(origin, actualOrigin) || !PATH.equals(actual.getPath())
+                    || !GatewaySession.sameOrigin(origin, actualOrigin) || !path.equals(actual.getPath())
                     || actual.getQuery() != null || actual.getRef() != null;
                 if (redirected || code != 200)
                     return new GatewayOnboarding.Response(actualOrigin, code, new byte[0], redirected);
@@ -158,20 +248,18 @@ final class GatewayStatusClient implements AutoCloseable {
                     throw new IOException("Invalid content type");
                 long length = connection.getHeaderFieldLong("Content-Length", -1L);
                 if (length > GatewayOnboarding.MAX_RESPONSE_BYTES) throw new IOException("Response too large");
-                byte[] body;
-                try (InputStream input = connection.getInputStream();
-                     ByteArrayOutputStream output = new ByteArrayOutputStream()) {
-                    byte[] chunk = new byte[1024];
-                    int count;
-                    while ((count = input.read(chunk)) != -1) {
+                byte[] buffer = new byte[GatewayOnboarding.MAX_RESPONSE_BYTES + 1];
+                try (InputStream input = connection.getInputStream()) {
+                    int used = 0, count;
+                    while ((count = input.read(buffer, used, buffer.length - used)) != -1) {
                         synchronized (this) { if (cancelled) throw new IOException("Cancelled"); }
-                        if (count > GatewayOnboarding.MAX_RESPONSE_BYTES - output.size())
-                            throw new IOException("Response too large");
-                        output.write(chunk, 0, count);
+                        used += count;
+                        if (used > GatewayOnboarding.MAX_RESPONSE_BYTES) throw new IOException("Response too large");
                     }
-                    body = output.toByteArray();
-                }
-                return new GatewayOnboarding.Response(actualOrigin, code, body, false);
+                    byte[] body = Arrays.copyOf(buffer, used);
+                    try { return new GatewayOnboarding.Response(actualOrigin, code, body, false); }
+                    finally { Arrays.fill(body, (byte)0); }
+                } finally { Arrays.fill(buffer, (byte)0); }
             } finally {
                 connection.disconnect();
                 synchronized (this) { if (active == connection) active = null; }

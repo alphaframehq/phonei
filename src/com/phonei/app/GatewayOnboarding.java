@@ -12,7 +12,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.regex.Pattern;
 
-/** Pure, unwired gateway onboarding contract. No live transport or persistence. */
+/** Pure gateway onboarding contract. Transport and UI are separate; no persistence. */
 final class GatewayOnboarding {
     static final int MAX_RESPONSE_BYTES = 4096;
     private static final Pattern SESSION = Pattern.compile("ps1_[A-Za-z0-9_-]{43}");
@@ -30,7 +30,7 @@ final class GatewayOnboarding {
         Failure(Code code) { super(code.name()); this.code = code; }
     }
 
-    /** Future transport must verify TLS, refuse redirects, bound reads, and never log
+    /** Transport must verify TLS, refuse redirects, bound reads, and never log
      * credentials. The response origin is trusted transport metadata, not body data. */
     interface Transport {
         Response exchange(Request request) throws IOException;
