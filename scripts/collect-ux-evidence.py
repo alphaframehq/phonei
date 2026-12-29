@@ -10,6 +10,8 @@ import zlib
 UX = {"compact-light", "compact-dark-large-font", "expanded-light", "expanded-dark-large-font"}
 VOICE = {"voice-deny", "voice-once"}
 CAPABILITY = {"voice-capability"}
+ASSISTANT = {"assistant-entry"}
+ASSISTANT_SHOTS = {"assistant-cold", "assistant-onboarding", "assistant-warm", "assistant-approval-dismissed"}
 EXPANDED_SHOTS = {"expanded-composer-draft", "expanded-settings-voice"}
 CAPABILITY_SHOTS = {"capability-settings", "capability-result", "capability-dismissed"}
 CAPABILITY_OUTCOMES = {"CAPABILITY_NO_SERVICE", "CAPABILITY_LEGACY_UNKNOWN", "CAPABILITY_INSTALLED",
@@ -54,12 +56,12 @@ def validate_png(path):
 
 
 def main(profile, sdk, log, destination):
-    if profile not in UX | VOICE | CAPABILITY or sdk not in {"30", "36"}:
+    if profile not in UX | VOICE | CAPABILITY | ASSISTANT or sdk not in {"30", "36"}:
         raise ValueError("unexpected profile / API")
     destination = pathlib.Path(destination) / profile
     destination.mkdir(parents=True, exist_ok=False)
-    allowed = (UX_SHOTS | EXPANDED_SHOTS if profile.startswith("expanded-") else UX_SHOTS) if profile in UX else (CAPABILITY_SHOTS if profile in CAPABILITY else VOICE_SHOTS)
-    shots, config, targets, passed, capability = set(), None, [], None, None
+    allowed = (UX_SHOTS | EXPANDED_SHOTS if profile.startswith("expanded-") else UX_SHOTS) if profile in UX else (CAPABILITY_SHOTS if profile in CAPABILITY else ASSISTANT_SHOTS if profile in ASSISTANT else VOICE_SHOTS)
+    shots, config, targets, passed, capability, assistant = set(), None, [], None, None, None
     for line in pathlib.Path(log).read_text(encoding="utf-8", errors="replace").splitlines():
         if line.startswith("PHONEI_QA_SCREEN "):
             name = line.removeprefix("PHONEI_QA_SCREEN ").strip()
@@ -91,6 +93,17 @@ def main(profile, sdk, log, destination):
             if obj.get("microphoneOp") not in {"INACTIVE_OBSERVED", "UNAVAILABLE"} or obj.get("uidTraffic") not in {"UNCHANGED", "UNAVAILABLE"}:
                 raise ValueError("invalid capability evidence")
             capability = {k: obj[k] for k in ("profile", "sdk", "status", "pendingObserved", "microphoneOp", "uidTraffic")}
+        if line.startswith("PHONEI_QA_ASSISTANT "):
+            obj = json.loads(line.removeprefix("PHONEI_QA_ASSISTANT "))
+            if profile not in ASSISTANT or obj.get("profile") != profile or obj.get("sdk") != int(sdk):
+                raise ValueError("incorrect assistant provenance")
+            memberships = {"SELECTED", "NOT_SELECTED", "UNAVAILABLE", "UNKNOWN"}
+            before, after = obj.get("membershipBefore"), obj.get("membershipAfter")
+            if before not in memberships or after not in memberships or (before in {"SELECTED", "NOT_SELECTED"} and after != before):
+                raise ValueError("unexpected role membership change")
+            if obj.get("settings") not in {"ROLE_UNAVAILABLE", "SETTINGS_UNAVAILABLE", "SYSTEM_SETTINGS_OPENED"} or obj.get("microphoneOp") not in {"INACTIVE", "UNAVAILABLE"}:
+                raise ValueError("unexpected assistant evidence")
+            assistant = {k: obj[k] for k in ("profile", "sdk", "membershipBefore", "membershipAfter", "settings", "microphoneOp")}
         if line.startswith("PHONEI_QA_PASS "):
             match = re.fullmatch(r"PHONEI_QA_PASS profile=([a-z-]+) screenshots=(\d+) voice=([A-Z_]+)", line)
             if not match or match[1] != profile or match[3] not in OUTCOMES:
@@ -106,7 +119,7 @@ def main(profile, sdk, log, destination):
             temporary.unlink(missing_ok=True)
     metadata = {"profile": profile, "sdk": int(sdk), "configuration": config,
                 "targets": targets, "screenshots": sorted(shots), "outcome": passed,
-                "capability": capability}
+                "capability": capability, "assistant": assistant}
     (destination / "metadata.json").write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
     if passed:
         if len(shots) != passed["screenshots"]:
@@ -115,6 +128,8 @@ def main(profile, sdk, log, destination):
             raise ValueError("incomplete responsive profile")
         if profile in CAPABILITY and (len(shots) != len(CAPABILITY_SHOTS) or capability is None or passed["voice"] != capability["status"]):
             raise ValueError("incomplete capability profile")
+        if profile in ASSISTANT and (len(shots) != len(ASSISTANT_SHOTS) or assistant is None or passed["voice"] != "NOT_REQUESTED"):
+            raise ValueError("incomplete assistant profile")
         if profile in VOICE and (not shots or passed["voice"] == "NOT_REQUESTED" or passed["voice"] in CAPABILITY_OUTCOMES):
             raise ValueError("missing voice outcome")
         if profile == "voice-deny" and passed["voice"] not in {"NO_ON_DEVICE_SERVICE", "DENIAL_VERIFIED"}:

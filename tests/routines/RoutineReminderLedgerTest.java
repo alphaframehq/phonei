@@ -26,6 +26,10 @@ public final class RoutineReminderLedgerTest {
         check(RoutineReminderLedger.restore(one.wire,Collections.emptyMap())==null,"missing authoritative route invalidates ledger");
         Map<UUID,Long> changed=routes();changed.put(id(1),2L);
         check(RoutineReminderLedger.restore(one.wire,changed)==null,"stale route revision invalidates ledger");
+        RoutineReminderLedger imported=RoutineReminderLedger.importLegacy(ledger.records.get(0),routes);
+        check(imported!=null&&imported.records.size()==1&&imported.records.get(0).encode().equals(ledger.records.get(0).encode())
+            &&RoutineReminderLedger.restore(imported.encode(),routes)!=null,"legacy import preserves exact armed generation without rearm");
+        check(RoutineReminderLedger.importLegacy(ledger.records.get(0),changed)==null,"stale legacy record fails closed");
         String row=ledger.records.get(0).encode();
         for(String malformed:Arrays.asList("2"+one.wire.substring(1),one.wire+"\n","1|2|2\n"+row,
                 "1|2|2\n"+row+"\n"+row,"1|02|1\n"+row,one.wire+"|approval")){
@@ -56,6 +60,15 @@ public final class RoutineReminderLedgerTest {
         RoutineReminderLedger.State cancelled=RoutineReminderLedger.preparePlan(claimed.wire,claimed.wire,routes,cancel,DUE,false,true)
             .commit(claimed.wire,routes);
         check(cancelled!=null&&liveCompletion.commit(cancelled.wire,routes)==null,"cancellation defeats stale completion CAS");
+        RoutineReminderLedger afterCancel=RoutineReminderLedger.restore(cancelled.wire,routes);
+        RoutineReminder terminal=afterCancel.records.stream().filter(r->r.routeId.equals(id(1))).findFirst().get();
+        check(RoutineReminderLedger.prepareForget(cancelled.wire,cancelled.wire,routes,terminal,false)==null
+            &&RoutineReminderLedger.prepareForget(two.wire,two.wire,routes,first,true)==null,
+            "forget requires explicit confirmation and a terminal record");
+        RoutineReminderLedger.Change forget=RoutineReminderLedger.prepareForget(cancelled.wire,cancelled.wire,routes,terminal,true);
+        RoutineReminderLedger.State forgotten=forget.commit(cancelled.wire,routes);
+        check(forgotten!=null&&RoutineReminderLedger.restore(forgotten.wire,routes).records.size()==1
+            &&forget.prior.reminderId.equals(first.reminderId),"forget releases only exact terminal record");
         RoutineReminderLedger.Change edited=RoutineReminderLedger.prepareInvalidation(two.wire,two.wire,routes,changed,id(1));
         RoutineReminderLedger.State invalidated=edited.commit(two.wire,routes);
         RoutineReminderLedger afterEdit=RoutineReminderLedger.restore(invalidated.wire,invalidated.routes);

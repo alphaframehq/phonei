@@ -3,6 +3,8 @@ package com.phonei.emulator;
 import android.app.Activity;
 import android.app.AppOpsManager;
 import android.app.Instrumentation;
+import android.app.role.RoleManager;
+import android.content.pm.ApplicationInfo;
 import android.app.UiAutomation;
 import android.accessibilityservice.AccessibilityService;
 import android.accessibilityservice.AccessibilityServiceInfo;
@@ -39,6 +41,8 @@ public final class PhoneiUxSmoke extends Instrumentation {
     private UiAutomation ui;
     private String profile;
     private int screenshots;
+    private boolean navDiagnostic;
+    private long launchElapsedAt;
     private String voiceOutcome="NOT_REQUESTED";
 
     @Override public void onCreate(Bundle arguments){
@@ -58,7 +62,11 @@ public final class PhoneiUxSmoke extends Instrumentation {
             profile=args==null?"":args.getString("profile","");
             boolean voice=profile.equals("voice-deny")||profile.equals("voice-once");
             boolean capability=profile.equals("voice-capability");
-            if(!voice&&!capability&&!profile.equals("compact-light")&&!profile.equals("compact-dark-large-font")&&
+            boolean assistant=profile.equals("assistant-entry");
+            navDiagnostic=args!=null&&"true".equals(args.getString("nav_diagnostic","false"));
+            if(navDiagnostic&&(!profile.equals("compact-dark-large-font")||Build.VERSION.SDK_INT<35))
+                throw new AssertionError("Navigation diagnostic requires compact dark API35+ emulator");
+            if(!voice&&!capability&&!assistant&&!profile.equals("compact-light")&&!profile.equals("compact-dark-large-font")&&
                 !profile.equals("expanded-light")&&!profile.equals("expanded-dark-large-font"))
                 throw new AssertionError("Unknown QA profile");
             Context context=getTargetContext();
@@ -70,9 +78,11 @@ public final class PhoneiUxSmoke extends Instrumentation {
             if(capability)fixture.putString("voiceLang","English");
             if(!fixture.commit())throw new AssertionError("Could not seed test-only fixture");
             shell("mkdir -p "+DIR);
-            launch();
-            await("Send ↑");
-            if(capability)verifyCapabilityCheck();else if(voice)verifyVoice();else verifyUx();
+            launchElapsedAt=SystemClock.elapsedRealtime();
+            if(assistant)verifyAssistantEntry();else{
+                launch();await("Send ↑");
+                if(capability)verifyCapabilityCheck();else if(voice)verifyVoice();else verifyUx();
+            }
             report(result,"PHONEI_QA_PASS profile="+profile+" screenshots="+screenshots+" voice="+voiceOutcome);
             finish(Activity.RESULT_OK,result);
         }catch(Throwable error){
@@ -85,6 +95,7 @@ public final class PhoneiUxSmoke extends Instrumentation {
         verifyConfiguration();
         targetBounds("Send ↑");
         checkpoint("home","Send ↑",false);
+        if(navDiagnostic)verifySettledHomeNavigation();
         checkpoint("home-device-target","Control my phone",false);
         tapReachable("Control my phone");await("Quick controls");
         checkpoint("device","Quick controls",false);
@@ -114,6 +125,21 @@ public final class PhoneiUxSmoke extends Instrumentation {
         tap("Send ↑");await("Allow once");
         checkpoint("approval","Allow once",false);
         tap("Cancel");await("Send ↑");waitPackage(APP);
+    }
+
+    /** Diagnostic only: retain original early screenshot; compare a second untouched Home. */
+    private void verifySettledHomeNavigation() throws Exception{
+        long earlyElapsed=SystemClock.elapsedRealtime()-launchElapsedAt;
+        // No app action, tap, scroll, permission, forced appearance change or window rebuild.
+        // SystemUI gesture-bar adaptation is asynchronous and separate from accessibility idle.
+        SystemClock.sleep(1500);
+        waitPackage(APP);await("Send ↑");
+        checkpoint("home-nav-settled","Send ↑",false);
+        JSONObject data=new JSONObject().put("profile",profile).put("sdk",Build.VERSION.SDK_INT)
+            .put("earlyCaptureCompleteMs",earlyElapsed)
+            .put("settledCaptureCompleteMs",SystemClock.elapsedRealtime()-launchElapsedAt)
+            .put("minimumUntouchedWaitMs",1500);
+        evidence("PHONEI_QA_NAV_DIAGNOSTIC "+data);
     }
 
     private void verifyConfiguration() throws Exception{
@@ -183,6 +209,108 @@ public final class PhoneiUxSmoke extends Instrumentation {
         Rect once=completeExpandedAction("Allow once",viewport),cancel=completeExpandedAction("Cancel",viewport),
             always=completeExpandedAction("Always allow",viewport);
         noOverlap(new Rect[]{explanation,once,cancel,always});
+    }
+
+    /** Fresh user-data, cold implicit export plus warm explicit untrusted entry. */
+    private static final String ASSIST_TITLE="Android assistant shortcut";
+    private static final String ASSIST_FORGED="FORGED_ASSIST_COMMAND";
+    private void startAssist(boolean cold) throws Exception{
+        String target=cold?" -p "+APP:" -n "+APP+"/com.phonei.app.MainActivity -f 0x34000000 -d https://example.invalid/assist -t text/plain";
+        String outcome=shell("am start -W -a android.intent.action.ASSIST -c android.intent.category.DEFAULT"+target
+            +" --es android.intent.extra.TEXT "+ASSIST_FORGED
+            +" --es android.intent.extra.ASSIST_PACKAGE com.example.other"
+            +" --es android.intent.extra.ASSIST_CONTEXT PRIVATE_CONTEXT_FIXTURE");
+        if(outcome.contains("Error:")||outcome.contains("Exception")||!outcome.contains("Status: ok"))
+            throw new AssertionError("Expected Android to start the activity-only assist entry");
+        waitPackage(APP);await("Send ↑");
+    }
+    private String assistantMembership(){
+        if(Build.VERSION.SDK_INT<29)return "UNKNOWN";
+        try{
+            RoleManager rm=getTargetContext().getSystemService(RoleManager.class);
+            if(rm==null)return "UNKNOWN";
+            if(!rm.isRoleAvailable(RoleManager.ROLE_ASSISTANT))return "UNAVAILABLE";
+            return rm.isRoleHeld(RoleManager.ROLE_ASSISTANT)?"SELECTED":"NOT_SELECTED";
+        }catch(RuntimeException ignored){return "UNKNOWN";}
+    }
+    private String awaitAssistantStatus(){
+        long until=SystemClock.uptimeMillis()+WAIT;
+        while(SystemClock.uptimeMillis()<until){
+            AccessibilityNodeInfo n=root();
+            if(contains(n,"Phonei is selected in Android."))return "SELECTED";
+            if(contains(n,"Phonei is not selected in Android."))return "NOT_SELECTED";
+            if(contains(n,"Android does not offer the assistant role here."))return "UNAVAILABLE";
+            if(contains(n,"Android selection is not verifiable on this device."))return "UNKNOWN";
+            SystemClock.sleep(120);
+        }
+        throw new AssertionError("Missing honest Android assistant membership status");
+    }
+    private void assistantQuiet(String expectedDraft){
+        long until=SystemClock.uptimeMillis()+1200;
+        do{
+            capabilityQuiet();
+            if(!APP.equals(packageName()))throw new AssertionError("Assist did not stay in Phonei");
+            AccessibilityNodeInfo n=root();
+            if(contains(n,ASSIST_FORGED)||contains(n,"PRIVATE_CONTEXT_FIXTURE")
+                ||contains(n,"example.invalid/assist")||find(n,"Allow once")!=null)
+                throw new AssertionError("Untrusted assistant content/approval was exposed");
+            AccessibilityNodeInfo editor=field(n);
+            if(editor==null)throw new AssertionError("Assistant composer missing");
+            String value=editor.isShowingHintText()?"":fieldText();
+            if(!expectedDraft.equals(value))throw new AssertionError("Assistant replaced existing composer draft");
+            SystemClock.sleep(100);
+        }while(SystemClock.uptimeMillis()<until);
+    }
+    private void verifyAssistantEntry() throws Exception{
+        String membershipBefore=assistantMembership();
+        if(micGranted())throw new AssertionError("Fresh assistant fixture must not already have mic permission");
+        startAssist(true);assistantQuiet("");
+        checkpoint("assistant-cold","Send ↑",false);
+
+        setField(DRAFT);tap("Menu");tap("Settings");tapReachable("Voice & wake word");
+        tapReachable(ASSIST_TITLE);String shown=awaitAssistantStatus();
+        if(!"UNKNOWN".equals(membershipBefore)&&!shown.equals(membershipBefore))
+            throw new AssertionError("Displayed assistant status differs from Android role");
+        checkpoint("assistant-onboarding","Close",false);
+        String settings="ROLE_UNAVAILABLE";
+        if(!"UNAVAILABLE".equals(shown)){
+            tap("Open Android settings");
+            long until=SystemClock.uptimeMillis()+WAIT;settings="";
+            while(SystemClock.uptimeMillis()<until){
+                String pkg=packageName();
+                if(APP.equals(pkg)&&contains(root(),"Android settings unavailable")){
+                    settings="SETTINGS_UNAVAILABLE";tap("Close");break;
+                }
+                if(!pkg.isEmpty()&&!APP.equals(pkg)){
+                    try{
+                        ApplicationInfo info=getTargetContext().getPackageManager().getApplicationInfo(pkg,0);
+                        if((info.flags&(ApplicationInfo.FLAG_SYSTEM|ApplicationInfo.FLAG_UPDATED_SYSTEM_APP))==0)
+                            throw new AssertionError("Assistant onboarding launched a non-system app");
+                        settings="SYSTEM_SETTINGS_OPENED";break;
+                    }catch(PackageManager.NameNotFoundException ignored){}
+                }
+                SystemClock.sleep(150);
+            }
+            if(settings.isEmpty())throw new AssertionError("No system settings or honest unavailable state");
+        }else{if(find(root(),"Open Android settings")!=null)throw new AssertionError("Unavailable role offered setup");tap("Close");}
+        // Leave OS role unchanged; do not select an assistant, confirm a role or a permission.
+        startAssist(false);assistantQuiet(DRAFT);
+        checkpoint("assistant-warm","Send ↑",false);
+        setField("Open calculator");tap("Send ↑");await("Allow once");
+        startAssist(false);
+        if(find(root(),"Allow once")!=null)throw new AssertionError("Stale approval remains on external assist entry");
+        // The composer draft may have been consumed by the deliberate Send before this invocation.
+        String after=field(root()).isShowingHintText()?"":fieldText();
+        if(!after.isEmpty()&&!"Open calculator".equals(after))throw new AssertionError("External assist inserted content");
+        assistantQuiet(after);
+        checkpoint("assistant-approval-dismissed","Send ↑",false);
+        String membershipAfter=assistantMembership();
+        if(!"UNKNOWN".equals(membershipBefore)&&!membershipBefore.equals(membershipAfter))
+            throw new AssertionError("Assistant entry changed Android role membership");
+        JSONObject result=new JSONObject().put("profile",profile).put("sdk",Build.VERSION.SDK_INT)
+            .put("membershipBefore",membershipBefore).put("membershipAfter",membershipAfter)
+            .put("settings",settings).put("microphoneOp",capabilityOpUnavailable||!capabilityOpObserved?"UNAVAILABLE":"INACTIVE");
+        evidence("PHONEI_QA_ASSISTANT "+result);
     }
 
     private static final String CAPABILITY_TITLE="Check offline speech language";
