@@ -17,6 +17,8 @@ on:
       - 'backend/provider_protocol.py'
       - 'backend/stream_protocol.py'
       - 'backend/test_stream_protocol.py'
+      - 'backend/stream_transport.py'
+      - 'backend/test_stream_transport.py'
       - 'backend/service_pool.py'
       - 'backend/config_patcher.py'
       - 'infra/**'

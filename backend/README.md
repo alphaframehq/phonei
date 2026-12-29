@@ -400,3 +400,40 @@ References: [Unicode normalization](https://unicode.org/reports/tr15/),
 Conversation requests accept Auto plus English, Hindi, Hinglish, bn, mr, gu, ta, te, kn, ml, pa, ur, or, as, es, fr, de, pt, ar, id, and ja. Auto asks the provider to match the latest prompt's language and script. There is no server-side device control. The client and gateway share the versioned static catalog at assets/ui_catalog.json. Deploy it alongside the backend in the repository tree.
 
 POST /v1/ai/localize uses the same authenticated envelope, but text must be the exact catalog-version:chunk identifier, not an arbitrary prompt. Requests accept only the additional downloadable locale codes. The gateway resolves the fixed public labels, validates translation keys, type, length and control characters, and returns a JSON string map. All chunks count against the existing quota. The app caches only a complete matching pack. No user history, commands or profile is required for UI localization. Translation fidelity and right-to-left layout need live provider and device testing; strings remain untrusted display data.
+
+
+## Optional private text streaming (default off)
+
+The isolated `/v1/ai/respond/stream` POST route streams actual provider Chat SSE
+text increments through bounded UTF-8 NDJSON v1 frames. It requires revocable
+installation sessions, explicit operator-approved Chat stream profiles for the
+selected main/fast/analysis model, and the existing reviewed request/privacy
+gate. `PHONEI_ENABLE_TEXT_STREAMING` defaults to `0`; only `1` with a supported
+profile and revocable session database allows the private route. Set individual
+`PHONEI_MAIN_STREAM_PROFILE`, `PHONEI_FAST_STREAM_PROFILE`,
+`PHONEI_ANALYSIS_STREAM_PROFILE` to `openai_chat` or `openrouter_chat` only where
+that model/endpoint is supported; no automatic model or profile fallback.
+Unsupported selected target fails before quota reservation. OpenRouter profile
+requires the exact canonical `https://openrouter.ai/api/v1` base and explicit
+no-fallback parameter routing. Existing nonstreaming endpoints remain unchanged.
+
+The gateway reserves one durable request ID/quota entry and shared in-flight
+slot, with one concurrent streaming lease per installation even across token
+rotation; no repeat spend on a duplicate or automatic replay of uncertain
+billing. Already-admitted calls are not retroactively recalled: cancel or
+bounded deadline ends a stream, while revoked/expired credentials cannot admit
+new work. No raw provider error, credential, tool or reasoning is forwarded.
+A genuine provider stop plus explicit sentinel (and documented OpenRouter usage
+frame) is required for completion. The runtime validates upstream HTTPS/SSE
+status/headers, uses bounded reads/write flushes, checks cancellation/deadlines
+and closes upstream on disconnect, with no unbounded queue. Partial/EOF/error
+is not complete; a disconnected or cancelled provider call may still incur cost.
+
+See [streaming contract and remaining release gates](../docs/STREAMING-TRANSPORT-PLAN.md)
+and `openapi.json`. Tests: `python3 -m unittest test_stream_protocol test_stream_transport -v`.
+These are actual synthetic local upstream/downstream fixtures; no live provider
+key, charge, Android streaming UI, publicly exposed listener or VPS deployment.
+The existing proxy template denies this new route until separately reviewed;
+shared multi-process/replica scheduling, actual edge/mobile TLS and timeout/
+disconnect verification, user-approved live provider budget/profile and
+production release checks remain required.

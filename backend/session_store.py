@@ -52,6 +52,8 @@ class SessionStore:
         self.daily_calls = daily_calls
         self.install_daily_calls = install_daily_calls
         self.parallel = threading.BoundedSemaphore(parallel)
+        self._stream_lock = threading.Lock()
+        self._stream_leases = {}  # Durable installation ID -> opaque local lease.
         self.now = now or (lambda: datetime.now(timezone.utc))
 
         # The parent must be an operator-controlled directory. Never create a
@@ -222,28 +224,49 @@ class SessionStore:
 
     def reserve(self, authorization, request_id):
         """Check session again and reserve capacity atomically before a provider call."""
+        status, _ = self._reserve(authorization, request_id, streaming=False)
+        return status
+
+    def reserve_stream(self, authorization, request_id):
+        """One concurrent stream per installation, shared global slots and durable daily quota.
+
+        Returns (status, opaque lease). No waiting queue; rotated credentials
+        cannot acquire a second stream for the same installation. This lease
+        coordination is process-local, not a distributed scheduler.
+        """
+        return self._reserve(authorization, request_id, streaming=True)
+
+    def _reserve(self, authorization, request_id, *, streaming):
         digest = digest_header(authorization)
         if digest is None:
-            return 401
+            return 401, None
         if not self.parallel.acquire(blocking=False):
-            return 429
+            return 429, None
         reserved = False
+        lease = None
+        installation = None
         try:
             with self._write() as db:
                 now = self.now().astimezone(timezone.utc)
                 session = self._active_session(db, digest, now)
                 if session is None:
-                    return 401
+                    return 401, None
                 installation = session[0]
                 day = now.date().isoformat()
                 if db.execute(
                     "SELECT 1 FROM reservations WHERE day = ? AND installation_id = ? AND request_id = ?",
                     (day, installation, request_id),
                 ).fetchone():
-                    return 409
+                    return 409, None
                 used, install_used = self._usage(db, day, installation)
                 if used >= self.daily_calls or install_used >= self.install_daily_calls:
-                    return 429
+                    return 429, None
+                if streaming:
+                    with self._stream_lock:
+                        if installation in self._stream_leases:
+                            return 429, None
+                        lease = object()
+                        self._stream_leases[installation] = lease
                 db.execute(
                     "INSERT INTO reservations (day, installation_id, request_id) VALUES (?, ?, ?)",
                     (day, installation, request_id),
@@ -251,13 +274,27 @@ class SessionStore:
                 db.execute("DELETE FROM reservations WHERE day < ?", (day,))
             # Count failed/uncertain calls too, but only after commit succeeded.
             reserved = True
-            return 200
+            return 200, lease
         finally:
             if not reserved:
+                if lease is not None:
+                    with self._stream_lock:
+                        if self._stream_leases.get(installation) is lease:
+                            del self._stream_leases[installation]
                 self.parallel.release()
+
+    def release_stream(self, lease):
+        with self._stream_lock:
+            installation = next((key for key, current in self._stream_leases.items()
+                                 if current is lease), None)
+            if installation is None:
+                raise ValueError("Invalid or released stream lease")
+            del self._stream_leases[installation]
+        self.parallel.release()
 
     def release(self):
         self.parallel.release()
+
 
 
 def main():

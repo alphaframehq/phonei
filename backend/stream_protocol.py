@@ -57,6 +57,13 @@ class StreamControl:
                 or now-self.last_text >= self.text_idle):
             raise StreamFault("timeout")
 
+    def io_timeout(self):
+        """Remaining bound for transport reads/connects; not a DNS interrupt."""
+        self.check()
+        now = self.clock()
+        return max(0.001, min(self.deadline-now, self.last_wire+self.wire_idle-now,
+                              self.last_text+self.text_idle-now))
+
     def wire_progress(self):
         self.check()
         self.last_wire = self.clock()

@@ -2,17 +2,19 @@
 
 ## Status and scope
 
-The current Android `CloudClient` buffers a bounded complete JSON response and
-the development direct-provider tester uses non-streaming generation. The
-existing gateway routes and provider requests are unchanged. This slice adds
-a **pure incremental, pull-based framing/profile adapter** in
-`backend/stream_protocol.py`, not a public endpoint, Android integration or
-production streaming claim. It consumes independently arriving synthetic
-provider SSE bytes and emits actual deltas before the provider completes.
+The Android `CloudClient` and development direct-provider tester still need
+verified streaming integration. Existing nonstreaming gateway routes remain
+unchanged. The first slice added the pure incremental pull-based adapter in
+`backend/stream_protocol.py`; the next slice connects it to a **default-off
+private gateway route and real HTTPS upstream transport** in
+`backend/server.py` and `backend/stream_transport.py`. Actual synthetic TLS
+loopback tests prove genuine deltas arrive before provider completion and
+cancel/disconnect closes the upstream. No public route, Android integration,
+live provider credentials or production deployment is claimed.
 Splitting a complete buffered answer or replaying text with a timer is not true
 streaming and must not be reported as such.
 
-## Proposed API-first gateway route (not enabled)
+## API-first private gateway route (opt-in, default disabled)
 
 - Separate opt-in `POST /v1/ai/respond/stream`, initially text conversation only.
   Keep existing `/v1/ai/respond`, `route`, `analyze`, and `localize` contracts
@@ -31,10 +33,9 @@ streaming and must not be reported as such.
   upstream attempt. Count a failed/uncertain or cancelled provider call as
   reserved; cancellation is not a refund guarantee. No automatic retry,
   fallback, hedge, reconnection, resume or second call on an uncertain
-  result. Release the concurrency lease exactly once in finally. The actual
-  current `SessionStore` uses transactional SQLite dedupe/quota and a
-  process-local semaphore; it is not an implementation of the distributed
-  scheduler below.
+  result. Release the concurrency lease exactly once in finally. The current `SessionStore` uses transactional SQLite dedupe/quota, a shared
+  process-local global semaphore and one opaque stream lease per durable
+  installation. It is not an implementation of the distributed scheduler below.
 - Before committing stream headers, map authorization, validation,
   capacity, provider pre-stream HTTP/connection and invalid content-type
   failures to bounded safe HTTP JSON errors. Return `200` and
@@ -74,9 +75,8 @@ incomplete, not success; a downstream-disconnect terminal may not be
 deliverable. Only provider-profile-confirmed completion generates `done`.
 Keep partial text visibly provisional and never mark it successful on HTTP
 200 alone. Validate strict UTF-8, JSON, schema, request and seq on both
-ends; do not execute or interpret provider text as instructions. The pure
-adapter emits the server side only. Client decoder/terminal enforcement
-remains a required integration task.
+ends; do not execute or interpret provider text as instructions. The private gateway emits the server side. Client HTTPS consumption/queue
+and terminal enforcement remain required integration tasks.
 
 The local Activity conversation ticket adds a local generation/origin/session
 binding to the request UUID. Drop stale callbacks, close the old
@@ -112,20 +112,22 @@ No downstream heartbeat type is defined in v1; the future edge/client read
 timeout must accommodate the bounded first-text interval, or a separately
 versioned heartbeat contract (no ambiguous seq) must be agreed first.
 
-The actual transport must use bounded partial reads and a single pull
-producer per stream: read at most the next provider event, generate its
+The private gateway uses bounded partial reads and a single pull producer
+per stream: read at most the next provider event, generate its
 frame(s), await bounded downstream write/flush or available queue capacity,
 then continue. No unbounded background buffer or per-event thread. Start
-with no waiting upstream queue when capacity is exhausted. For a local
+with no waiting upstream queue when capacity is exhausted. For a future local
 producer/consumer boundary, cap pending items (e.g. 8) and pending bytes
 (e.g. 32 KiB), stop pulling at the high watermark, resume below low
 watermark, close both sides on a bounded backpressure deadline. Slow
 consumers may receive a safe error or EOF, never silently lose deltas.
-Actual byte-idle/absolute deadlines require socket/DNS/connect/read/write
-bounds and interruptible I/O: the pure check runs before and after pulls
-and cannot interrupt an already blocking read. Disconnect/cancel should
-close upstream and release capacity promptly even before first token;
-some providers still bill after abort, so display cost as uncertain.
+The runtime sets bounded connect/read/write timeouts, a bounded one-per-admitted-
+stream disconnect/deadline watcher interrupts established upstream TLS sockets,
+and closes/releases on cancellation, failure or completion. A stalled downstream
+write has a bounded deadline and may terminate without a deliverable final frame.
+DNS resolution and initial socket establishment still require production hard
+end-to-end deadlines and edge propagation proof; no claim of instant provider
+cancellation or refund. Some providers bill after abort.
 
 ### Global resource scheduling (future integration, not per-user isolated compute)
 
@@ -148,9 +150,10 @@ request, not automatic replay of a possibly billed call.
 
 For single-VPS process deployment, enforce actual global queue/inflight
 limits across services so voice/streaming cannot starve admin, auth or
-ordinary requests. The present SQLite/session-store semaphore only
-protects a single process; the pure service pool policy is not a running
-scheduler. For replicas, use shared transactional lease/quota/dedupe and
+ordinary requests. The present SQLite/session-store global semaphore and one-lease-per-installation
+protect one gateway process; other admitted nonstream work shares global slots.
+They do not provide distributed scheduling or guaranteed tenant fairness. The
+pure service pool policy is not a running scheduler. For replicas, use shared transactional lease/quota/dedupe and
 pool-health state, tenant isolation, bounded lease/fencing/expiry and
 idempotent release/reconciliation; a lease expiry or node crash is not
 proof a provider stopped, and must not trigger a paid replay. Keep each
@@ -164,8 +167,18 @@ or raw provider errors.
 ## Provider-specific protocol profiles
 
 Select a reviewed stream capability/profile on an authorized operator
-target, never infer or probe at the cost of a request. The implemented
-pure profiles are `openai_chat` and `openrouter_chat` only:
+target, never infer or probe at the cost of a request. The implemented explicit profiles are `openai_chat` and `openrouter_chat` only.
+The default-off private route requires installation sessions and at least one
+explicit configured Chat target. Set `PHONEI_ENABLE_TEXT_STREAMING=1` only in
+a separately authorized private test environment; `PHONEI_MAIN_STREAM_PROFILE`,
+`PHONEI_FAST_STREAM_PROFILE`, and `PHONEI_ANALYSIS_STREAM_PROFILE` explicitly
+select eligible slots, each `openai_chat` or `openrouter_chat`. No profile
+inheritance or automatic model reroute. Missing selected slot returns 422 before
+quota/provider work. Only the canonical OpenRouter base `https://openrouter.ai/api/v1`
+can use its profile, with fallback disabled and required parameters; unrelated
+compatible providers are not proven merely by configuring them. The actual
+upstream uses verified HTTPS, explicit no redirects/automatic fallback, identity
+encoding and SSE Content-Type/framing validation before downstream HTTP 200:
 
 - OpenAI Chat: explicit `stream:true`, one choice, approved existing
   legacy/modern token cap profile. SSE data-only text from assistant
@@ -201,7 +214,7 @@ pure profiles are `openai_chat` and `openrouter_chat` only:
   it. Offer the existing whole-response route as a user-selected mode
   **before** spending on a streaming request, never after partial output
   or failure automatically. No real provider connection/billing/API-key
-  verification occurred in this slice.
+  verification occurred in either slice.
 
 ## Voice input/output stages
 
@@ -244,15 +257,26 @@ terminal and on downstream close, cancellation before and during stream,
 safe fixed error codes, and meaningful-idle/absolute timing under a fake
 clock. No external network/provider request or real user data.
 
-Still required before production: explicit server route/auth/consent/
-quota/dedupe/resource scheduler and real bounded upstream/downstream
-HTTP fixture (timed flush before provider finishes), client decoder
-and cancellation tied to actual HTTPS transport, real Android UI/TTS/
-speech interruption and accessibility/device tests, edge proxy no
-buffering/no retry and connection limit tests, provider profiles
-(including Responses/Gemini), approved live credential/models/cost
-validation with budget, security review and deployment approval.
-Nothing is enabled or deployed by this slice.
+The actual private route is additionally covered by `python3 -m unittest -v
+test_stream_transport`: disposable upstream TLS and gateway HTTP sockets and
+SQLite. Tests cover a true first delta before the upstream terminal, client
+disconnect while upstream waits before headers and after a delta, bounded idle
+and slow downstream behavior, shared quota/dedupe and one opaque concurrent
+lease per installation (rotation/revocation), strict auth/privacy/default-off/
+unsupported profile/header/error handling, no provider retry, and unchanged
+nonstream route. The proxy template still denies the streaming path, no host
+or real provider has been touched. Already-admitted requests are not recalled
+by subsequent rotation/revocation; new access is denied, existing stream ends
+at cancel/deadline.
+
+Still required before production: actual global resource scheduler/fairness and
+replica coordination, client decoder and cancellation tied to actual mobile
+HTTPS transport, real Android UI/TTS/speech interruption/accessibility/device
+checks, end-to-end DNS/connect/header deadline and edge proxy no buffering/no
+retry/connection-limit/disconnect propagation, reviewed additional provider
+profiles (Responses/Gemini), approved live credential/models/cost validation
+with budget, security review and deployment approval. Default route remains
+disabled and nothing is deployed.
 
 Primary references: [OpenAI streaming guide](https://developers.openai.com/api/docs/guides/streaming-responses),
 [Chat SSE events](https://developers.openai.com/api/reference/resources/chat/subresources/completions/streaming-events/),

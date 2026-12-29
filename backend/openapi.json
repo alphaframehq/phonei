@@ -3,7 +3,7 @@
   "info": {
     "title": "Phonei gateway API",
     "version": "0.3-staging",
-    "description": "Versioned private-staging contract for the existing gateway routes. Runtime host is selected by the operator; no public deployment, public registration, admin API, direct database access, provider credentials or phone execution are exposed by this contract. Responses contain only bounded public status or approved completed text; invitation activation returns a new installation bearer once when explicitly enabled."
+    "description": "Versioned private-staging contract for the existing gateway routes. Runtime host is selected by the operator; no public deployment, public registration, admin API, direct database access, provider credentials or phone execution are exposed by this contract. Responses contain only bounded public status, approved completed text, or explicitly enabled provisional text-stream frames; invitation activation returns a new installation bearer once when explicitly enabled."
   },
   "servers": [
     {
@@ -232,6 +232,239 @@
           }
         },
         "x-phonei-max-body-read-seconds": 10
+      }
+    },
+    "/v1/ai/respond/stream": {
+      "post": {
+        "operationId": "respondStream",
+        "summary": "Stream actual provider text increments (default disabled)",
+        "description": "Requires explicit operator stream profile for the selected model and revocable installation bearer. Same client consent and server privacy validation as respond; one durable reservation, no retry, resume or fallback. The dedicated private route is disabled by default; the existing proxy does not expose it. HTTP 200 contains provisional NDJSON frames, not proof of completion.",
+        "tags": [
+          "AI"
+        ],
+        "security": [
+          {
+            "InstallationBearer": []
+          }
+        ],
+        "x-phonei-enabled-by-default": false,
+        "x-phonei-max-request-body-bytes": 16384,
+        "x-phonei-max-body-read-seconds": 10,
+        "x-phonei-max-response-body-bytes": 262144,
+        "x-phonei-max-frame-bytes": 8192,
+        "x-phonei-max-frames": 1024,
+        "x-phonei-max-delta-utf8-bytes": 1024,
+        "x-phonei-max-text-codepoints": 12000,
+        "x-phonei-max-text-utf8-bytes": 48000,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AIRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "UTF-8 NDJSON; each exact object ends in LF. Start seq 0, contiguous request ID/seq; genuine deltas, one done or safe error terminal if deliverable. EOF without terminal is incomplete. No response buffering/cache.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/x-ndjson": {
+                "schema": {
+                  "type": "string",
+                  "description": "LF-separated JSON objects, not one JSON array."
+                },
+                "x-phonei-frame-schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/StreamStart"
+                    },
+                    {
+                      "$ref": "#/components/schemas/StreamDelta"
+                    },
+                    {
+                      "$ref": "#/components/schemas/StreamDone"
+                    },
+                    {
+                      "$ref": "#/components/schemas/StreamError"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid JSON, request fields/content, language, request ID, incomplete or timed-out body, or conservative sensitive-text rejection; no inference or quota reservation.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Access denied: invalid, missing, expired or revoked credential for the configured gateway mode.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Streaming route disabled.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Duplicate reservation for this request ID in the current UTC quota day; do not silently replay with a new ID.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Content-Length must be positive and no greater than 16,384 bytes.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Exactly one application/json Content-Type is required; any Transfer-Encoding header presence or duplicate Content-Type is rejected. Missing or duplicate Content-Length is handled separately as 400.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Selected explicit model target has no approved stream profile; no inference or quota reservation.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Per-installation concurrent stream, daily or global slot limit reached; no automatic retry.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Upstream failed before valid SSE response; reserved call may have incurred cost.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Session storage or upstream rate-limit unavailable.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Upstream timed out before stream headers.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/v1/ai/route": {
@@ -1210,6 +1443,150 @@
             "format": "date-time",
             "pattern": "Z$",
             "description": "UTC timestamp."
+          }
+        }
+      },
+      "StreamStart": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "v",
+          "request_id",
+          "seq",
+          "type"
+        ],
+        "properties": {
+          "v": {
+            "type": "integer",
+            "const": 1
+          },
+          "request_id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "description": "Canonical lowercase UUID. Reusing an admitted ID within the UTC quota day is rejected."
+          },
+          "seq": {
+            "type": "integer",
+            "const": 0
+          },
+          "type": {
+            "type": "string",
+            "const": "start"
+          }
+        }
+      },
+      "StreamDelta": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "v",
+          "request_id",
+          "seq",
+          "type",
+          "text"
+        ],
+        "properties": {
+          "v": {
+            "type": "integer",
+            "const": 1
+          },
+          "request_id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "description": "Canonical lowercase UUID. Reusing an admitted ID within the UTC quota day is rejected."
+          },
+          "seq": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1023
+          },
+          "type": {
+            "type": "string",
+            "const": "delta"
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024,
+            "description": "Actual received text, valid UTF-8, at most 1024 encoded text bytes; provisional until done."
+          }
+        }
+      },
+      "StreamDone": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "v",
+          "request_id",
+          "seq",
+          "type"
+        ],
+        "properties": {
+          "v": {
+            "type": "integer",
+            "const": 1
+          },
+          "request_id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "description": "Canonical lowercase UUID. Reusing an admitted ID within the UTC quota day is rejected."
+          },
+          "seq": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1023
+          },
+          "type": {
+            "type": "string",
+            "const": "done"
+          }
+        }
+      },
+      "StreamError": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "v",
+          "request_id",
+          "seq",
+          "type",
+          "code"
+        ],
+        "properties": {
+          "v": {
+            "type": "integer",
+            "const": 1
+          },
+          "request_id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "description": "Canonical lowercase UUID. Reusing an admitted ID within the UTC quota day is rejected."
+          },
+          "seq": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1023
+          },
+          "type": {
+            "type": "string",
+            "const": "error"
+          },
+          "code": {
+            "type": "string",
+            "enum": [
+              "cancelled",
+              "timeout",
+              "incomplete",
+              "refusal",
+              "invalid",
+              "unavailable",
+              "rate_limit",
+              "limit"
+            ]
           }
         }
       }
