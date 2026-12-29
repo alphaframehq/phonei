@@ -15,17 +15,16 @@ public final class RoutineReminderReceiver extends BroadcastReceiver {
         try{id=UUID.fromString(data.getPathSegments().get(0));generation=UUID.fromString(data.getPathSegments().get(1));}
         catch(IllegalArgumentException invalid){return;}
         LocalStore store=new LocalStore(context);
-        LocalStore.SavedReminder saved=store.savedReminder();
-        if(saved==null)return;
-        RoutineReminder previous=saved.reminder;
+        RoutineReminder previous=store.findReminder(id,generation);
+        if(previous==null)return;
         RoutineReminder next=previous.claim(id,generation,previous.routeId,previous.routeRevision,
             System.currentTimeMillis(),AndroidRoutineReminder.available(context));
         if(next==previous||!store.replaceReminder(previous,next))return;
         if(next.state!=RoutineReminder.State.CLAIMED)return;
         // The fresh live claim is the only post permit; re-read durable identity before posting.
-        LocalStore.SavedReminder current=store.savedReminder();
-        boolean canPost=current!=null&&current.reminder.encode().equals(next.encode())
-            &&next.canPost(generation,current.reminder.routeId,current.reminder.routeRevision,
+        RoutineReminder current=store.findReminder(id,generation);
+        boolean canPost=current!=null&&current.encode().equals(next.encode())
+            &&next.canPost(generation,current.routeId,current.routeRevision,
                 System.currentTimeMillis(),AndroidRoutineReminder.available(context));
         boolean submitted=canPost&&AndroidRoutineReminder.post(context,next);
         store.replaceReminder(next,next.recordPost(generation,submitted));

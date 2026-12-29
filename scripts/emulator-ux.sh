@@ -49,6 +49,7 @@ else
     run_profile compact-dark-large-font 720x1440 320 2.0 yes
     run_profile voice-deny 720x1440 320 1.0 no
     run_profile voice-once 720x1440 320 1.0 no
+    run_profile assistant-entry 720x1440 320 1.0 no
     if [[ "${PHONEI_FULL_UX:-false}" = true ]]; then
         run_profile expanded-light 1600x1200 240 1.0 no
         run_profile expanded-dark-large-font 1600x1200 240 2.0 yes

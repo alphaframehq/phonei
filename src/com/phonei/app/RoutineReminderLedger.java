@@ -18,6 +18,10 @@ final class RoutineReminderLedger {
     }
 
     static RoutineReminderLedger empty(){return new RoutineReminderLedger(1,Collections.emptyList());}
+    /** Import an already valid legacy record without arming or changing its generation. */
+    static RoutineReminderLedger importLegacy(RoutineReminder record,Map<UUID,Long> routes){
+        return validated(1,Collections.singletonList(record),routes);
+    }
 
     String encode(){
         StringBuilder wire=new StringBuilder("1|").append(revision).append('|').append(records.size());
@@ -103,6 +107,18 @@ final class RoutineReminderLedger {
         return change(current,currentWire,routes,routes,proposed,before,after);
     }
 
+    /** Explicitly discard a terminal record to release bounded history capacity. */
+    static Change prepareForget(String expectedWire,String currentWire,Map<UUID,Long> routes,
+            RoutineReminder old,boolean confirmed){
+        RoutineReminderLedger current=matching(expectedWire,currentWire,routes);
+        if(!confirmed||current==null||old==null||old.state==RoutineReminder.State.ARMED
+                ||old.state==RoutineReminder.State.CLAIMED)return null;
+        List<RoutineReminder> proposed=new ArrayList<>();boolean found=false;
+        for(RoutineReminder item:current.records){
+            if(item.encode().equals(old.encode()))found=true;else proposed.add(item);
+        }
+        return found?change(current,currentWire,routes,routes,proposed,old,null):null;
+    }
     /** Explicit route edit/delete invalidates only that prior record in one future atomic transaction. */
     static Change prepareInvalidation(String expectedWire,String currentWire,Map<UUID,Long> beforeRoutes,
             Map<UUID,Long> afterRoutes,UUID changedRoute){

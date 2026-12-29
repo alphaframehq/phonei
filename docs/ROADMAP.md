@@ -38,6 +38,8 @@ The earlier implementation-prompt document remains historical research. Privileg
 
 - Seventh feature group adds explicit one-time Android invitation activation and more fixed Gujarati/Punjabi number grammar. The invitation is reviewed for its configured HTTPS origin, with a protected input and memory-only result. No automatic redeem/retry or public signup. Mock HTTPS and device source checks are separate from still-pending live operator issuance, hosting and end-to-end device activation.
 
+- Eighth feature group stages notification-only per-route reminders with atomic durable records and separate cancellation, plus an exported Activity-only Android assistant shortcut. The assistant action opens the composer, ignores all untrusted intent payload, does not change the role or record. Installed tests target multi-reminder UI and synthetic implicit/explicit assistant entry; actual timed delivery, physical gestures and screen-off/locked wake remain unverified. Admin console work is a distinct vertical slice, not deployed.
+
 ## Upcoming delivery sequence
 
 | Batch | Work and acceptance criteria |
