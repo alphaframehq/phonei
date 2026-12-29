@@ -30,7 +30,10 @@ public final class BackgroundWakeService extends Service {
     static Snapshot status(){return snapshot;}
     static boolean active(){return BackgroundWakePolicy.active(snapshot.state);}
     private static synchronized void publish(long id,BackgroundWakePolicy.State state,BackgroundWakePolicy.Reason reason,long match){
-        if(snapshot.generation==id)snapshot=new Snapshot(id,snapshot.duration,state,reason,match);
+        if(snapshot.generation==id){
+            if(snapshot.state!=state||snapshot.reason!=reason)android.util.Log.i("PhoneiWake","state="+state.name()+" reason="+reason.name());
+            snapshot=new Snapshot(id,snapshot.duration,state,reason,match);
+        }
     }
 
     private static synchronized boolean markListening(long id,long match){
@@ -55,18 +58,25 @@ public final class BackgroundWakeService extends Service {
         manager.createNotificationChannel(new NotificationChannel(WATCH_CHANNEL,"Phonei wake listener",NotificationManager.IMPORTANCE_LOW));
         manager.createNotificationChannel(new NotificationChannel(EVENT_CHANNEL,"Phonei wake detected",NotificationManager.IMPORTANCE_DEFAULT));
     }
+    static synchronized void noteRejected(BackgroundWakePolicy.Reason reason){
+        if(active())return;
+        pending=-1;snapshot=new Snapshot(++sequence,0,BackgroundWakePolicy.State.IDLE,reason,-1);
+        android.util.Log.i("PhoneiWake","preflight rejected="+reason.name());
+    }
+    private static BackgroundWakePolicy.Reason reject(BackgroundWakePolicy.Reason reason){noteRejected(reason);return reason;}
     static synchronized BackgroundWakePolicy.Reason start(Activity activity,boolean visible,long duration){
         if(active())return BackgroundWakePolicy.Reason.SYSTEM_REJECTED;
         KeyguardManager keyguard=activity.getSystemService(KeyguardManager.class);
         boolean unlocked=keyguard!=null&&!keyguard.isDeviceLocked();
-        try{prepareChannels(activity);}catch(RuntimeException rejected){return BackgroundWakePolicy.Reason.NOTIFICATIONS;}
-        BackgroundWakePolicy.Reason block=BackgroundWakePolicy.startBlock(
-            visible&&!activity.isFinishing()&&!activity.isDestroyed()&&activity.getWindow().getDecorView().isShown(),
-            unlocked,micAllowed(activity),notificationAllowed(activity),
-            BackgroundWakePolicy.trained(PersonalWake.load(new LocalStore(activity))),duration);
-        if(block!=BackgroundWakePolicy.Reason.NONE)return block;
+        try{prepareChannels(activity);}catch(RuntimeException rejected){return reject(BackgroundWakePolicy.Reason.NOTIFICATIONS);}
+        boolean shown=visible&&!activity.isFinishing()&&!activity.isDestroyed()&&activity.getWindow().getDecorView().isShown();
+        boolean mic=micAllowed(activity),notifications=notificationAllowed(activity),trained=BackgroundWakePolicy.trained(PersonalWake.load(new LocalStore(activity)));
+        android.util.Log.i("PhoneiWake","preflight visible="+shown+" unlocked="+unlocked+" mic="+mic+" notifications="+notifications+" trained="+trained);
+        BackgroundWakePolicy.Reason block=BackgroundWakePolicy.startBlock(shown,unlocked,mic,notifications,trained,duration);
+        if(block!=BackgroundWakePolicy.Reason.NONE)return reject(block);
         long id=++sequence;pending=id;
         snapshot=new Snapshot(id,duration,BackgroundWakePolicy.State.STARTING,BackgroundWakePolicy.Reason.NONE,-1);
+        android.util.Log.i("PhoneiWake","state=STARTING reason=NONE");
         Context app=activity.getApplicationContext();
         try{
             activity.startForegroundService(new Intent(activity,BackgroundWakeService.class).setAction(START).putExtra("generation",id));
@@ -115,7 +125,7 @@ public final class BackgroundWakeService extends Service {
         if(intent==null||!START.equals(intent.getAction())||workerStarted){if(!workerStarted)stopSelf();return START_NOT_STICKY;}
         synchronized(BackgroundWakeService.class){
             long id=intent.getLongExtra("generation",-1);
-            if(id<0||id!=pending||snapshot.generation!=id||snapshot.state!=BackgroundWakePolicy.State.STARTING){stopSelf();return START_NOT_STICKY;}
+            if(id<0||id!=pending||snapshot.generation!=id||snapshot.state!=BackgroundWakePolicy.State.STARTING){android.util.Log.i("PhoneiWake","service start rejected: stale token");stopSelf();return START_NOT_STICKY;}
             pending=-1;generation=id;duration=snapshot.duration;
         }
         try{
