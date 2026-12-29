@@ -683,11 +683,18 @@ public class MainActivity extends Activity {
                 row(tr("Local speech","लोकल स्पीच"),hasOnDeviceSpeech()?tr("On-device recognizer available","ऑन-डिवाइस पहचान उपलब्ध"):tr("Not available on this device. Typing remains available.","इस डिवाइस पर उपलब्ध नहीं। लिखकर उपयोग करें।"),()->{
                     go("home");if(hasOnDeviceSpeech())requestSpeech(false);
                 });
-                if(hasOnDeviceSpeech()){
+                boolean trained=PersonalWake.load(store).length==3;
+                WakeLaunchPolicy.Entry wakeEntry=WakeLaunchPolicy.entry(hasOnDeviceSpeech(),trained);
+                if(wakeEntry!=WakeLaunchPolicy.Entry.UNAVAILABLE){
                     chooseLanguage(tr("Voice language","आवाज़ की भाषा"),"voiceLang");
-                    row("Hey Phonei",tr("One-shot foreground wake phrase test","फ़ोरग्राउंड वेक वर्ड टेस्ट"),()->{go("home");requestSpeech(true);});
+                    boolean trainedWake=wakeEntry==WakeLaunchPolicy.Entry.TRAINED;
+                    row("Hey Phonei",trainedWake?tr("Three voice feature samples saved","तीन आवाज़ फीचर सहेजे गए")
+                        :tr("One-shot foreground wake phrase test","फ़ोरग्राउंड वेक वर्ड टेस्ट"),()->{
+                            go("home");
+                            if(trainedWake)startPersonalWake();else requestSpeech(true);
+                        });
                 }
-                row(tr("Train personal wake word","अपना वेक वर्ड सिखाएँ"),PersonalWake.load(store).length==3?tr("Three voice feature samples saved","तीन आवाज़ फीचर सहेजे गए"):tr("Record three samples of Hey Phonei","Hey Phonei के तीन नमूने रिकॉर्ड करें"),()->enrollWake());
+                row(tr("Train personal wake word","अपना वेक वर्ड सिखाएँ"),trained?tr("Three voice feature samples saved","तीन आवाज़ फीचर सहेजे गए"):tr("Record three samples of Hey Phonei","Hey Phonei के तीन नमूने रिकॉर्ड करें"),()->enrollWake());
                 row(tr("Delete wake training","वेक प्रशिक्षण मिटाएँ"),tr("Remove voice feature samples from this device","फ़ोन से आवाज़ फीचर मिटाएँ"),()->{store.set("wakeTemplates","[]");section("voice");});
                 toggle(tr("Read replies aloud","उत्तर बोलें"),tr("Uses installed non-network TTS voices when available.","उपलब्ध ऑफ़लाइन TTS आवाज़ का उपयोग।"),"tts",false);
                 break;
@@ -869,17 +876,37 @@ public class MainActivity extends Activity {
             activeDialog.setOnCancelListener(d->stopWake());activeDialog.show();
         });
     }
+    private boolean foregroundWakeHome(){
+        return WakeLaunchPolicy.visible(foreground,page.equals("home"),getSystemService(PowerManager.class).isInteractive(),
+            !getSystemService(KeyguardManager.class).isDeviceLocked());
+    }
+    private boolean wakeMicrophoneGranted(){
+        return checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED;
+    }
     void startPersonalWake(){
-        if(!wakePermission()||!foreground||getSystemService(KeyguardManager.class).isDeviceLocked())return;
+        if(!foregroundWakeHome())return;
+        if(!hasOnDeviceSpeech()){updateState(tr("On-device speech unavailable. Type your command.","लोकल स्पीच उपलब्ध नहीं। लिखें।"));return;}
+        float[][] samples=PersonalWake.load(store);
+        if(samples.length!=3){updateState(tr("Wake sample missed. Train again in settings.","वेक नमूना नहीं मिला। सेटिंग्स में फिर सिखाएँ।"));return;}
+        if(!wakeMicrophoneGranted()){
+            // A permission result alone does not arm the recorder.
+            requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO},3);
+            return;
+        }
         stopSpeech();stopReading();stopWake();
-        float[][] samples=PersonalWake.load(store);if(samples.length!=3)return;
         capturingWake=true;getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         if(mic!=null)mic.setText(tr("Stop","रोकें"));
         updateState(tr("Listening for trained wake word · 60 seconds","सीखा वेक वर्ड सुन रहा है · 60 सेकंड"));
         personalWake.start(samples,(features,heard)->{
-            if(!capturingWake||!foreground)return;
+            if(!capturingWake)return;
+            boolean visible=foregroundWakeHome(),allowed=wakeMicrophoneGranted(),local=hasOnDeviceSpeech();
             stopWake();
-            if(heard){updateState(tr("Wake phrase heard. Say a command.","वेक वर्ड सुना। कमांड बोलें।"));requestSpeech(false);}
+            if(!visible)return;
+            if(WakeLaunchPolicy.transcribe(visible,allowed,local,heard)){
+                updateState(tr("Wake phrase heard. Say a command.","वेक वर्ड सुना। कमांड बोलें।"));
+                listen(false);
+            }else if(!allowed)updateState(tr("Microphone unavailable. Type a command.","माइक्रोफ़ोन नहीं मिला। लिखें।"));
+            else if(!local)updateState(tr("On-device speech unavailable. Type your command.","लोकल स्पीच उपलब्ध नहीं। लिखें।"));
             else updateState(tr("Wake listening ended. Tap to retry.","वेक सुनना समाप्त। फिर दबाएँ।"));
         });
     }
@@ -893,6 +920,12 @@ public class MainActivity extends Activity {
     }
     @Override public void onRequestPermissionsResult(int id,String[] names,int[] values){
         super.onRequestPermissionsResult(id,names,values);
+        if(id==3){
+            if(foregroundWakeHome())updateState(values.length>0&&values[0]==PackageManager.PERMISSION_GRANTED
+                ?tr("Wake training saved. Tap Hey Phonei to listen.","वेक प्रशिक्षण सहेजा गया। सुनने के लिए Hey Phonei दबाएँ।")
+                :tr("Microphone unavailable. Type a command.","माइक्रोफ़ोन नहीं मिला। लिखें।"));
+            return;
+        }
         if(id==2){Toast.makeText(this,tr("Tap wake training again after granting microphone access.","माइक्रोफ़ोन अनुमति के बाद वेक प्रशिक्षण फिर दबाएँ।"),Toast.LENGTH_SHORT).show();return;}
         if(id==1&&values.length>0&&values[0]==PackageManager.PERMISSION_GRANTED&&page.equals("home")){if(foreground)listen(wake);else pendingSpeech=true;}
         else updateState(tr("Microphone unavailable. Type a command.","माइक्रोफ़ोन नहीं मिला। लिखें।"));
