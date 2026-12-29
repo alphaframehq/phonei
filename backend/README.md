@@ -65,6 +65,43 @@ and a multi-host deployment needs a shared quota/abuse-control design.
 Implementation references: [Python secure token generation](https://docs.python.org/3.12/library/secrets.html)
 and [SQLite transaction semantics](https://sqlite.org/lang_transaction.html).
 
+## Installation status API (no inference)
+
+In revocable installation mode, `GET /v1/session/status` requires the same
+`Authorization: Bearer <installation-token>` header as the AI routes. No request
+body or new permission is needed. Example (synthetic status):
+
+```json
+{
+  "status": "active",
+  "expires_at": "2026-01-02T12:00:00Z",
+  "remaining_calls": 17,
+  "quota_resets_at": "2026-01-02T00:00:00Z"
+}
+```
+
+Times are UTC. Remaining calls is a read-only snapshot of the lower of the
+installation and global daily allowances, never negative. It includes usage
+reserved for failures/uncertain calls, excludes any process concurrency/rate
+limits, and is not a guarantee that later requests will be admitted. Status
+does not use quota, reserve an ID or contact a model/provider; no installation
+ID, token, digest, other user details, provider key or prompt is returned.
+Invalid/missing, expired, revoked and shared staging credentials all receive
+generic 401; storage errors return a generic 503. Server responses use
+`Cache-Control: no-store`. An in-flight status snapshot does not replace the
+atomic authorization at the next inference reservation. The current APK does
+not call this endpoint yet.
+
+**Future invitation design (not implemented):** a named authorized operator
+would create a short-lived, high-entropy single-use invitation with only a
+digest retained server-side, bound to intended activation scope. A rate-limited
+HTTPS redemption endpoint would atomically consume the unused, unexpired
+invitation and issue one installation bearer; no unrestricted session minting.
+A lost redemption result needs a fresh operator-approved invite, not an automatic
+second issue. Do not reveal prior credentials, put them in URLs/logs or skip
+explicit operator and Android cloud-data consent. See docs/ADMIN-PANEL-PLAN.md
+for planned operator/RBAC and onboarding controls.
+
 ## Existing app/client contract
 
 1. The operator gives the tester the gateway HTTPS origin and an installation

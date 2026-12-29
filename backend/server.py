@@ -237,6 +237,18 @@ def handler_for(access_token, provider, budget, *, sessions=None):
         def do_GET(self):
             if self.path == "/healthz":
                 self.reply(200, {"service": "phonei", "status": "running"})
+            elif self.path == "/v1/session/status":
+                tokens = self.headers.get_all("Authorization", [])
+                supplied = tokens[0] if len(tokens) == 1 else ""
+                try:
+                    status = sessions.status(supplied) if sessions is not None else None
+                except sqlite3.Error:
+                    self.reply(503, {"error": "Session storage unavailable"})
+                    return
+                if status is None:
+                    self.reply(401, {"error": "Access denied"})
+                else:
+                    self.reply(200, status)
             else:
                 self.reply(404, {"error": "Unknown endpoint"})
 

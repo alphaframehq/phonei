@@ -44,6 +44,17 @@ class GatewayTest(unittest.TestCase):
         self.assertEqual([i[0] for i in self.fake.calls], ["route","analyze","respond"])
     def test_auth(self):
         self.assertEqual(self.request(token="wrong")[0],401); self.assertEqual(self.fake.calls,[])
+    def test_shared_staging_token_cannot_read_session_status(self):
+        con = HTTPConnection("127.0.0.1", self.server.server_port, timeout=4)
+        try:
+            con.request("GET", "/v1/session/status", headers={"Authorization": "Bearer " + TOKEN})
+            res = con.getresponse()
+            self.assertEqual((res.status, json.loads(res.read())), (401, {"error": "Access denied"}))
+            self.assertEqual(res.getheader("Cache-Control"), "no-store")
+        finally:
+            con.close()
+        self.assertEqual(self.fake.calls, [])
+
     def test_unknown_endpoint(self):
         self.assertEqual(self.request("/v1/weather")[0],404);self.assertEqual(self.fake.calls,[])
     def test_sensitive(self):
