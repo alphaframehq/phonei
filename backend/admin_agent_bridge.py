@@ -12,9 +12,10 @@ import time
 
 from admin_approval import Principal, TargetScope, MAX_REAUTH_AGE
 from admin_agent_service import (
-    AdminAgentController, AgentGrant, OperatorGrant, HumanContext, Rejected, _decode, _exact, _id, _uuid,
+    AdminAgentController, AgentGrant, OperatorGrant, HumanContext, ConfigSnapshot, Rejected, _decode, _exact, _id, _uuid,
 )
-from config_patcher import FIELD_SCOPES, PREPARE_SCOPE
+from config_patcher import FIELD_SCOPES, PREPARE_SCOPE, reference
+from service_pool import PoolConfig
 
 AGENT_SCOPES = frozenset(("sessions.read", "sessions.revoke", "config.preview",
                           PREPARE_SCOPE, *FIELD_SCOPES.values()))
@@ -88,6 +89,7 @@ class AdminAgentBridge:
         self._now = now or (lambda: int(time.time()))
         self._tenant = tenant_id
         self._config_enabled = config_snapshot is not None
+        self._config_snapshot = config_snapshot
         self._operators = {grant.principal.id: grant for grant in operator_grants}
         if len(self._operators) != len(operator_grants):
             raise ValueError("Ambiguous operator grants")
@@ -135,6 +137,30 @@ class AdminAgentBridge:
         return (type(reauthenticated_at) is int and type(current) is int
                 and 0 <= current - reauthenticated_at <= MAX_REAUTH_AGE)
 
+    def _preview_capability(self, principal, grant, configs):
+        # The minimal UI supports an explicit disable-only preview. Advertise
+        # actual eligible entries, not an unverified provider or full manifest.
+        if (not configs or not {"config.preview", PREPARE_SCOPE, "pool.disable"}.issubset(grant.principal.scopes)
+                or not grant.entry_ids or not self._action_allowed(principal, "config.preview")):
+            return None
+        try:
+            snapshot = self._config_snapshot()
+            if not isinstance(snapshot, ConfigSnapshot):
+                return None
+            current = PoolConfig.parse(snapshot.manifest, registered_adapters=snapshot.registered_adapters,
+                                       registered_capabilities=snapshot.registered_capabilities)
+            entries = sorted(entry.id for entry in current.entries if entry.id in grant.entry_ids
+                             and entry.enabled and entry.tenant_ids == frozenset((self._tenant,)))
+            if not entries:
+                return None
+            base = reference(current)
+            return {"entry_ids":entries,"base_revision":base.revision,"base_sha256":base.sha256,
+                    "rollback_reference":{"revision":base.revision,"sha256":base.sha256},"fields":["enabled"]}
+        except Exception:
+            # A bad, absent or unavailable snapshot never fakes capability or
+            # reveals parser exceptions, paths, credentials or other entries.
+            return None
+
     def _capabilities(self, principal, grant):
         scopes = grant.principal.scopes
         targets = grant.principal.targets
@@ -145,14 +171,17 @@ class AdminAgentBridge:
             tools.append("session.inspect")
         if sessions and "sessions.revoke" in scopes and self._allows(principal, "revoke"):
             tools.append("session.revoke")
-        if (configs and {"config.preview", PREPARE_SCOPE}.issubset(scopes)
-                and grant.entry_ids and self._action_allowed(principal, "config.preview")):
+        preview = self._preview_capability(principal, grant, configs)
+        if preview is not None:
             tools.append("config.preview")
-        return {"planner": "deterministic-demo", "live_llm": False, "tenant_id": self._tenant,
-                "tools": tools,
-                "allowed_installation_ids": sessions if any(tool.startswith("session.") for tool in tools) else [],
-                "allowed_config_ids": configs if "config.preview" in tools else [],
-                "audit_available": "agent.audit" in scopes and self._allows(principal, "audit")}
+        result = {"planner": "deterministic-demo", "live_llm": False, "tenant_id": self._tenant,
+                  "tools": tools,
+                  "allowed_installation_ids": sessions if any(tool.startswith("session.") for tool in tools) else [],
+                  "allowed_config_ids": configs if preview is not None else [],
+                  "audit_available": "agent.audit" in scopes and self._allows(principal, "audit")}
+        if preview is not None:
+            result["config_preview"] = preview
+        return result
 
     def handle(self, route, body, *, principal, csrf_verified, reauthenticated_at=None):
         """Called by the authenticated POST adapter only; status + JSON result.

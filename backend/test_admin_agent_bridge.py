@@ -79,6 +79,9 @@ class AgentBridgeTest(unittest.TestCase):
         self.assertEqual(set(cap["tools"]),{"session.inspect","session.revoke","config.preview"})
         self.assertEqual(cap["allowed_installation_ids"],[self.installation])
         self.assertEqual(cap["allowed_config_ids"],["default-pool"])
+        base=reference(parse(self.config))
+        self.assertEqual(cap["config_preview"],{"entry_ids":["a"],"base_revision":base.revision,"base_sha256":base.sha256,
+                                               "rollback_reference":{"revision":base.revision,"sha256":base.sha256},"fields":["enabled"]})
         self.assertTrue(cap["audit_available"])
         _,support=self.call("capabilities",{},principal=SUPPORT)
         self.assertEqual(support["tools"],["session.inspect"]);self.assertFalse(support["audit_available"])
@@ -90,6 +93,7 @@ class AgentBridgeTest(unittest.TestCase):
         self.assertEqual(self.call("capabilities",{},principal=MockAuthenticatedPrincipal("ungranted","owner"))[0],403)
         _,disabled=self.call("capabilities",{},bridge=self.build(False))
         self.assertNotIn("config.preview",disabled["tools"])
+        self.assertNotIn("config_preview",disabled)
         for credential in self.bridge._credentials.values():
             self.assertNotIn(credential,json.dumps([cap,support,other,disabled]))
 
@@ -157,6 +161,24 @@ class AgentBridgeTest(unittest.TestCase):
         self.assertNotEqual(self.bridge._credentials,restarted._credentials)
         self.assertEqual(self.call("execute",self.match(p),reauth=NOW,bridge=restarted)[1]["state"],"executed")
         self.assertEqual(self.call("execute",self.match(p),reauth=NOW,bridge=restarted)[0],409)
+
+    def test_config_capability_only_meaningful_and_authorized(self):
+        self.config=manifest(entry("a",10,enabled=False),entry("b",20))
+        _,cap=self.call("capabilities",{})
+        self.assertNotIn("config.preview",cap["tools"]);self.assertNotIn("config_preview",cap)
+        self.config=manifest(entry("a",10,tenant_ids=[TENANT,"tenant-b"]))
+        _,cap=self.call("capabilities",{})
+        self.assertNotIn("config.preview",cap["tools"])
+        self.config={"invalid":"synthetic"}
+        _,cap=self.call("capabilities",{})
+        self.assertNotIn("config.preview",cap["tools"])
+        self.config=manifest(entry("a",10),entry("b",20))
+        _,cap=self.call("capabilities",{})
+        self.assertEqual(cap["config_preview"]["entry_ids"],["a"])
+        self.assertNotIn("entries",cap["config_preview"]);self.assertNotIn("adapter_id",str(cap["config_preview"]))
+        self.grant_config["operators"][0]["scopes"].remove("pool.disable")
+        _,cap=self.call("capabilities",{},bridge=self.build())
+        self.assertNotIn("config.preview",cap["tools"])
 
     def test_config_preview_and_off_switch(self):
         before=copy.deepcopy(self.config)
