@@ -189,7 +189,7 @@ public class MainActivity extends Activity {
     }
 
     @Override public void onCreate(Bundle stateBundle){
-        super.onCreate(stateBundle);store=new LocalStore(this);uiPack=new UiPack(this,store);
+        super.onCreate(stateBundle);store=new LocalStore(this);uiPack=new UiPack(this,store);PhoneiVoiceService.attachActivity(this);
         if(store.bool("historyEnabled",false)){
             try{ messages=new JSONArray(store.str("currentChat","[]")); }catch(JSONException ignored){}
         }
@@ -202,12 +202,14 @@ public class MainActivity extends Activity {
         if(stateBundle==null)go("home");else displayPage(navigation.restore(stateBundle.getString("page","home"),stateBundle.getStringArrayList("pageTrail")));
         if(stateBundle==null)readEntryIntent(getIntent());
         else if(AssistantEntry.isAssist(getIntent()))setIntent(new Intent(Intent.ACTION_MAIN));
+        else if(getIntent()!=null&&AssistantSessionGate.DRAFT_ACTION.equals(getIntent().getAction()))setIntent(new Intent(Intent.ACTION_MAIN));
         if(stateBundle!=null&&stateBundle.getBoolean("routineStopped",false))append("assistant",tr("Routine stopped when the app was recreated. Start it again when ready.","ऐप दोबारा खुलने पर रूटीन रोक दी गई। तैयार होने पर फिर शुरू करें।"));
     }
     @Override protected void onNewIntent(Intent incoming){
         super.onNewIntent(incoming);setIntent(incoming);readEntryIntent(incoming);
     }
     private void readEntryIntent(Intent incoming){
+        if(incoming!=null&&AssistantSessionGate.DRAFT_ACTION.equals(incoming.getAction())){readAssistantDraft(incoming);return;}
         if(!AssistantEntry.isAssist(incoming)){readShare(incoming);return;}
         // ACTION_ASSIST is exported: the action is not proof of system caller or permission.
         // Do not inspect, copy, log or retain optional context, extras, data, URI or ClipData.
@@ -230,6 +232,12 @@ public class MainActivity extends Activity {
         setIntent(new Intent(Intent.ACTION_MAIN));
         go("home");
         updateState(tr("Shared text · review before analysis (max 2,000 characters)","साझा टेक्स्ट · विश्लेषण से पहले देखें (अधिकतम 2,000 अक्षर)"));
+    }
+    private void readAssistantDraft(Intent incoming){
+        setIntent(new Intent(Intent.ACTION_MAIN));String token=null;
+        try{token=incoming.getStringExtra(AssistantSessionGate.DRAFT_KEY);}catch(RuntimeException ignored){}
+        String review=PhoneiVoiceService.GATE.takeDraft(token,SystemClock.elapsedRealtime());
+        if(review!=null&&PhoneiVoiceService.selected(this)&&PhoneiVoiceService.unlocked(this))prepareDraft(review);
     }
     @Override protected void onSaveInstanceState(Bundle stateBundle){
         super.onSaveInstanceState(stateBundle);
@@ -740,6 +748,8 @@ public class MainActivity extends Activity {
                 base(tr("Voice & wake word","आवाज़ और वेक वर्ड"),false);
                 row(tr("Android assistant shortcut","Android सहायक शॉर्टकट"),
                     tr("Choose a default assistant in Android settings, if supported.","अगर उपलब्ध हो तो Android सेटिंग्स में डिफ़ॉल्ट सहायक चुनें।"),()->assistantShortcutDialog());
+                row(tr("Assistant voice session after wake","वेक के बाद सहायक आवाज़ सत्र"),
+                    PhoneiVoiceService.optedIn(this)?tr("Opted in; Android selection and microphone are still required.","सहमति है; Android चयन और माइक्रोफ़ोन अभी भी आवश्यक हैं।"):tr("Off · optional Android-managed local speech after a wake.","बंद · वेक के बाद वैकल्पिक Android लोकल स्पीच।"),()->wakeSessionDialog());
                 row(tr("Hands-free wake listener","हैंड्स-फ़्री वेक सुनना"),
                     tr("Start or stop local background wake detection and check its status.","लोकल बैकग्राउंड वेक सुनना शुरू या बंद करें और स्थिति जाँचें।"),()->backgroundWakeDialog());
                 row(tr("Local speech","लोकल स्पीच"),hasOnDeviceSpeech()?tr("On-device recognizer available","ऑन-डिवाइस पहचान उपलब्ध"):tr("Not available on this device. Typing remains available.","इस डिवाइस पर उपलब्ध नहीं। लिखकर उपयोग करें।"),()->{
@@ -820,6 +830,7 @@ public class MainActivity extends Activity {
         gap(content,12);fullButton(content,tr("All settings","सभी सेटिंग्स"),false,v->go("settings"));
     }
     private boolean backgroundMicBusy(){
+        if(PhoneiVoiceSession.busy()){Toast.makeText(this,tr("Stop the Android assistant voice session before using this microphone.","यह माइक्रोफ़ोन उपयोग से पहले Android सहायक आवाज़ सत्र बंद करें।"),Toast.LENGTH_LONG).show();return true;}
         if(!BackgroundWakeService.active())return false;
         Toast.makeText(this,tr("Stop the hands-free listener in Voice settings or its notification before using the microphone here.","यहाँ माइक्रोफ़ोन उपयोग से पहले Voice सेटिंग्स या सूचना में हैंड्स-फ़्री सुनना बंद करें।"),Toast.LENGTH_LONG).show();
         return true;
@@ -832,6 +843,7 @@ public class MainActivity extends Activity {
             case INPUT_SILENCED:return tr("Microphone input is silent or silenced. Start again when ready.","माइक्रोफ़ोन इनपुट मौन है या बंद है। तैयार होने पर फिर शुरू करें।");
             case INPUT_FAILED:return tr("Microphone input unavailable. Start again when ready.","माइक्रोफ़ोन इनपुट उपलब्ध नहीं। तैयार होने पर फिर शुरू करें।");
             case EXPIRED:return tr("Listening duration ended.","सुनने का समय पूरा हुआ।");
+            case WAKE_HANDOFF:return tr("Wake phrase detected. Listener stopped for the Android voice session.","वेक वर्ड मिला। Android आवाज़ सत्र के लिए सुनना बंद हुआ।");
             case LOCKED:case NOT_VISIBLE:return tr("Open and unlock Phonei before starting.","शुरू करने से पहले फ़ोन अनलॉक करें और Phonei खोलें।");
             case SYSTEM_REJECTED:return tr("Android did not start the listener. Try again from Voice settings.","Android ने सुनना शुरू नहीं किया। Voice सेटिंग्स से फिर कोशिश करें।");
             case USER_STOPPED:return tr("Listener stopped.","सुनना बंद हुआ।");
@@ -880,6 +892,18 @@ public class MainActivity extends Activity {
             ?tr("Starting listener. Check the Android notification or reopen this setting.","सुनना शुरू हो रहा है। Android सूचना या यह सेटिंग फिर देखें।")
             :backgroundWakeReason(result),Toast.LENGTH_LONG).show();
     }
+    private void wakeSessionDialog(){
+        boolean selected=PhoneiVoiceService.selected(this),opted=PhoneiVoiceService.optedIn(this);
+        String state=selected?tr("Phonei voice service selected in Android.","Android में Phonei आवाज़ सेवा चुनी गई है।")
+            :tr("Android voice service is unavailable or not selected.","Android आवाज़ सेवा उपलब्ध नहीं या चुनी नहीं गई है।");
+        String details=state+"\n\n"+tr("On supported Android versions, an explicitly armed wake listener can stop its microphone and ask Android to show a voice session after the trained phrase. If unlocked and the local recognizer is available, it listens briefly, then shows text for review. No command is sent or run. When locked or unavailable, only a wake notification is posted. The listener does not restart automatically.",
+            "समर्थित Android पर खुद शुरू किया गया वेक सुनना माइक्रोफ़ोन बंद करके सीखे वेक वर्ड के बाद Android आवाज़ सत्र दिखाने को कह सकता है। अनलॉक और लोकल स्पीच उपलब्ध होने पर थोड़ी देर सुनकर जाँच के लिए टेक्स्ट दिखाता है। कमांड नहीं भेजा या चलाया जाता। लॉक या अनुपलब्ध होने पर केवल वेक सूचना आती है। सुनना अपने आप फिर शुरू नहीं होता।");
+        AlertDialog.Builder b=dialogBuilder().setTitle(tr("Assistant voice session after wake","वेक के बाद सहायक आवाज़ सत्र")).setMessage(details).setNegativeButton(tr("Close","बंद करें"),null);
+        if(opted)b.setPositiveButton(tr("Turn off","बंद करें"),(d,w)->{store.set(PhoneiVoiceService.OPT_IN,false);PhoneiVoiceService.cancelPendingWake();section("voice");});
+        else if(selected)b.setPositiveButton(safety("Enable after wake","वेक के बाद चालू करें"),(d,w)->{store.set(PhoneiVoiceService.OPT_IN,true);section("voice");});
+        else b.setPositiveButton(tr("Android assistant shortcut","Android सहायक शॉर्टकट"),(d,w)->assistantShortcutDialog());
+        activeDialog=b.create();activeDialog.show();
+    }
     private void assistantShortcutDialog(){
         AssistantEntryPolicy.Status status=AssistantEntry.status(this);
         String state;
@@ -889,8 +913,8 @@ public class MainActivity extends Activity {
             case UNAVAILABLE:state=tr("Android does not offer the assistant role here.","इस डिवाइस पर Android सहायक भूमिका उपलब्ध नहीं है।");break;
             default:state=tr("Android selection is not verifiable on this device.","इस डिवाइस पर Android का चयन जाँचा नहीं जा सकता।");
         }
-        String details=state+"\n\n"+tr("If Android offers a digital assistant setting, choose or change Phonei there. Android controls the shortcut and may describe role privileges. Phonei opens its composer only; type or tap Speak yourself. Phonei does not use prior-app context, call logs, SMS or overlay access. This shortcut does not arm the separate hands-free listener.",
-            "अगर Android डिजिटल सहायक सेटिंग देता है, तो वहीं Phonei चुनें या बदलें। शॉर्टकट Android नियंत्रित करता है और भूमिका की अनुमतियाँ दिखा सकता है। Phonei केवल लिखने की स्क्रीन खोलेगा; खुद लिखें या Speak टैप करें। Phonei पिछले ऐप का संदर्भ, कॉल लॉग, SMS या ओवरले एक्सेस उपयोग नहीं करता। यह शॉर्टकट अलग हैंड्स-फ़्री वेक सुनना शुरू नहीं करता।");
+        String details=state+"\n\n"+tr("If Android offers a digital assistant setting, choose or change Phonei there. Android controls the shortcut and may describe role privileges. The Activity fallback opens the composer. A selected supported voice service opens an Android-managed session; tap Speak yourself unless you separately opt in to wake handoff. Phonei does not use prior-app context, call logs, SMS or overlay access. This shortcut does not arm the separate hands-free listener.",
+            "अगर Android डिजिटल सहायक सेटिंग देता है, तो वहीं Phonei चुनें या बदलें। शॉर्टकट Android नियंत्रित करता है और भूमिका की अनुमतियाँ दिखा सकता है। Activity विकल्प लिखने की स्क्रीन खोलता है। समर्थित चुनी हुई आवाज़ सेवा Android सत्र खोलती है; अलग वेक सहमति के बिना खुद Speak टैप करें। Phonei पिछले ऐप का संदर्भ, कॉल लॉग, SMS या ओवरले एक्सेस उपयोग नहीं करता। यह शॉर्टकट अलग हैंड्स-फ़्री वेक सुनना शुरू नहीं करता।");
         AlertDialog.Builder builder=dialogBuilder().setTitle(tr("Android assistant shortcut","Android सहायक शॉर्टकट")).setMessage(details)
             .setNegativeButton(tr("Close","बंद करें"),null);
         if(AssistantEntryPolicy.offerSettings(status))builder.setPositiveButton(tr("Open Android settings","Android सेटिंग्स खोलें"),(d,w)->{

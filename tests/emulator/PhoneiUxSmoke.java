@@ -5,6 +5,8 @@ import android.app.ActivityManager;
 import android.app.AppOpsManager;
 import android.app.Instrumentation;
 import android.app.role.RoleManager;
+import android.content.ComponentName;
+import android.service.voice.VoiceInteractionService;
 import android.content.pm.ApplicationInfo;
 import android.app.UiAutomation;
 import android.accessibilityservice.AccessibilityService;
@@ -65,10 +67,11 @@ public final class PhoneiUxSmoke extends Instrumentation {
             boolean capability=profile.equals("voice-capability");
             boolean assistant=profile.equals("assistant-entry");
             boolean background=profile.equals("background-wake");
+            boolean session=profile.equals("assistant-session");
             navDiagnostic=args!=null&&"true".equals(args.getString("nav_diagnostic","false"));
             if(navDiagnostic&&(!profile.equals("compact-dark-large-font")||Build.VERSION.SDK_INT<35))
                 throw new AssertionError("Navigation diagnostic requires compact dark API35+ emulator");
-            if(!voice&&!capability&&!assistant&&!background&&!profile.equals("compact-light")&&!profile.equals("compact-dark-large-font")&&
+            if(!voice&&!capability&&!assistant&&!background&&!session&&!profile.equals("compact-light")&&!profile.equals("compact-dark-large-font")&&
                 !profile.equals("expanded-light")&&!profile.equals("expanded-dark-large-font"))
                 throw new AssertionError("Unknown QA profile");
             Context context=getTargetContext();
@@ -83,7 +86,7 @@ public final class PhoneiUxSmoke extends Instrumentation {
             launchElapsedAt=SystemClock.elapsedRealtime();
             if(assistant)verifyAssistantEntry();else{
                 launch();await("Send ↑");
-                if(capability)verifyCapabilityCheck();else if(voice)verifyVoice();else if(background)verifyBackgroundWake();else verifyUx();
+                if(capability)verifyCapabilityCheck();else if(voice)verifyVoice();else if(background)verifyBackgroundWake();else if(session)verifyAssistantSession();else verifyUx();
             }
             report(result,"PHONEI_QA_PASS profile="+profile+" screenshots="+screenshots+" voice="+voiceOutcome);
             finish(Activity.RESULT_OK,result);
@@ -211,6 +214,34 @@ public final class PhoneiUxSmoke extends Instrumentation {
         Rect once=completeExpandedAction("Allow once",viewport),cancel=completeExpandedAction("Cancel",viewport),
             always=completeExpandedAction("Always allow",viewport);
         noOverlap(new Rect[]{explanation,once,cancel,always});
+    }
+
+    private void verifyAssistantSession() throws Exception{
+        // Fixture operator may select Phonei in Android's real default assistant UI beforehand.
+        // Never change role/secure settings or synthesize a trusted wake token in instrumentation.
+        boolean selected=false;
+        if(Build.VERSION.SDK_INT>=31)try{
+            selected=VoiceInteractionService.isActiveService(getTargetContext(),new ComponentName(APP,"com.phonei.app.PhoneiVoiceService"));
+        }catch(RuntimeException ignored){}
+        String result="NOT_SELECTED_OR_UNSUPPORTED";
+        if(selected){
+            if(micGranted())throw new AssertionError("Manual gesture fixture must not have microphone grant");
+            shell("input keyevent 219"); // public KEYCODE_ASSIST via isolated emulator input
+            await("Phonei assistant");assertAbsent("Listening locally. Review before sending.",1200);
+            if(micGranted())throw new AssertionError("OS gesture automatically granted mic");
+            checkpoint("assistant-session-manual","Speak",false);
+            tap("Speak");await("Local speech not available here. Unlock, allow the microphone, stop other listening, or type.");
+            if(micGranted())throw new AssertionError("Manual session requested or granted mic unexpectedly");
+            setField(DRAFT);tap("Review in Phonei");waitPackage(APP);await("Send ↑");
+            long until=SystemClock.uptimeMillis()+WAIT;
+            while(!DRAFT.equals(fieldText())&&SystemClock.uptimeMillis()<until)SystemClock.sleep(100);
+            if(!DRAFT.equals(fieldText())||find(root(),"Allow once")!=null)throw new AssertionError("Reviewed draft not prepared without action");
+            checkpoint("assistant-session-review","Send ↑",false);
+            result="MANUAL_OS_SESSION_REVIEWED";
+        }
+        JSONObject data=new JSONObject().put("profile",profile).put("sdk",Build.VERSION.SDK_INT)
+            .put("outcome",result).put("wakeHandoffAccuracy","NOT_TESTED");
+        evidence("PHONEI_QA_ASSIST_SESSION "+data);
     }
 
     private static final String BG_TITLE="Hands-free wake listener";
