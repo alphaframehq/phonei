@@ -14,6 +14,20 @@ final class HomeEntryFlow {
     static boolean actionMenu(int messages,boolean shared,boolean teaching,boolean routine){
         return !welcome(messages,shared,teaching,routine);
     }
+    static boolean compactLandscape(int widthDp,int heightDp,float fontScale){
+        // Real 568x320 / 200% landscape left only 41dp for native scroll
+        // content. Compact only this wide, short, increased-font family.
+        return widthDp>=480&&heightDp>0&&heightDp<420&&Float.isFinite(fontScale)&&fontScale>1.3f;
+    }
+    static boolean scrollStatus(int widthDp,int heightDp,float fontScale,boolean sharedAnalysis){
+        return compactLandscape(widthDp,heightDp,fontScale)&&!sharedAnalysis;
+    }
+    static int editorLines(int widthDp,int heightDp,float fontScale){
+        return compactLandscape(widthDp,heightDp,fontScale)?1:UiDesign.editorLines(widthDp,heightDp,fontScale);
+    }
+    static int rootVerticalPadding(int widthDp,int heightDp,float fontScale){
+        return compactLandscape(widthDp,heightDp,fontScale)?4:10;
+    }
     static int orbDp(int widthDp,int heightDp,float scale){
         if(!Float.isFinite(scale)||scale<=0)scale=2f;
         if(heightDp<420)return 48;

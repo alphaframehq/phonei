@@ -240,7 +240,9 @@ public class MainActivity extends Activity {
         headerChrome=null;chatImeLayout=null;aiStatus=null;aiDetail=null;phoneActionStatus=null;useAiInChat=null;
         root=vertical();root.setBackgroundColor(bg);root.setLayoutDirection((uiLanguage().equals("ur")||uiLanguage().equals("ar"))&&uiPack.installed(uiLanguage())?View.LAYOUT_DIRECTION_RTL:View.LAYOUT_DIRECTION_LTR);
         int gutter=dp(UiDesign.horizontalGutter(availableWidth()));
-        root.setPadding(gutter,dp(10),gutter,dp(10));
+        int vertical=home?HomeEntryFlow.rootVerticalPadding(availableWidth(),
+            getResources().getConfiguration().screenHeightDp,getResources().getConfiguration().fontScale):10;
+        root.setPadding(gutter,dp(vertical),gutter,dp(vertical));
         if(home)chatImeLayout=new ChatImeLayout(this,shell,root);
         else shell.setOnApplyWindowInsetsListener((v,i)->{
             if(Build.VERSION.SDK_INT>=30){
@@ -623,7 +625,7 @@ public class MainActivity extends Activity {
         }
     }
     void renderMessages(){
-        refreshHomeActions();transcript.removeAllViews();content.setGravity(Gravity.TOP);
+        refreshHomeActions();transcript.removeAllViews();content.setGravity(Gravity.TOP);transcript.setGravity(Gravity.TOP);
         for(int i=0;i<messages.length();i++){
             JSONObject m=messages.optJSONObject(i);if(m==null)continue;
             boolean user=m.optString("role").equals("user");

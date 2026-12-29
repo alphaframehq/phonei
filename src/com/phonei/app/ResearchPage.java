@@ -216,23 +216,47 @@ final class ResearchPage {
 
     /** Return the complete closing-tag span; incomplete or ambiguous raw text has no close. */
     private static int[] rawClose(String html,int from,String name){
-        int i=from;
         String close="</"+name;
-        while(i<html.length()){
-            int lt=html.indexOf('<',i);
-            if(lt<0)return null;
-            int boundary=lt+close.length();
-            if(boundary<html.length()&&html.regionMatches(true,lt,close,0,close.length())){
-                char c=html.charAt(boundary);
-                if(c=='>'||c=='/'||Character.isWhitespace(c)){
-                    HtmlTag tag=tagAt(html,lt);
-                    if(tag!=null&&tag.closing&&name.equals(tag.name))return tag.end<0?null:new int[]{lt,tag.end};
+        boolean script=name.equals("script"), escaped=false;
+        for(int lt=from;lt<html.length();lt++){
+            char c=html.charAt(lt);
+            if(script){
+                // HTML script data has legacy comment escape states. An apparent
+                // nested <script> inside such a region can enter double-escaped
+                // text, where the first </script> is not an actual end tag.
+                // This is a static reader, not a browser tokenizer: omit the
+                // remaining ambiguous raw region rather than exposing its text.
+                if(escaped&&c=='>'&&lt>=from+2&&html.charAt(lt-1)=='-'&&html.charAt(lt-2)=='-')escaped=false;
+                if(c=='<'&&!escaped&&html.startsWith("<!--",lt)){
+                    escaped=true;lt+=3;continue;
                 }
+                if(c=='<'&&escaped&&asciiMatch(html,lt,"<script")&&lt+7<html.length()
+                        &&tagDelimiter(html.charAt(lt+7)))return null;
             }
-            i=lt+1;
+            if(c!='<')continue;
+            int boundary=lt+close.length();
+            if(boundary<html.length()&&asciiMatch(html,lt,close)&&tagDelimiter(html.charAt(boundary))){
+                HtmlTag tag=tagAt(html,lt);
+                if(tag!=null&&tag.closing&&name.equals(tag.name))return tag.end<0?null:new int[]{lt,tag.end};
+            }
         }
         return null;
     }
+
+    private static boolean asciiMatch(String text,int start,String lower){
+        if(start+lower.length()>text.length())return false;
+        for(int j=0;j<lower.length();j++){
+            char c=text.charAt(start+j);
+            if(c>='A'&&c<='Z')c=(char)(c+'a'-'A');
+            if(c!=lower.charAt(j))return false;
+        }
+        return true;
+    }
+
+    // HTML tokenizer tag delimiters use ASCII whitespace, not Java Unicode
+    // whitespace. A lookalike non-ASCII end tag must not close hidden content.
+    private static boolean htmlWhitespace(char c){return c==' '||c=='\t'||c=='\n'||c=='\f'||c=='\r';}
+    private static boolean tagDelimiter(char c){return c=='>'||c=='/'||htmlWhitespace(c);}
 
     private static boolean declarationAt(String html,int lt){
         return html.startsWith("<!",lt)||html.startsWith("<?",lt);
@@ -266,7 +290,7 @@ final class ResearchPage {
         while(i<html.length()){
             int lt=html.indexOf('<',i);
             if(lt<0)return "";
-            for(int j=i;j<lt;j++)if(!Character.isWhitespace(html.charAt(j)))return "";
+            for(int j=i;j<lt;j++)if(!htmlWhitespace(html.charAt(j)))return "";
             if(html.startsWith("<!--",lt)){i=commentEnd(html,lt);continue;}
             if(declarationAt(html,lt)){i=declarationEnd(html,lt);continue;}
             HtmlTag tag=tagAt(html,lt);
@@ -332,7 +356,7 @@ final class ResearchPage {
         if(i>=n||!alpha(html.charAt(i)))return null;
         int nameStart=i++;
         while(i<n&&tagChar(html.charAt(i)))i++;
-        if(i<n&&!Character.isWhitespace(html.charAt(i))&&html.charAt(i)!='/'&&html.charAt(i)!='>')return null;
+        if(i<n&&!tagDelimiter(html.charAt(i)))return null;
         String name=html.substring(nameStart,i).toLowerCase(Locale.ROOT);
         int attrs=i;
         char quote=0;
@@ -349,26 +373,26 @@ final class ResearchPage {
         int i=from;
         while(i<end){
             char c=html.charAt(i);
-            if(Character.isWhitespace(c)||c=='/'){i++;continue;}
+            if(htmlWhitespace(c)||c=='/'){i++;continue;}
             int begin=i;
             while(i<end){
                 c=html.charAt(i);
-                if(Character.isWhitespace(c)||c=='='||c=='/')break;
+                if(htmlWhitespace(c)||c=='='||c=='/')break;
                 i++;
             }
             if(begin==i){i++;continue;}
             String name=html.substring(begin,i).toLowerCase(Locale.ROOT);
-            while(i<end&&Character.isWhitespace(html.charAt(i)))i++;
+            while(i<end&&htmlWhitespace(html.charAt(i)))i++;
             String value="";
             if(i<end&&html.charAt(i)=='='){
                 i++;
-                while(i<end&&Character.isWhitespace(html.charAt(i)))i++;
+                while(i<end&&htmlWhitespace(html.charAt(i)))i++;
                 if(i<end&&(html.charAt(i)=='\''||html.charAt(i)=='"')){
                     char quote=html.charAt(i++);int at=i;
                     while(i<end&&html.charAt(i)!=quote)i++;
                     value=html.substring(at,i);if(i<end)i++;
                 }else{
-                    int at=i;while(i<end&&!Character.isWhitespace(html.charAt(i)))i++;
+                    int at=i;while(i<end&&!htmlWhitespace(html.charAt(i)))i++;
                     value=html.substring(at,i);
                 }
             }

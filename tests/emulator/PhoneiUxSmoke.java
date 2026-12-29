@@ -392,9 +392,31 @@ public final class PhoneiUxSmoke extends Instrumentation {
         if(find(root(),"Connect AI")!=null)completeExpandedAction("Connect AI",viewport);
         if(find(root(),"Speak")!=null)noOverlap(new Rect[]{edit,send,completeExpandedAction("Speak",viewport)});
     }
-    private void verifyWelcomeEntries(){
+    private void verifyWelcomeEntries() throws Exception{
         if(find(root(),"Actions")!=null)throw new AssertionError("Welcome duplicates contextual entries");
-        for(String title:HOME_ENTRY_LABELS)requireReadableTarget(title);
+        for(String title:HOME_ENTRY_LABELS){
+            AccessibilityNodeInfo target=requireReadableTarget(title);
+            AccessibilityNodeInfo ancestor=target.getParent(),surface=null;
+            for(int depth=0;ancestor!=null&&depth<16;depth++,ancestor=ancestor.getParent()){
+                if(ancestor.isScrollable()||"android.widget.ScrollView".contentEquals(ancestor.getClassName())){surface=ancestor;break;}
+            }
+            Rect viewport=new Rect(),bounds=new Rect(),window=new Rect();root().getBoundsInScreen(window);
+            (surface==null?root():surface).getBoundsInScreen(viewport);target.getBoundsInScreen(bounds);
+            float density=getTargetContext().getResources().getDisplayMetrics().density;
+            int margin=Math.max(2,Math.round(2*density)),minimum=Math.round(48*density);
+            if(!target.isVisibleToUser()||bounds.width()<minimum||bounds.height()<minimum||
+                !viewport.contains(bounds)||bounds.top<viewport.top+margin||bounds.bottom>viewport.bottom-margin)
+                throw new AssertionError("Welcome entry not wholly visible after native scroll: "+title);
+            Rect menu=completeExpandedAction("Menu",window),send=completeExpandedAction("Send ↑",window);
+            Rect editor=visibleBounds(field(root()),window,100,48,"welcome editor");
+            noOverlap(new Rect[]{bounds,menu,send,editor});
+            evidence("PHONEI_QA_WELCOME_GEOMETRY "+new JSONObject().put("profile",profile).put("label",title)
+                .put("surface",surface==null?"ROOT":"NATIVE_SCROLL").put("viewportHeightPx",viewport.height())
+                .put("targetWidthPx",bounds.width()).put("targetHeightPx",bounds.height()).put("requiredHeightPx",minimum)
+                .put("topMarginPx",bounds.top-viewport.top).put("bottomMarginPx",viewport.bottom-bounds.bottom)
+                .put("requiredMarginPx",margin).put("composerHeightPx",editor.height()).put("sendHeightPx",send.height())
+                .put("noOverlap",true));
+        }
     }
     private void verifyMinimalDrawer(){
         tap("Menu");await("New chat");await("Past chats");await("Settings");await("Close");

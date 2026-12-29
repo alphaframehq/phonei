@@ -14,6 +14,7 @@ final class LanguageEngine {
         "for","you","my","me","with","tell","and","weather","timer","alarm","search","explain","help",
         "read","would","this","that","where"));
     private static final Pattern WORD=Pattern.compile("[\\p{L}\\p{M}]+");
+    private static final Pattern CLAUSE_BOUNDARY=Pattern.compile("[;；؛、。\\r\\n\\u0085\\u2028\\u2029]+");
     static String canonical(String value){
         if(value==null)return "Auto";
         String candidate=value.trim();
@@ -33,11 +34,28 @@ final class LanguageEngine {
     static String name(String code){int n=Arrays.asList(CODES).indexOf(canonical(code));return NAMES[n];}
     static String detect(String raw,String fallback){
         String preferred=canonical(fallback);
+        // This is presentation/preference evidence, not command authorization.
+        // Private or review-unsafe text must not switch even the transient language.
+        if(raw==null||!Command.safeCloudCandidate(raw))return preferred;
         String sample=Command.commandText(raw);
-        if(sample.isEmpty())return preferred;
+        if(sample.isEmpty()||compoundCommands(sample))return preferred;
         String normalized=Command.normalizeText(sample);
         GlobalCommands.Match command=GlobalCommands.match(normalized, sample);
-        if(command!=null)return command.languageFor(preferred);
+        if(command!=null){
+            Command admitted=Command.parse(raw);
+            // A module alone can match the first prefix of a rejected compound.
+            // Only the actual reviewed parser's exact matching command is evidence.
+            return sameCommand(admitted,command.command)?command.languageFor(preferred):preferred;
+        }
+        String payloadLanguage=payloadPrefixLanguage(normalized);
+        if(payloadLanguage!=null){
+            Command admitted=Command.parse(raw);
+            switch(admitted.kind){
+                case SEARCH:case MAP:case URL:case READ_URL:
+                    return "Auto".equals(preferred)?payloadLanguage:preferred;
+                default:return preferred; // Do not infer from a rejected payload.
+            }
+        }
         String localEvidence=LocalLexicon.languageFor(normalized,preferred);
         // Exact lexicon evidence may guide the language only if the original request
         // is a recognized command, not if normalization concealed an invalid input.
@@ -97,6 +115,34 @@ final class LanguageEngine {
         if(hints==1&&"Auto".equals(preferred)&&knownHinglishCommand(raw,sample))return "Hinglish";
         if(latin>=4&&hints==0&&english>=1)return "English";
         return preferred;
+    }
+    private static boolean sameCommand(Command a,Command b){
+        return a.kind!=Command.Kind.UNKNOWN&&a.kind==b.kind&&a.value==b.value
+                &&a.arg.equals(b.arg)&&a.body.equals(b.body);
+    }
+    /** Local payload language is fixed by the reviewed prefix, not the query,
+     * place name, link, or message text. "Google" is a neutral brand. */
+    private static String payloadPrefixLanguage(String normalized){
+        int split=normalized.indexOf(' ');
+        String first=split<0?normalized:normalized.substring(0,split);
+        switch(first){
+            case "search":case "map":case "maps":return "English";
+            case "सर्च":case "नक्शा":return "Hindi";
+            case "google":return "Auto";
+            case "directions":return normalized.startsWith("directions to ")?"English":null;
+            case "open":case "read":return split>=0&&normalized.substring(split+1).startsWith("https://")?"English":null;
+            default:return null;
+        }
+    }
+    /** Abstain on multiple complete commands separated by explicit clause
+     * boundaries, even when the original is not a payload command. The normal
+     * parser itself stays unchanged. Bound inspection to its input limit. */
+    private static boolean compoundCommands(String sample){
+        if(sample.length()>2000||!CLAUSE_BOUNDARY.matcher(sample).find())return false;
+        int count=0;
+        for(String clause:CLAUSE_BOUNDARY.split(sample))
+            if(Command.parse(clause).kind!=Command.Kind.UNKNOWN&&++count>=2)return true;
+        return false;
     }
     private static boolean knownHinglishCommand(String raw,String sample){
         String normalized=Command.normalizeText(sample);

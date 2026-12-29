@@ -36,24 +36,26 @@ jobs:
           base=265187cbe98774d3e5f3b2bfeeea47012a6c388e
           test "$(git rev-parse "$base^{tree}")" = 03c9a4db60037ce771b71b44a2d204e480d56c2e
           git merge-base --is-ancestor "$base" "$GITHUB_SHA"
-          # Test-only changes and this evidence workflow may follow the
-          # reviewed base; any packaging input change requires new review.
-          while read -r expected path; do
+          # Keep the original reviewed base and ancestry, and require both
+          # its exact old pins and the explicitly reviewed resulting pins.
+          # Only the narrow landscape/reader/language source batch changed src.
+          # Any other packaging input change requires a separate exact review.
+          while read -r old expected path; do
             test ! -L "$path"
-            test "$(git rev-parse "$base:$path")" = "$expected"
+            test "$(git rev-parse "$base:$path")" = "$old"
             test "$(git rev-parse "HEAD:$path")" = "$expected"
             git diff --exit-code HEAD -- "$path"
             test -z "$(git status --porcelain --untracked-files=all -- "$path")"
           done <<'PINS'
-          a952ee190259aa12319f7e991c383b1e0dc5cf42 AndroidManifest.xml
-          3f996b6425512af00c5c9faa1589e374c0387b3d src
-          c4a6151f900bdf28360fd95b2340272110a96d4f res
-          18b3586f2593826a5397cced2bf9ef8f1bfcbb27 assets
-          908878f89c5369f66cfcaa97b51ccd638b5e9dd6 deps
-          595fa1c354fd1d9a891bd160b49c27279e517616 build-parity
-          3daaa0e89d8e67791301847ea7242f6d2a74f456 scripts/reader-deps.py
-          1621a304416facdb9654f38620b4ef3df5d7d3dc scripts/ui_catalog.py
-          0a6d4df8122359a0a4b585ae0b4463ac73a871af tests/reader/verify_reader_packaging.py
+          a952ee190259aa12319f7e991c383b1e0dc5cf42 a952ee190259aa12319f7e991c383b1e0dc5cf42 AndroidManifest.xml
+          3f996b6425512af00c5c9faa1589e374c0387b3d fb5ffaa09942c8aa9c5b8e57bb4f1cef5287e8c8 src
+          c4a6151f900bdf28360fd95b2340272110a96d4f c4a6151f900bdf28360fd95b2340272110a96d4f res
+          18b3586f2593826a5397cced2bf9ef8f1bfcbb27 18b3586f2593826a5397cced2bf9ef8f1bfcbb27 assets
+          908878f89c5369f66cfcaa97b51ccd638b5e9dd6 908878f89c5369f66cfcaa97b51ccd638b5e9dd6 deps
+          595fa1c354fd1d9a891bd160b49c27279e517616 595fa1c354fd1d9a891bd160b49c27279e517616 build-parity
+          3daaa0e89d8e67791301847ea7242f6d2a74f456 3daaa0e89d8e67791301847ea7242f6d2a74f456 scripts/reader-deps.py
+          1621a304416facdb9654f38620b4ef3df5d7d3dc 1621a304416facdb9654f38620b4ef3df5d7d3dc scripts/ui_catalog.py
+          0a6d4df8122359a0a4b585ae0b4463ac73a871af 0a6d4df8122359a0a4b585ae0b4463ac73a871af tests/reader/verify_reader_packaging.py
           PINS
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
