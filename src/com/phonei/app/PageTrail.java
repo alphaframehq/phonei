@@ -4,7 +4,7 @@ import java.util.*;
 /** Stable in-app destination history; Home resets navigation, never execution state. */
 final class PageTrail {
     static final Set<String> PAGES=Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
-        "home","settings","history","appearance","voice","ai","memory","privacy","advanced","actions","browser","device","research","automate")));
+        "home","settings","history","appearance","voice","ai","memory","privacy","approvals","advanced","actions","browser","device","research","automate")));
     private final Deque<String> trail=new ArrayDeque<>();
     String current="home";
     String go(String target){

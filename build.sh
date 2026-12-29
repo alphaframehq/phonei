@@ -10,7 +10,7 @@ compile(){
   if [ -n "${ECJ:-}" ]; then java -jar "$ECJ" -1.8 -proc:none "$@"
   else javac -source 8 -target 8 "$@"; fi
 }
-compile -encoding UTF-8 -d "$out/tests" src/com/phonei/app/Command.java src/com/phonei/app/LanguageEngine.java src/com/phonei/app/PreferenceProfile.java src/com/phonei/app/WakeFeatures.java src/com/phonei/app/LocalLexicon.java src/com/phonei/app/RouteBook.java src/com/phonei/app/WorkflowSession.java src/com/phonei/app/DeviceHandoff.java src/com/phonei/app/RequestRouter.java src/com/phonei/app/UiDesign.java src/com/phonei/app/PageTrail.java CommandTest.java SourceCheckTest.java
+compile -encoding UTF-8 -d "$out/tests" src/com/phonei/app/Command.java src/com/phonei/app/LanguageEngine.java src/com/phonei/app/PreferenceProfile.java src/com/phonei/app/WakeFeatures.java src/com/phonei/app/LocalLexicon.java src/com/phonei/app/RouteBook.java src/com/phonei/app/WorkflowSession.java src/com/phonei/app/DeviceHandoff.java src/com/phonei/app/ActionApproval.java src/com/phonei/app/RequestRouter.java src/com/phonei/app/UiDesign.java src/com/phonei/app/PageTrail.java CommandTest.java SourceCheckTest.java
 java -cp "$out/tests" com.phonei.app.CommandTest
 java -cp "$out/tests" com.phonei.app.SourceCheckTest
 compile -encoding UTF-8 -classpath "$jar" -d "$out/classes" src/com/phonei/app/*.java

@@ -11,6 +11,20 @@ final class LocalStore {
     String str(String k,String d){return prefs.getString(k,d);}
     void set(String k,boolean b){prefs.edit().putBoolean(k,b).apply();}
     void set(String k,String v){prefs.edit().putString(k,v).apply();}
+    boolean hasActionApproval(Command.Kind kind) {
+        return ActionApproval.SCOPES.contains(kind) && bool(ActionApproval.preferenceKey(kind), false);
+    }
+    void allowAction(Command.Kind kind) {
+        set(ActionApproval.preferenceKey(kind), true);
+    }
+    void revokeAction(Command.Kind kind) {
+        prefs.edit().remove(ActionApproval.preferenceKey(kind)).apply();
+    }
+    void clearActionApprovals() {
+        SharedPreferences.Editor editor = prefs.edit();
+        for (Command.Kind kind : ActionApproval.SCOPES) editor.remove(ActionApproval.preferenceKey(kind));
+        editor.apply();
+    }
     void observeLanguage(String code){
         if(bool("personalize",true))set("profileLanguages",PreferenceProfile.add(str("profileLanguages",""),code,PreferenceProfile.LANGUAGES));
     }

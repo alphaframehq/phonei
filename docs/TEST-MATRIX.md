@@ -35,3 +35,10 @@ Synthetic wake fixtures validate the feature algorithm, not keyword accuracy. Ne
 - Test an encoded Unicode place name on a phone with an available browser and no app that handles the map intent. The link should open a place search. [Google Maps URLs](https://developers.google.com/maps/documentation/urls/get-started)
 - Test a saved routine with a weather step. A successful native or web handoff should wait for result confirmation. A failed or declined handoff should leave the step pending. Submit a separate draft while the routine is active and confirm its contents stay in the composer.
 - Verify the date and time, data usage, Phonei notification and system settings tiles reach the review dialog and open their respective Android settings where supported.
+
+## Scoped approvals
+
+- Allow Wi-Fi once and reopen it. The second request should ask again. Save a Wi-Fi approval and verify a new direct Wi-Fi request opens it. Bluetooth should still ask.
+- After saving Wi-Fi approval, verify a taught Wi-Fi phrase, a suggestion and a routine step still require review. Lock the device or leave Phonei before approving and verify the handoff stays gated.
+- Revoke a selected scope or reset all approvals from Permissions & privacy. Verify the next matching direct request asks again. Cancel a new approval, or run where the target launch fails, and verify a grant was not saved.
+- Grant the microphone temporarily on supported Android versions. Verify speech and wake enrollment check permission again at capture. Revoke in Android Settings and verify typing remains available.

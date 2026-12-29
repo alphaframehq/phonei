@@ -13,18 +13,27 @@ final class RequestRouter {
         final Command command;
         final List<Command> steps;
         final String alias;
+        final boolean directAction;
         private Decision(Route route,Command command,List<Command> steps,String alias){
-            this.route=route;this.command=command;this.steps=Collections.unmodifiableList(new ArrayList<>(steps));this.alias=alias;
+            this(route,command,steps,alias,false);
+        }
+        private Decision(Route route, Command command, List<Command> steps, String alias, boolean directAction) {
+            this.route = route;
+            this.command = command;
+            this.steps = Collections.unmodifiableList(new ArrayList<>(steps));
+            this.alias = alias;
+            this.directAction = directAction;
         }
     }
     private static Decision simple(Route r){return new Decision(r,null,Collections.emptyList(),"");}
     static Decision plan(String raw,boolean external,Map<String,String> routes,Map<String,String> suggestions,
                          boolean offline,boolean configured){
         if(!external){
-            Command c=RouteBook.resolve(raw,routes);
+            Command c=Command.parse(raw);
             if(c.kind==Command.Kind.CANCEL)return simple(Route.CANCEL);
-            if(c.kind!=Command.Kind.UNKNOWN)return new Decision(Route.ACTION_REVIEW,c,Collections.emptyList(),"");
+            if(c.kind!=Command.Kind.UNKNOWN)return new Decision(Route.ACTION_REVIEW,c,Collections.emptyList(),"",true);
             List<Command> learned=RouteBook.learned(raw,routes);
+            if(learned.size()==1)return new Decision(Route.ACTION_REVIEW,learned.get(0),Collections.emptyList(),"");
             if(learned.size()>1)return new Decision(Route.ROUTINE_REVIEW,null,learned,Command.normalize(raw));
             if(Command.safeCloudCandidate(raw)){
                 String match=RouteBook.suggest(raw,suggestions);

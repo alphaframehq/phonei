@@ -7,7 +7,7 @@ Product decisions: cloud AI default with explicit data-sharing control; optional
 | 0 | Reproducible build, separate Play/Direct debug packages, source and tests | Initial validated builds |
 | 1 | Chat, six categories, adaptive language, local wake word from start | Chat/settings, multilingual preference engine, versioned UI packs and foreground personal wake prototype built; production validation pending |
 | 2 | AI gateway, dynamic model routing and analysis | Staging client/gateway built with mock tests; deployment, real provider and production sessions pending |
-| 3 | Independent action validation, device/native integrations | Expanded native settings intents and review flow built; broader integrations pending |
+| 3 | Independent action validation, device/native integrations | Expanded native settings intents, recovery and revocable action approvals built. Broader integrations and device checks pending |
 | 4 | Phone-side browser research | Search/URL/map/weather handoff, static public page reader and share-text analysis built; full browser agent pending |
 | 5 | Voice and assistant role | One-shot STT/TTS code built; foreground acoustic template detector built; physical language/keyword accuracy, assistant role, background/screen-off pending |
 | 6 | Advanced automation | Research track; approved device capabilities and user-enable flows only. No bypass of OS safeguards or financial restrictions |
@@ -21,12 +21,26 @@ Keep product UI focused. Features without implementation cannot be shown as work
 
 The earlier implementation-prompt document remains historical research. Privileged setup and security-sensitive suggestions in it are not part of this milestone.
 
-## Next milestone gates
-1. Evaluate a dedicated offline Hey Phonei keyword model and licensing, with false acceptance/rejection, CPU/RAM, audio privacy and user-controlled microphone session tests. Foreground test before background/lock support. Device restrictions and user consent determine availability.
-2. Connect a real developer-controlled AI server and verify English/Hindi/Hinglish responses, timeout, cost limits and consent. Replace staging shared token with revocable guest sessions for a public beta.
-3. Expand the on-device browser to permitted, user-selected sources with visible handoff on login/CAPTCHA/unsupported content. No generic hidden scraping dependency.
-4. Expand local semantic routes only with safe typed actions, explicit approval, verified results and regression tests.
-5. Build optional signed data packs and expert adapter lifecycle. Train only with consented, filtered data; never auto-promote a model without passing evaluation.
+## Upcoming delivery sequence
+
+| Batch | Work and acceptance criteria |
+|---|---|
+| 1. Device and approval verification | Cover Allow once, Always allow, individual revoke, reset, lock and unavailable apps on representative Android devices. Test temporary microphone grants and permission denial. |
+| 2. Phone-side research | Expand the reader into user-selected sources with source links, preview and individual cloud send approvals. Keep search and web requests on the device. |
+| 3. AI gateway and sessions | Verify real English, Hindi and Hinglish responses. Add per-install revocable sessions, quotas and timeout handling before public beta. |
+| 4. Voice and wake | Measure foreground wake accuracy, CPU, battery and on-device language availability. Evaluate Android assistant role and supported background modes after foreground verification. |
+| 5. Routines and recovery | Add routine editing, test runs and step recovery. Evaluate scoped approval for each new capability before adding triggers. |
+| 6. Offline intelligence | Evaluate model size, latency and memory tiers. Add versioned local expert packs with rollback and regression checks. |
+| 7. Collective learning and release | Validate separate opt-in, minimized feedback, rollout controls, cross-device testing and release signing. |
+
+## Approval policy in the current source
+
+| Capability | Approval |
+|---|---|
+| Direct commands that open supported Android settings screens or the calculator | Allow once or Always allow for the specific action. Saved grants are local and revocable individually or together. |
+| Alarms, timers, camera, dialer, SMS, web, maps, search, page reading and cloud sends | Approval for each request. A web fallback has its own review with the provider and query. |
+| Learned aliases, route suggestions and routines | Review per action. Routines also require result confirmation before proceeding. |
+| Microphone | Android runtime permission. Check before recognition and enrollment capture. Android 11+ offers Only this time when requesting microphone permission. [Android runtime permissions](https://developer.android.com/training/permissions/requesting) |
 
 CI and release: batch related changes; do not flood pull requests. Protect release signing keys. Publish only validated release claims and preserve independent backups.
 

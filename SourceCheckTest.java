@@ -52,6 +52,29 @@ public final class SourceCheckTest {
             check(plan(shortcut,false,routes,true,false).route==RequestRouter.Route.ACTION_REVIEW,
                 "device shortcut reaches local review: "+shortcut);
         }
+        RequestRouter.Decision wifi = plan("Open Wi-Fi settings",false,routes,true,false);
+        check(wifi.directAction && ActionApproval.canRemember(wifi.command,true,false),"direct Wi-Fi can be approved");
+        routes.put("network panel","Open Wi-Fi settings");
+        RequestRouter.Decision alias = plan("network panel",false,routes,true,false);
+        check(alias.route==RequestRouter.Route.ACTION_REVIEW && !alias.directAction
+            && !ActionApproval.canRemember(alias.command,alias.directAction,false),"saved aliases always review");
+        check(!plan("Open Wi-Fi settings",true,routes,false,true).directAction,"shared content cannot use remembered approvals");
+        check(!plan("network panels",false,routes,true,false).directAction,"suggestions are not direct requests");
+        check(!ActionApproval.canRemember(wifi.command,true,true),"routine steps always review");
+        check(!ActionApproval.canRemember(new Command(Command.Kind.WIFI,0,"unexpected",""),true,false),"parameterized actions cannot borrow screen approval");
+        Set<String> approvalKeys = new HashSet<>();
+        for(Command.Kind kind : ActionApproval.SCOPES) {
+            check(approvalKeys.add(ActionApproval.preferenceKey(kind)), "distinct approval scope " + kind);
+        }
+        for(Command.Kind kind : Arrays.asList(Command.Kind.ALARM,Command.Kind.TIMER,Command.Kind.CAMERA,
+            Command.Kind.SEARCH,Command.Kind.URL,Command.Kind.READ_URL,Command.Kind.MAP,Command.Kind.WEATHER,
+            Command.Kind.DIAL,Command.Kind.SMS,Command.Kind.CANCEL,Command.Kind.UNKNOWN)){
+            check(!ActionApproval.canRemember(new Command(kind,0),true,false),"requires per-request review " + kind);
+        }
+        PageTrail approvalsNav = new PageTrail();
+        approvalsNav.go("settings");
+        approvalsNav.go("privacy");
+        check(approvalsNav.go("approvals").equals("approvals") && approvalsNav.back().equals("privacy"),"review and revoke action approvals from privacy");
         PageTrail nav=new PageTrail();
         nav.go("settings");nav.go("browser");nav.go("research");
         check(nav.back().equals("browser"),"workspace back returns to origin");
@@ -82,7 +105,7 @@ public final class SourceCheckTest {
             check(contrast(d.success,d.elevated)>=4.5,"ready readable");
             for(UiDesign.Tone tone:UiDesign.Tone.values())check(contrast(d.tint(tone),d.wash(tone))>=4.5,"tone contrast "+tone);
         }
-        System.out.println(count+" routing, handoff, navigation, layout and contrast assertions passed");
+        System.out.println(count+" routing, approval, handoff, navigation, layout and contrast assertions passed");
     }
     static double contrast(int a,int b){double x=lum(a),y=lum(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05);}
     static double lum(int value){return .2126*linear((value>>16)&255)+.7152*linear((value>>8)&255)+.0722*linear(value&255);}

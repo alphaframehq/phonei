@@ -354,7 +354,7 @@ public class MainActivity extends Activity {
             case CANCEL:
                 cancelCloud();append("assistant",tr("Cancelled.","रोक दिया।"));return;
             case ACTION_REVIEW:
-                sessionCommands++;review(command);return;
+                sessionCommands++;review(command,plan.directAction);return;
             case SUGGESTION_REVIEW:
                 sessionUnknown++;String match=plan.alias;String target=store.routes().get(match);
                 activeDialog=dialogBuilder().setTitle(tr("Similar learned route","मिलता-जुलता सीखा रूट"))
@@ -380,7 +380,7 @@ public class MainActivity extends Activity {
         activeDialog=dialogBuilder().setTitle(safety("Send to cloud AI?","क्लाउड AI को भेजें?"))
             .setMessage(safety("Only the text below will be sent to your configured AI server. The server may use an external AI provider. No phone permissions are shared.\n\n","केवल नीचे का टेक्स्ट AI सर्वर को जाएगा। सर्वर बाहरी AI प्रदाता का उपयोग कर सकता है। फ़ोन की अनुमति साझा नहीं होगी।\n\n")+prompt+"\n\n"+server)
             .setNegativeButton(tr("Cancel","रद्द"),(d,w)->append("assistant",tr("Not sent.","नहीं भेजा गया।")))
-            .setPositiveButton(safety("Send","भेजें"),(d,w)->askCloud(server,prompt,role)).create();
+            .setPositiveButton(safety("Send once","एक बार भेजें"),(d,w)->askCloud(server,prompt,role)).create();
         activeDialog.show();
     }
     void askCloud(String server,String prompt,String role){
@@ -395,30 +395,64 @@ public class MainActivity extends Activity {
         });
     }
     void cancelCloud(){if(activeCloud){cloud.cancel();activeCloud=false;if(send!=null)send.setText(tr("Send ↑","भेजें ↑"));}}
-    void review(Command c){
-        if(c==null)return;
-        if(c.kind==Command.Kind.READ_URL){readPage(c.arg);return;}
+    void review(Command command) {
+        review(command, false);
+    }
+
+    private void review(Command command, boolean direct) {
+        if (command == null) return;
+        if (command.kind == Command.Kind.READ_URL) {
+            readPage(command.arg);
+            return;
+        }
+
         WorkflowSession run = workflow;
-        DeviceActionFactory.Action action = DeviceActionFactory.create(c, getPackageName(), this::tr);
+        boolean canRemember = ActionApproval.canRemember(command, direct, run != null);
+        DeviceActionFactory.Action action = DeviceActionFactory.create(command, getPackageName(), this::safety);
         if (action == null) return;
 
-        String details = c.kind == Command.Kind.SMS
-            ? tr("Review the message in your SMS app before sending.","भेजने से पहले SMS ऐप में संदेश जाँचें।") + "\n\n" + c.body
-            : tr("Check the result in the app Android opens.","Android जो ऐप खोले उसमें परिणाम देखें।");
-        activeDialog = dialogBuilder().setTitle(action.title).setMessage(details)
-            .setNegativeButton(tr("Cancel","रद्द"),(d,w)->append("assistant",tr("Cancelled.","रोक दिया।")))
-            .setPositiveButton(safety("Continue","आगे बढ़ें"),(d,w)->{
-                if (!canOpenReviewedAction(c, run)) return;
+        if (canRemember && store.hasActionApproval(command.kind) && canOpenReviewedAction(command, run)) {
+            openReviewedAction(command, run, action, false);
+            return;
+        }
 
-                DeviceHandoff.Outcome outcome = launchDeviceIntent(action.intent);
-                String alternative = DeviceHandoff.webAlternative(c, outcome);
-                if (alternative != null) {
-                    reviewWebAlternative(c, run, alternative);
-                } else {
-                    reportHandoff(c, run, outcome);
-                }
-            }).create();
+        String details = command.kind == Command.Kind.SMS
+            ? tr("Review the message in your SMS app before sending.","भेजने से पहले SMS ऐप में संदेश जाँचें।") + "\n\n" + command.body
+            : tr("Check the result in the app Android opens.","Android जो ऐप खोले उसमें परिणाम देखें।");
+        AlertDialog.Builder review = dialogBuilder().setTitle(action.title).setMessage(details)
+            .setNegativeButton(tr("Cancel","रद्द"), (d,w)->append("assistant",tr("Cancelled.","रोक दिया।")))
+            .setPositiveButton(safety("Allow once","एक बार अनुमति"), (d,w)->openReviewedAction(command, run, action, false));
+        if (canRemember) {
+            review.setNeutralButton(safety("Always allow","हमेशा अनुमति"), (d,w)->confirmActionApproval(command, action));
+        }
+        activeDialog = review.create();
         activeDialog.show();
+    }
+
+    private void confirmActionApproval(Command command, DeviceActionFactory.Action action) {
+        if (!canOpenReviewedAction(command, null)) return;
+        activeDialog = dialogBuilder().setTitle(action.title)
+            .setMessage(safety("Save approval for this action? Phonei will open it when you directly request it. You can revoke it in Settings under Permissions & privacy.",
+                "इस कार्रवाई की अनुमति सहेजें? आपके सीधे कहने पर Phonei यह स्क्रीन खोलेगा। इसे सेटिंग्स में अनुमतियाँ और गोपनीयता से हटा सकते हैं।"))
+            .setNegativeButton(tr("Cancel","रद्द"), null)
+            .setPositiveButton(safety("Save and open","सहेजें और खोलें"), (d,w)->openReviewedAction(command, null, action, true))
+            .create();
+        activeDialog.show();
+    }
+
+    private void openReviewedAction(Command command, WorkflowSession run, DeviceActionFactory.Action action, boolean remember) {
+        if (!canOpenReviewedAction(command, run)) return;
+
+        DeviceHandoff.Outcome outcome = launchDeviceIntent(action.intent);
+        if (remember && outcome == DeviceHandoff.Outcome.OPENED && ActionApproval.canRemember(command, true, run != null)) {
+            store.allowAction(command.kind);
+        }
+        String alternative = DeviceHandoff.webAlternative(command, outcome);
+        if (alternative != null) {
+            reviewWebAlternative(command, run, alternative);
+        } else {
+            reportHandoff(command, run, outcome);
+        }
     }
 
     private boolean canOpenReviewedAction(Command command, WorkflowSession run) {
@@ -447,7 +481,7 @@ public class MainActivity extends Activity {
             .setNegativeButton(tr("Cancel","रद्द"), (d,w)->{
                 if (workflow == run) reportHandoff(command, run, DeviceHandoff.Outcome.NO_HANDLER);
             })
-            .setPositiveButton(safety("Open web link","वेब लिंक खोलें"), (d,w)->{
+            .setPositiveButton(safety("Open link once","लिंक एक बार खोलें"), (d,w)->{
                 if (!canOpenReviewedAction(command, run)) return;
                 reportHandoff(command, run, launchDeviceIntent(new Intent(Intent.ACTION_VIEW, Uri.parse(url))));
             }).create();
@@ -476,7 +510,7 @@ public class MainActivity extends Activity {
     void readPage(String url){
         activeDialog=dialogBuilder().setTitle(safety("Read public web page?","सार्वजनिक वेब पेज पढ़ें?"))
             .setMessage(url+"\n\n"+tr("Fetch plain text on this phone. The website sees your connection; no cloud AI request is made. No login, scripts or redirected pages.","इस फ़ोन पर सादा टेक्स्ट लाएँ। वेबसाइट आपका कनेक्शन देखेगी; क्लाउड AI अनुरोध नहीं होगा। लॉगिन, स्क्रिप्ट या रीडायरेक्ट नहीं।"))
-            .setNegativeButton(safety("Cancel","रद्द"),null).setPositiveButton(safety("Read","पढ़ें"),(d,w)->{
+            .setNegativeButton(safety("Cancel","रद्द"),null).setPositiveButton(safety("Read once","एक बार पढ़ें"),(d,w)->{
                 if(!foreground||getSystemService(KeyguardManager.class).isDeviceLocked())return;
                 activeReader=true;send.setText(tr("Stop","रोकें"));updateState(tr("Reading page on this phone…","इस फ़ोन पर पेज पढ़ रहा है…"));
                 reader.read(url,(body,ok)->{
@@ -596,7 +630,8 @@ public class MainActivity extends Activity {
                 break;
             case "actions":
                 base(tr("Action engine","एक्शन इंजन"),false);
-                label(content,tr("Every command is reviewed before Android runs it. Saved routines require a result check after each step.","Android चलाने से पहले हर कमांड की समीक्षा होती है। सहेजी रूटीन के हर चरण का नतीजा जाँचें।"),14,muted);gap(content,12);
+                label(content,tr("Saved routines ask for approval and a result check at each step. You can save approval for selected commands you request directly.","सहेजी रूटीन हर चरण की अनुमति और नतीजे की पुष्टि माँगती है। सीधे दिए गए चुनिंदा कमांड की अनुमति आप सहेज सकते हैं।"),14,muted);gap(content,12);
+                row(tr("Action approvals","कार्रवाई की अनुमतियाँ"),tr("Review saved approvals","सहेजी अनुमतियाँ देखें"),()->go("approvals"));
                 row(tr("Teach a command","कमांड सिखाएँ"),tr("Create an offline alias for a supported action","समर्थित कार्रवाई का ऑफ़लाइन नाम बनाएँ"),()->teachDialog());
                 for(Map.Entry<String,String> e:store.routes().entrySet()){
                     String key=e.getKey();row(key,e.getValue(),()->dialogBuilder().setTitle(key).setMessage(tr("Delete this learned route?","यह सीखा कमांड हटाएँ?")).setNegativeButton(tr("Cancel","रद्द"),null).setPositiveButton(tr("Delete","हटाएँ"),(d,w)->{store.removeRoute(key);section("actions");}).show());
@@ -607,9 +642,13 @@ public class MainActivity extends Activity {
                 label(content,tr("Phone-side search, map and weather handoffs. Static public HTTPS pages can be previewed on your device. No hidden login or automatic cloud upload.","फ़ोन पर खोज, मैप और मौसम ऐप खुलते हैं। सार्वजनिक HTTPS पेज फ़ोन पर देख सकते हैं। छिपा लॉगिन या अपने आप क्लाउड अपलोड नहीं होता।"),14,muted);gap(content,12);
                 row(tr("Research anything","कुछ भी खोजें"),tr("Open research workspace","खोज कार्यक्षेत्र खोलें"),()->go("research"));
                 break;
+            case "approvals":
+                showActionApprovals();
+                break;
             case "privacy":
                 base(tr("Permissions & privacy","अनुमतियाँ और गोपनीयता"),false);
-                row(tr("App permissions","ऐप अनुमतियाँ"),tr("Android app settings","Android ऐप सेटिंग्स"),()->{
+                row(tr("Action approvals","कार्रवाई की अनुमतियाँ"),tr("View or revoke saved approvals","सहेजी अनुमतियाँ देखें या हटाएँ"),()->go("approvals"));
+                row(tr("Android app permissions","Android ऐप अनुमतियाँ"),tr("Manage microphone access in Android","Android में माइक्रोफ़ोन की अनुमति बदलें"),()->{
                     DeviceHandoff.Outcome outcome = launchDeviceIntent(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                         Uri.parse("package:"+getPackageName())));
                     if (outcome != DeviceHandoff.Outcome.OPENED) {
@@ -632,6 +671,42 @@ public class MainActivity extends Activity {
         }
         gap(content,12);fullButton(content,tr("All settings","सभी सेटिंग्स"),false,v->go("settings"));
     }
+    private void showActionApprovals() {
+        base(tr("Action approvals","कार्रवाई की अनुमतियाँ"),false);
+        label(content,tr("Saved approvals apply to direct requests for the listed Android screens. Android app permissions are managed in system settings.",
+            "सहेजी अनुमतियाँ सूची में दी गई Android स्क्रीन के सीधे अनुरोध पर लागू होती हैं। Android ऐप अनुमतियाँ सिस्टम सेटिंग्स में बदलें।"),14,muted);
+        gap(content,12);
+        boolean any = false;
+        for (Command.Kind kind : ActionApproval.SCOPES) {
+            if (!store.hasActionApproval(kind)) continue;
+            any = true;
+            String scope = DeviceActionFactory.create(new Command(kind, 0), getPackageName(), this::safety).title;
+            row(scope,tr("Always allow · tap to revoke","हमेशा अनुमति · हटाने के लिए टैप करें"),()->{
+                activeDialog = dialogBuilder().setTitle(scope)
+                    .setMessage(tr("Ask for approval again each time?","अब हर बार अनुमति पूछें?"))
+                    .setNegativeButton(tr("Cancel","रद्द"),null)
+                    .setPositiveButton(safety("Revoke","अनुमति हटाएँ"),(d,w)->{
+                        store.revokeAction(kind);
+                        section("approvals");
+                    }).create();
+                activeDialog.show();
+            });
+        }
+        if (!any) {
+            label(content,tr("No saved action approvals.","कोई कार्रवाई अनुमति सहेजी नहीं है।"),15,muted);
+            return;
+        }
+        fullButton(content,tr("Revoke all action approvals","सभी कार्रवाई अनुमतियाँ हटाएँ"),false,v->{
+            activeDialog = dialogBuilder().setTitle(safety("Revoke all action approvals?","सभी कार्रवाई अनुमतियाँ हटाएँ?"))
+                .setNegativeButton(tr("Cancel","रद्द"),null)
+                .setPositiveButton(safety("Revoke all","सभी अनुमतियाँ हटाएँ"),(d,w)->{
+                    store.clearActionApprovals();
+                    section("approvals");
+                }).create();
+            activeDialog.show();
+        });
+    }
+
     void serverDialog(){
         LinearLayout box=vertical();box.setPadding(dp(20),dp(6),dp(20),dp(12));
         EditText endpoint=new EditText(this);endpoint.setSingleLine(true);endpoint.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_URI);endpoint.setHint("https://ai.example.com");endpoint.setText(store.str("server",""));box.addView(endpoint);
@@ -694,6 +769,11 @@ public class MainActivity extends Activity {
     }
     void captureWakeSample(){
         if(!foreground||getSystemService(KeyguardManager.class).isDeviceLocked())return;
+        if(checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){
+            stopWake();
+            updateState(tr("Microphone unavailable. Type a command.","माइक्रोफ़ोन नहीं मिला। लिखें।"));
+            return;
+        }
         if(enrollment.size()==3){
             boolean saved=PersonalWake.save(store,enrollment);stopWake();
             updateState(saved?tr("Wake training saved. Tap Hey Phonei to listen.","वेक प्रशिक्षण सहेजा गया। सुनने के लिए Hey Phonei दबाएँ।"):tr("Samples do not match closely enough. Train again.","नमूने पर्याप्त मेल नहीं खाते। फिर सिखाएँ।"));return;
@@ -741,7 +821,11 @@ public class MainActivity extends Activity {
         else updateState(tr("Microphone unavailable. Type a command.","माइक्रोफ़ोन नहीं मिला। लिखें।"));
     }
     void listen(boolean wakeMode){
-        if(!foreground||getSystemService(KeyguardManager.class).isDeviceLocked())return;
+        if(!foreground||!page.equals("home")||getSystemService(KeyguardManager.class).isDeviceLocked())return;
+        if(checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){
+            updateState(tr("Microphone unavailable. Type a command.","माइक्रोफ़ोन नहीं मिला। लिखें।"));
+            return;
+        }
         stopSpeech();wake=wakeMode;
         final int id=++speechId;
         try{
