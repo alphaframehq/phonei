@@ -57,6 +57,7 @@ public class MainActivity extends Activity {
     String draft="";
     WorkflowSession workflow;
     WorkflowSession.Checkpoint routineCheckpoint;
+    TeachSession teaching;
     int sessionCommands=0,sessionUnknown=0;
 
     int availableWidth(){return getResources().getConfiguration().screenWidthDp;}
@@ -163,6 +164,8 @@ public class MainActivity extends Activity {
         if(stateBundle==null)go("home");else displayPage(navigation.restore(stateBundle.getString("page","home"),stateBundle.getStringArrayList("pageTrail")));
         if(stateBundle==null)readShare(getIntent());
         if(recovered!=null)append("assistant",tr("Recovered routine. Review or check the previous result before continuing; nothing was replayed.","रूटीन फिर मिली। आगे बढ़ने से पहले चरण या पिछला परिणाम देखें; कुछ दोबारा नहीं चला।"));
+        if(stateBundle!=null&&stateBundle.getBoolean("teachingStopped",false))
+            append("assistant",tr("Teaching stopped when Phonei reopened. Unsaved teaching steps were discarded; nothing was replayed.","Phonei फिर खुलने पर सिखाना बंद हुआ। बिना सहेजे चरण हट गए; कुछ दोबारा नहीं चला।"));
     }
     @Override protected void onNewIntent(Intent incoming){
         super.onNewIntent(incoming);setIntent(incoming);readShare(incoming);
@@ -181,9 +184,11 @@ public class MainActivity extends Activity {
     }
     @Override protected void onSaveInstanceState(Bundle stateBundle){
         super.onSaveInstanceState(stateBundle);
-        stateBundle.putString("draft",page.equals("home")&&input!=null?input.getText().toString():draft);
-        stateBundle.putBoolean("analysis",sharedDraft);stateBundle.putString("researchSource",researchSource);stateBundle.putString("page",page);stateBundle.putStringArrayList("pageTrail",navigation.snapshot());
+        stateBundle.putString("draft",teaching==null?(page.equals("home")&&input!=null?input.getText().toString():draft):"");
+        stateBundle.putBoolean("analysis",teaching==null&&sharedDraft);stateBundle.putString("researchSource",teaching==null?researchSource:"");stateBundle.putString("page",page);stateBundle.putStringArrayList("pageTrail",navigation.snapshot());
         // Routine authorization is never saved in UI state; LocalStore keeps only the recovery marker.
+        // Teaching steps and pending handoff are memory-only until explicit save.
+        stateBundle.putBoolean("teachingStopped",teaching!=null);
     }
     @Override protected void onResume(){super.onResume();foreground=true;if(pendingSpeech){pendingSpeech=false;listen(wake);}
         else if(page.equals("home"))updateState(sharedDraft ? analysisStatus() : modeStatus());
@@ -264,6 +269,7 @@ public class MainActivity extends Activity {
         if(store.bool("historyEnabled",false))store.set("currentChat",messages.toString());
     }
     void newChat(){
+        if(teaching!=null){Toast.makeText(this,tr("Finish or discard teaching first.","पहले सिखाना पूरा करें या हटाएँ।"),Toast.LENGTH_LONG).show();return;}
         if(messages.length()>0)store.saveChat(messages);
         if(workflow!=null&&!stopRoutine())return;
         messages=new JSONArray();persist();draft="";sharedDraft=false;researchSource="";go("home");
@@ -342,6 +348,103 @@ public class MainActivity extends Activity {
             fullButton(card,tr("Cancel routine","रूटीन रद्द करें"),false,v->{if(currentRoutineCard(cardRun,cardCheckpoint))cancelWorkflow();});
             transcript.addView(card,-1,-2);
         }
+        if(teaching!=null)renderTeachingCard();
+    }
+    private boolean currentTeaching(TeachSession session,long version){
+        return teaching==session&&session!=null&&session.version()==version&&routineForeground();
+    }
+    void startTeachByDoing(){
+        if(!foreground||!page.equals("automate"))return;
+        KeyguardManager lock=getSystemService(KeyguardManager.class);
+        if(lock.isDeviceLocked()||lock.isKeyguardLocked())return;
+        if(workflow!=null||sharedDraft){
+            Toast.makeText(this,tr("Finish the active routine or shared draft first.","पहले सक्रिय रूटीन या साझा ड्राफ़्ट पूरा करें।"),Toast.LENGTH_LONG).show();return;
+        }
+        if(teaching!=null){go("home");return;}
+        activeDialog=dialogBuilder().setTitle(tr("Teach by doing","करके सिखाएँ"))
+            .setMessage(tr("Only supported local commands approved here and confirmed by you are recorded as steps. Phonei does not watch other apps or save a draft until you choose Save.",
+                "केवल यहाँ अनुमति दिए और आपके पुष्टि किए सुरक्षित लोकल कमांड चरण बनेंगे। Phonei दूसरे ऐप नहीं देखता और Save से पहले ड्राफ़्ट नहीं सहेजता।"))
+            .setNegativeButton(tr("Cancel","रद्द"),null)
+            .setPositiveButton(tr("Start teaching","सिखाना शुरू करें"),(d,w)->{
+                if(!foreground||!page.equals("automate")||workflow!=null||teaching!=null||sharedDraft||lock.isDeviceLocked()||lock.isKeyguardLocked())return;
+                teaching=new TeachSession();go("home");
+                append("assistant",tr("Teaching is visible. Send a supported local command to review it.","सिखाना चालू है। समीक्षा के लिए समर्थित लोकल कमांड भेजें।"));
+            }).create();activeDialog.show();
+    }
+    private void renderTeachingCard(){
+        TeachSession session=teaching;long version=session.version();
+        gap(transcript,12);LinearLayout card=vertical();card.setBackground(round(panel,18));
+        card.setPadding(dp(12),dp(12),dp(12),dp(8));
+        label(card,tr("Teach by doing","करके सिखाएँ"),17,fg);gap(card,4);
+        label(card,tr("Confirmed steps: ","पुष्टि किए चरण: ")+session.count()+" / 5",13,muted);
+        for(String step:session.steps())label(card,step,14,fg);
+        gap(card,8);
+        if(session.phase()==TeachSession.Phase.AWAITING_RESULT){
+            label(card,tr("Check the result yourself. Only a confirmed success is recorded.","परिणाम खुद जाँचें। केवल पुष्ट सफलता दर्ज होगी।"),14,fg);
+            if(session.pending()!=null)label(card,session.pending(),14,muted);
+            fullButton(card,safety("Action worked · record step","कार्रवाई सफल · चरण दर्ज करें"),true,v->{
+                if(currentTeaching(session,version)&&session.confirmResult(true))
+                    append("assistant",tr("Confirmed teaching step recorded locally.","पुष्ट चरण लोकल ड्राफ़्ट में दर्ज हुआ।"));
+            });
+            fullButton(card,tr("Action failed · skip step","कार्रवाई असफल · चरण छोड़ें"),false,v->{
+                if(currentTeaching(session,version)&&session.confirmResult(false))
+                    append("assistant",tr("Unsuccessful teaching step skipped.","असफल चरण दर्ज नहीं किया गया।"));
+            });
+        }else if(session.phase()==TeachSession.Phase.REVIEW){
+            label(card,tr("Review your local draft. Save only when ready; nothing is run automatically.","लोकल ड्राफ़्ट जाँचें। तैयार हों तभी सहेजें; कुछ अपने आप नहीं चलता।"),14,fg);
+            if(session.count()>0)fullButton(card,tr("Review and save teaching","सिखाए चरण जाँचें और सहेजें"),true,v->{
+                if(currentTeaching(session,version))routeEditor(null,null,session);
+            });
+            if(session.count()<5)fullButton(card,tr("Resume teaching","फिर सिखाएँ"),false,v->{
+                if(currentTeaching(session,version)&&session.resume())append("assistant",tr("Teaching resumed.","सिखाना फिर चालू है।"));
+            });
+        }else label(card,tr("Send a supported local command. Every teaching action asks for permission.","समर्थित लोकल कमांड भेजें। हर सिखाने वाली कार्रवाई अनुमति माँगती है।"),14,fg);
+        if(session.phase()!=TeachSession.Phase.REVIEW)fullButton(card,tr("Stop and review","रोकें और जाँचें"),false,v->{
+            if(currentTeaching(session,version)){session.stop();append("assistant",tr("Teaching stopped. Unconfirmed actions were not recorded.","सिखाना बंद। अपुष्ट कार्रवाई दर्ज नहीं हुई।"));}
+        });
+        fullButton(card,tr("Discard teaching","सिखाए चरण हटाएँ"),false,v->{
+            if(currentTeaching(session,version)){
+                session.discard();teaching=null;
+                if(!sharedDraft){draft="";if(input!=null)input.setText("");}
+                append("assistant",tr("Teaching draft discarded.","सिखाया ड्राफ़्ट हटा दिया।"));
+            }
+        });
+        transcript.addView(card,-1,-2);
+    }
+    private void submitTeaching(String raw){
+        TeachSession session=teaching;
+        if(session==null||!routineForeground())return;
+        if(sharedDraft){
+            append("assistant",tr("Shared text is not a teaching action. Discard teaching or clear the shared draft.","साझा टेक्स्ट सिखाने की कार्रवाई नहीं है। सिखाना हटाएँ या साझा ड्राफ़्ट साफ़ करें।"));return;
+        }
+        if(session.phase()!=TeachSession.Phase.RECORDING){
+            append("assistant",tr("Confirm the previous result or review the teaching draft first.","पहले पिछला परिणाम पुष्ट करें या ड्राफ़्ट जाँचें।"));return;
+        }
+        Command command=Command.parse(raw);
+        stopSpeech();stopReading();input.setText("");draft="";
+        ((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(input.getWindowToken(),0);
+        if(!Command.safeCloudCandidate(raw)||!session.canAccept(command)){
+            // Never append the rejected raw value to chat, logs, draft or learned preferences.
+            append("assistant",tr("This is not a supported local teaching action. Nothing was recorded or sent.","यह समर्थित लोकल सिखाने वाली कार्रवाई नहीं है। कुछ दर्ज या भेजा नहीं गया।"));return;
+        }
+        reviewTeaching(session,command);
+    }
+    private void reviewTeaching(TeachSession session,Command command){
+        if(!routineForeground()||teaching!=session||sharedDraft||!session.canAccept(command))return;
+        long version=session.version();
+        DeviceActionFactory.Action action=DeviceActionFactory.create(command,getPackageName(),this::safety);
+        if(action==null)return;
+        activeDialog=dialogBuilder().setTitle(action.title)
+            .setMessage(tr("Teaching: allow once, then check the result. Saved approvals are not reused.","सिखाना: एक बार अनुमति दें, फिर परिणाम जाँचें। सहेजी अनुमति इस्तेमाल नहीं होगी।"))
+            .setNegativeButton(tr("Cancel","रद्द"),null)
+            .setPositiveButton(safety("Allow once","एक बार अनुमति"),(d,w)->{
+                if(!currentTeaching(session,version)||sharedDraft||!session.beginHandoff(command))return;
+                DeviceHandoff.Outcome outcome=launchDeviceIntent(action.intent);
+                boolean opened=outcome==DeviceHandoff.Outcome.OPENED;
+                session.reportHandoff(opened);
+                append("assistant",opened?tr("Teaching action opened. Check and confirm the result.","सिखाने वाली कार्रवाई खुली। परिणाम जाँचें और पुष्टि करें।"):
+                    tr("Teaching action could not open. Nothing was recorded.","सिखाने वाली कार्रवाई नहीं खुली। कुछ दर्ज नहीं हुआ।"));
+            }).create();activeDialog.show();
     }
     private boolean currentRoutineCard(WorkflowSession run,WorkflowSession.Checkpoint marker){
         return workflow==run&&routineCheckpoint==marker&&marker!=null&&!run.done();
@@ -366,7 +469,7 @@ public class MainActivity extends Activity {
         if(stopRoutine())append("assistant",tr("Routine stopped. No further steps will run.","रूटीन रोकी गई। आगे के चरण नहीं चलेंगे।"));
     }
     private void startSavedRoutine(String name){
-        if(!routineForeground()||workflow!=null)return;
+        if(!routineForeground()||workflow!=null||teaching!=null)return;
         LocalStore.Recovery start=store.startRoutine(name);
         if(start==null){routineStorageError();return;}
         workflow=WorkflowSession.recover(start.name,start.steps,start.checkpoint);routineCheckpoint=start.checkpoint;
@@ -398,6 +501,7 @@ public class MainActivity extends Activity {
         stopWake();
         String raw=input.getText().toString().trim();
         if(raw.isEmpty())return;
+        if(teaching!=null){submitTeaching(raw);return;}
         if(workflow!=null&&!workflow.done()&&!sharedDraft){
             if(Command.parse(raw).kind==Command.Kind.CANCEL){
                 input.setText("");
@@ -487,7 +591,7 @@ public class MainActivity extends Activity {
     }
 
     private void review(Command command, boolean direct) {
-        if (command == null) return;
+        if (command == null || teaching != null) return;
         if (command.kind == Command.Kind.READ_URL) {
             readPage(command.arg);
             return;
@@ -545,7 +649,7 @@ public class MainActivity extends Activity {
 
     private boolean canOpenReviewedAction(Command command, WorkflowSession run) {
         return foreground && page.equals("home") && !getSystemService(KeyguardManager.class).isDeviceLocked()
-            && workflow == run && (run == null || run.next() == command);
+            && teaching == null && workflow == run && (run == null || run.next() == command);
     }
 
     private boolean prepareHandoff(Command command, WorkflowSession run){
@@ -1001,7 +1105,10 @@ public class MainActivity extends Activity {
         String existing=store.routes().get(name);
         if(existing!=null)routeEditor(name,existing);
     }
-    private void routeEditor(String savedName,String existing){
+    private void routeEditor(String savedName,String existing){routeEditor(savedName,existing,null);}
+    private void routeEditor(String savedName,String existing,TeachSession taught){
+        if(taught!=null&&(teaching!=taught||taught.phase()!=TeachSession.Phase.REVIEW||taught.count()==0))return;
+        long taughtVersion=taught==null?0:taught.version();
         boolean editing=savedName!=null;
         LinearLayout box=vertical();box.setPadding(dp(20),dp(6),dp(20),dp(12));
         EditText alias=new EditText(this);alias.setSingleLine(true);alias.setHint(tr("New phrase","नया वाक्य"));
@@ -1010,15 +1117,22 @@ public class MainActivity extends Activity {
         target.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         target.setMaxLines(5);
         if(editing)target.setText(existing);
+        else if(taught!=null)target.setText(taught.draft());
         box.addView(target);
         label(box,tr("Teach up to five known safe commands separated by semicolons or new lines. Each step requires review and result confirmation.","पाँच सुरक्षित कमांड तक सिखाएँ। हर चरण और परिणाम की पुष्टि आवश्यक है।"),13,muted);
+        if(taught!=null)label(box,tr("You may edit this draft. Any new or edited step still needs review when the routine runs.","आप ड्राफ़्ट बदल सकते हैं। नया या बदला चरण रूटीन चलाते समय समीक्षा माँगेगा।"),13,muted);
         AlertDialog dialog=dialogBuilder()
-            .setTitle(editing?tr("Edit routine steps","रूटीन के चरण बदलें"):tr("Teach Phonei","Phonei को सिखाएँ"))
+            .setTitle(taught!=null?tr("Save taught routine","सिखाई रूटीन सहेजें"):editing?tr("Edit routine steps","रूटीन के चरण बदलें"):tr("Teach Phonei","Phonei को सिखाएँ"))
             .setView(box).setNegativeButton(tr("Cancel","रद्द"),null).setPositiveButton(tr("Save","सहेजें"),null).create();
         activeDialog=dialog;
         dialog.setOnShowListener(d->dialog.getButton(-1).setOnClickListener(v->{
             String name=editing?savedName:alias.getText().toString();
             String command=target.getText().toString().trim();
+            if(taught!=null){
+                if(!currentTeaching(taught,taughtVersion)||sharedDraft)return;
+                command=TeachSession.reviewedDraft(command);
+                if(command==null){target.setError(tr("Enter one to five supported local teaching commands.","एक से पाँच समर्थित लोकल सिखाने वाले कमांड लिखें।"));return;}
+            }
             RouteBook.WriteResult result=store.saveRoute(name,existing,command);
             switch(result){
                 case INVALID:
@@ -1037,7 +1151,12 @@ public class MainActivity extends Activity {
                     dialog.getButton(-1).setEnabled(false);
                     target.setError(tr("This routine changed. Cancel and reopen it.","यह रूटीन बदली है। रद्द करके फिर खोलें।"));return;
                 default:
-                    dialog.dismiss();displayPage(page);
+                    if(taught!=null){
+                        taught.markSaved();teaching=null;dialog.dismiss();
+                        draft="";if(input!=null)input.setText("");
+                        append("assistant",tr("Taught routine saved locally. Review each action before running it.","सिखाई रूटीन लोकल सहेजी गई। चलाने से पहले हर कार्रवाई जाँचें।"));
+                        go("automate");
+                    }else{dialog.dismiss();displayPage(page);}
             }
         }));dialog.show();
     }

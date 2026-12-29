@@ -78,3 +78,13 @@ The local collection uses a versioned canonical ledger and explicit compare-and-
     rm -rf "$out"
 
 An optional dedicated emulator job may use the host process-death command documented above after installing the development package with its normal test build. Keep the reset guard and do not include it in ordinary CI until a real dedicated-emulator execution is verified.
+
+## Teach by doing (local beta)
+
+Open **Automate my tasks → Teach by doing → Start teaching**. Phonei shows a visible teaching card and the count of confirmed steps. Send a supported direct local command in Phonei. Each teaching action opens its usual Android review and requires **Allow once**, even if a direct-action approval was previously saved. In the other app, check the result yourself, then return to Phonei and choose **Action worked · record step** or **Action failed · skip step**. Only explicitly confirmed successful actions enter the draft.
+
+This beta accepts supported local Settings, calculator, camera-opening, timer and alarm intents, using canonical typed action labels and bounded numeric parameters. It excludes external web/search/weather/map requests, calls, SMS, AI requests, learned aliases, shared text and arbitrary multi-action phrases. It does not monitor another app, inspect screen contents, collect sensitive text or contact data, or record a raw command. Phonei does not infer success from an Android launch. Any live alarm/timer is only opened after your separate explicit review; recording it does not create another alarm/timer.
+
+Choose **Stop and review** to keep the confirmed steps and discard any unconfirmed action. At five confirmed steps the draft automatically enters review, not execution or save. You can resume recording if fewer than five are present, or **Review and save teaching** to inspect and edit the one-to-five canonical commands, enter a new safe phrase, and explicitly save. Manual edits are not evidence of a performed action: all saved routine steps are freshly reviewed on future runs. **Discard teaching** removes the memory-only draft. Unsaved teaching is not persisted across Activity recreation/process death; any previous action may already have affected the other app, so check it yourself before starting again.
+
+Verification covers state transitions, allowlisted canonicalization, timing bounds (no live timing actions), failed/unconfirmed steps, five-step cap, local save, discard and recreation. The installed smoke test uses only safe Settings handoffs to verify no reuse of a saved direct approval, confirmed-step count, review/edit save, later per-step approval, discard, and no replay after rotation. No accessibility service, screen scraping, background automation or external app capture is added.
