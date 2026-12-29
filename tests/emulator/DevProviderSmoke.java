@@ -59,8 +59,8 @@ public final class DevProviderSmoke extends Instrumentation {
             txStart=traffic(true);rxStart=traffic(false);
 
             stage="developer settings";
-            tap("Menu");tap("Settings");await("Phonei engines");
-            tapReachable("Intelligence router");await("Development AI server");
+            tap("Settings");await("AI & language");
+            tapReachable("AI & offline");awaitContains("No AI endpoint configured");
             tapReachable("Development API tester");await("Development API tester");
 
             stage="provider selection";
@@ -84,9 +84,12 @@ public final class DevProviderSmoke extends Instrumentation {
             await("Enable this foreground AI session?");
             awaitContains(BASE+"/chat/completions");awaitContains(MODEL);
             tap("Continue");
-            await("Intelligence router");
-            awaitContains("OpenAI-compatible · "+MODEL);
-            tap("Back");await("Phonei engines");tap("Back");await("Send ↑");
+            await("AI & offline");
+            awaitContains("OpenAI-compatible");
+            awaitContains("Model: "+MODEL);awaitContains("POST "+BASE+"/chat/completions");
+            awaitContains("Model discovery not recorded");awaitContains("Generation test not recorded");
+            if(contains(root(),KEY))throw new AssertionError("Credential appeared in connection profile");
+            tap("Back");await("AI & language");tap("Back");await("Send ↑");
 
             stage="local action stays local";
             setComposer("Open calculator");tap("Send ↑");await("Allow once");
@@ -110,7 +113,7 @@ public final class DevProviderSmoke extends Instrumentation {
             // A fresh unknown request without a configured gateway must not open
             // either a stale developer consent or an automatic provider fallback.
             setComposer("Explain rainbows");tap("Send ↑");
-            awaitContains("Cloud AI is not configured yet");
+            awaitContains("AI is not connected yet");
             assertAbsent("Send to development AI?",550);
             assertAbsent("Send to cloud AI?",100);
 

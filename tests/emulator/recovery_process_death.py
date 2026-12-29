@@ -191,7 +191,7 @@ class Device:
         if "Success" not in self.shell("pm clear " + PACKAGE, timeout=25):
             raise RuntimeError("Could not reset dedicated development test package")
         original_pids = self.cold_start()
-        self.tap("Automate my tasks")
+        self.tap("Tasks")
         self.tap("Teach a command")
         self.type_field(0, TEST_PHRASE)
         self.type_field(1, "Open settings; Open calculator")
@@ -220,7 +220,7 @@ class Device:
         self.no_automatic_launch()
         if self.find("Recovered routine.", partial=True) is not None or self.find("Step succeeded · continue") is not None:
             raise RuntimeError("Stopped checkpoint was restored after second cold restart")
-        self.locate("Automate my tasks")
+        self.locate("Tasks")
         print("PHONEI_PROCESS_DEATH_PASS explicit Settings handoff, distinct cold PID, result-only review, durable stop")
 
 

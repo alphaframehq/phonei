@@ -127,6 +127,13 @@ public final class SourceCheckTest {
         check(UiDesign.stackComposer(360,1),"small controls stack");
         check(UiDesign.stackComposer(440,1.3f),"font-scaled controls stack");
         check(!UiDesign.stackComposer(440,1),"ample space");
+        check(UiDesign.inlineChatChrome(568,320)&&!UiDesign.inlineChatChrome(360,720)&&!UiDesign.inlineChatChrome(900,700),"landscape chat uses inline controls only for short wide viewport");
+        check(UiDesign.navColumns(360,1)==4,"compact normal nav four tabs");
+        check(UiDesign.navColumns(360,2)==2,"compact 200 percent nav reflows");
+        check(UiDesign.navColumns(900,2)==4,"expanded nav four tabs");
+        check(!UiDesign.showWelcomeMark(360,720,2)&&!UiDesign.showWelcomeMark(360,480,1),"no decorative mark consumes constrained chat");
+        check(UiDesign.showWelcomeMark(360,720,1),"small welcome mark on roomy chat");
+        check(UiDesign.editorLines(360,720,2)==2&&UiDesign.editorLines(900,700,1)==4,"editor bounded for constrained viewport");
         for(boolean dark:new boolean[]{true,false}){
             UiDesign d=new UiDesign(dark);
             check(contrast(d.text,d.surface)>=4.5,"primary readable");

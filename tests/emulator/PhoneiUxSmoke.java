@@ -24,6 +24,7 @@ import android.os.ParcelFileDescriptor;
 import android.os.SystemClock;
 import android.speech.SpeechRecognizer;
 import android.view.accessibility.AccessibilityNodeInfo;
+import android.view.accessibility.AccessibilityWindowInfo;
 import android.view.InputDevice;
 import android.view.MotionEvent;
 import java.io.ByteArrayOutputStream;
@@ -72,7 +73,7 @@ public final class PhoneiUxSmoke extends Instrumentation {
             if(navDiagnostic&&(!profile.equals("compact-dark-large-font")||Build.VERSION.SDK_INT<35))
                 throw new AssertionError("Navigation diagnostic requires compact dark API35+ emulator");
             if(!voice&&!capability&&!assistant&&!background&&!session&&!profile.equals("compact-light")&&!profile.equals("compact-dark-large-font")&&
-                !profile.equals("expanded-light")&&!profile.equals("expanded-dark-large-font"))
+                !profile.equals("expanded-light")&&!profile.equals("expanded-dark-large-font")&&!profile.equals("compact-short-dark-large-font")&&!profile.equals("compact-light-large-font")&&!profile.equals("phone-landscape-dark-large-font"))
                 throw new AssertionError("Unknown QA profile");
             Context context=getTargetContext();
             SharedPreferences prefs=context.getSharedPreferences("phonei_private",Context.MODE_PRIVATE);
@@ -99,26 +100,27 @@ public final class PhoneiUxSmoke extends Instrumentation {
     private void verifyUx() throws Exception{
         verifyConfiguration();
         targetBounds("Send ↑");
+        verifyInitialNavigation();
         checkpoint("home","Send ↑",false);
         if(navDiagnostic)verifySettledHomeNavigation();
-        checkpoint("home-device-target","Control my phone",false);
-        tapReachable("Control my phone");await("Quick controls");
+        checkpoint("home-device-target","Phone",false);
+        tap("Phone");await("Quick controls");
         checkpoint("device","Quick controls",false);
         checkpoint("device-tools","Calculator",false);
         backHome();
 
-        tapReachable("Research anything");await("Prepare search");
+        tap("Research");await("Prepare search");
         checkpoint("research","Prepare search",false);
         tapReachable("Read a public page");await("Public HTTPS page");
         checkpoint("research-dialog","Public HTTPS page",false);
         tap("Cancel");await("Prepare search");backHome();
 
-        tapReachable("Automate my tasks");await("Teach a command");
+        tap("Tasks");await("Teach a command");
         checkpoint("automation","Teach a command",false);
         requireReachable("Manage learned routes");backHome();
 
-        tap("Menu");tap("Settings");await("Phonei engines");
-        checkpoint("settings","Phonei engines",false);
+        tap("Settings");await("AI & language");
+        checkpoint("settings","AI & language",false);
         if(expandedProfile())checkpoint("expanded-settings-voice","Voice & wake word",false);
         else requireReadableTarget("Voice & wake word");
         // Privacy is the final Settings card. The checkpoint must expose the complete,
@@ -126,11 +128,47 @@ public final class PhoneiUxSmoke extends Instrumentation {
         checkpoint("settings-privacy","Permissions & privacy",false);
         backHome();
 
+        tap("Connect AI");await("AI & offline");await("Local commands ready");
+        checkpoint("ai-setup","Return to chat",false);
+        tapReachable("Development AI server");await("Development server");tap("Cancel");
+        tapReachable("Return to chat");await("Send ↑");
         setField("Open calculator");
         if(expandedProfile())checkpoint("expanded-composer-draft","Send ↑",false);
         tap("Send ↑");await("Allow once");
         checkpoint("approval","Allow once",false);
         tap("Cancel");await("Send ↑");waitPackage(APP);
+        setField(DRAFT);
+        // All destinations still work after the first conversation. Navigation must not
+        // reset the current chat or silently replace the unsubmitted composer.
+        String[][] destinations={{"Phone","Quick controls"},{"Research","Prepare search"},{"Tasks","Teach a command"},{"Settings","AI & language"}};
+        for(String[] destination:destinations){
+            tap(destination[0]);await(destination[1]);tap("Chat");await("Send ↑");
+            if(!DRAFT.equals(fieldText()))throw new AssertionError("Chat draft changed after "+destination[0]);
+            await("Cancelled.");
+        }
+        verifyInitialNavigation();checkpoint("conversation-return","Send ↑",false);
+        if(args!=null&&"true".equals(args.getString("keyboard_check","false")))verifyKeyboardComposer();
+    }
+    private void verifyKeyboardComposer() throws Exception{
+        AccessibilityServiceInfo info=ui.getServiceInfo();
+        info.flags|=AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS;ui.setServiceInfo(info);
+        AccessibilityNodeInfo editor=field(root());
+        if(editor==null||!editor.performAction(AccessibilityNodeInfo.ACTION_CLICK))throw new AssertionError("Could not focus composer for IME test");
+        Rect ime=new Rect();long limit=SystemClock.uptimeMillis()+6000;
+        while(SystemClock.uptimeMillis()<limit&&ime.isEmpty()){
+            for(AccessibilityWindowInfo window:ui.getWindows()){
+                if(window.getType()==AccessibilityWindowInfo.TYPE_INPUT_METHOD){window.getBoundsInScreen(ime);break;}
+            }
+            if(ime.isEmpty())SystemClock.sleep(150);
+        }
+        if(ime.isEmpty())throw new AssertionError("Actual software keyboard window not observed; IME test unavailable");
+        Rect viewport=new Rect();root().getBoundsInScreen(viewport);viewport.bottom=Math.min(viewport.bottom,ime.top);
+        Rect edit=visibleBounds(field(root()),viewport,100,48,"composer above IME");
+        Rect send=completeExpandedAction("Send ↑",viewport);
+        noOverlap(new Rect[]{edit,send});
+        if(!DRAFT.equals(fieldText()))throw new AssertionError("Keyboard changed draft");
+        if(!ui.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK))throw new AssertionError("Could not dismiss IME");
+        await("Chat");verifyInitialNavigation();
     }
 
     /** Diagnostic only: retain original early screenshot; compare a second untouched Home. */
@@ -152,10 +190,14 @@ public final class PhoneiUxSmoke extends Instrumentation {
         Configuration config=getTargetContext().getResources().getConfiguration();
         boolean compact=profile.startsWith("compact-");
         boolean dark=profile.contains("-dark-");
-        float expectedScale=dark?2.0f:1.0f;
+        float expectedScale=profile.contains("large-font")?2.0f:1.0f;
         boolean actualDark=(config.uiMode&Configuration.UI_MODE_NIGHT_MASK)==Configuration.UI_MODE_NIGHT_YES;
-        if(compact?(config.screenWidthDp<320||config.screenWidthDp>=400):config.screenWidthDp<840)
-            throw new AssertionError("Actual width does not match profile: "+config.screenWidthDp+"dp");
+        boolean phoneLandscape=profile.equals("phone-landscape-dark-large-font");
+        if(phoneLandscape?(config.screenWidthDp<480||config.screenWidthDp>=840||config.orientation!=Configuration.ORIENTATION_LANDSCAPE||config.screenHeightDp>=420)
+            :compact?(config.screenWidthDp<320||config.screenWidthDp>=400):config.screenWidthDp<840)
+            throw new AssertionError("Actual width/orientation does not match profile: "+config.screenWidthDp+"dp");
+        if(profile.equals("compact-short-dark-large-font")&&(config.screenWidthDp>=340||config.screenHeightDp>600))
+            throw new AssertionError("Expected actual short 320dp compact configuration");
         if(expandedProfile()&&(config.orientation!=Configuration.ORIENTATION_LANDSCAPE||config.screenWidthDp<=config.screenHeightDp))
             throw new AssertionError("Expanded profile is not landscape: "+config.screenWidthDp+"x"+config.screenHeightDp+"dp");
         if(Math.abs(config.fontScale-expectedScale)>.05f||actualDark!=dark)
@@ -186,6 +228,17 @@ public final class PhoneiUxSmoke extends Instrumentation {
         for(int i=0;i<rects.length;i++)for(int j=i+1;j<rects.length;j++)
             if(Rect.intersects(rects[i],rects[j]))throw new AssertionError("Critical controls overlap: "+rects[i]+" / "+rects[j]);
     }
+    private void verifyInitialNavigation(){
+        waitPackage(APP);
+        Rect viewport=new Rect();root().getBoundsInScreen(viewport);
+        Rect chat=completeExpandedAction("Chat",viewport),phone=completeExpandedAction("Phone",viewport),
+            tasks=completeExpandedAction("Tasks",viewport),research=completeExpandedAction("Research",viewport),
+            settings=completeExpandedAction("Settings",viewport),send=completeExpandedAction("Send ↑",viewport);
+        Rect edit=visibleBounds(field(root()),viewport,100,48,"initial editable composer");
+        noOverlap(new Rect[]{chat,phone,tasks,research,settings,send,edit});
+        if(find(root(),"Connect AI")!=null)completeExpandedAction("Connect AI",viewport);
+        if(find(root(),"Speak")!=null)noOverlap(new Rect[]{edit,send,completeExpandedAction("Speak",viewport)});
+    }
     private void verifyExpandedComposer(String expectedText){
         waitPackage(APP);
         Rect viewport=new Rect();root().getBoundsInScreen(viewport);
@@ -199,8 +252,9 @@ public final class PhoneiUxSmoke extends Instrumentation {
             catch(RuntimeException ignored){}
         });
         if(voice[0]){
-            Rect speak=completeExpandedAction("Speak",viewport),wake=completeExpandedAction("Hey Phonei",viewport);
-            noOverlap(new Rect[]{edit,send,speak,wake});
+            Rect speak=completeExpandedAction("Speak",viewport);
+            noOverlap(new Rect[]{edit,send,speak});
+            if(find(root(),"Hey Phonei")!=null)throw new AssertionError("Wake test must not compete with Speak/Send");
         }else{
             if(find(root(),"Speak")!=null||find(root(),"Hey Phonei")!=null)
                 throw new AssertionError("Voice controls shown without local recognition");
@@ -311,7 +365,7 @@ public final class PhoneiUxSmoke extends Instrumentation {
                 closeWakeDialog();settleWakeNavigation();n=root();
             }
             if(findIncludingClipped(n,BG_TITLE)==null){
-                if(find(n,"Send ↑")!=null){tap("Menu");tap("Settings");settleWakeNavigation();}
+                if(find(n,"Send ↑")!=null){tap("Settings");settleWakeNavigation();}
                 if(findIncludingClipped(root(),BG_TITLE)==null){
                     if(findIncludingClipped(root(),"Voice & wake word")==null){settleWakeNavigation();continue;}
                     tapReachable("Voice & wake word");settleWakeNavigation();
@@ -333,7 +387,7 @@ public final class PhoneiUxSmoke extends Instrumentation {
     private boolean inputUnavailable(String state){return "INPUT_FAILED".equals(state)||"INPUT_SILENCED".equals(state);}
     private void verifyBackgroundWake() throws Exception{
         if(micGranted()||wakeForegroundService())throw new AssertionError("Fresh wake fixture not idle/ungranted");
-        tap("Menu");tap("Settings");tapReachable("Voice & wake word");
+        tap("Settings");tapReachable("Voice & wake word");
         tapReachable(BG_TITLE);checkpoint("background-consent","Choose listening duration",false);closeWakeDialog();
         selectBackgroundDuration();waitPermissionController();permissionButton("permission_deny_button","Don't allow");
         waitPackage(APP);noArmAfterGrant();if(micGranted())throw new AssertionError("Microphone granted after denial");
@@ -467,7 +521,7 @@ public final class PhoneiUxSmoke extends Instrumentation {
         startAssist(true);assistantQuiet("");
         checkpoint("assistant-cold","Send ↑",false);
 
-        setField(DRAFT);tap("Menu");tap("Settings");tapReachable("Voice & wake word");
+        setField(DRAFT);tap("Settings");tapReachable("Voice & wake word");
         tapReachable(ASSIST_TITLE);String shown=awaitAssistantStatus();
         if(!"UNKNOWN".equals(membershipBefore)&&!shown.equals(membershipBefore))
             throw new AssertionError("Displayed assistant status differs from Android role");
@@ -528,7 +582,7 @@ public final class PhoneiUxSmoke extends Instrumentation {
             catch(RuntimeException ignored){}
         });
 
-        tap("Menu");tap("Settings");tapReachable("Voice & wake word");
+        tap("Settings");tapReachable("Voice & wake word");
         requireReadableTarget(CAPABILITY_TITLE);
         checkpoint("capability-settings",CAPABILITY_TITLE,false);
         tapReachable(CAPABILITY_TITLE);waitCapabilityDialog();
@@ -542,7 +596,7 @@ public final class PhoneiUxSmoke extends Instrumentation {
         tapReachable(CAPABILITY_TITLE);waitCapabilityDialog();
         boolean pendingObserved=contains(root(),CAPABILITY_CHECKING)&&find(root(),"Close")==null;
         if(!ui.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK))throw new AssertionError("Capability dismiss rejected");
-        await("Voice & wake word");tap("Back");await("Phonei engines");
+        await("Voice & wake word");tap("Back");await("AI & language");
         long until=SystemClock.uptimeMillis()+11000;
         while(SystemClock.uptimeMillis()<until){
             capabilityQuiet();
@@ -550,7 +604,7 @@ public final class PhoneiUxSmoke extends Instrumentation {
                 throw new AssertionError("Stale capability dialog after dismiss/navigation");
             SystemClock.sleep(200);
         }
-        checkpoint("capability-dismissed","Phonei engines",false);
+        checkpoint("capability-dismissed","AI & language",false);
 
         long txAfter=capabilityTraffic(uid,true),rxAfter=capabilityTraffic(uid,false);
         boolean counters=uid==android.os.Process.myUid()&&txBefore>=0&&rxBefore>=0&&txAfter>=0&&rxAfter>=0;
@@ -638,16 +692,16 @@ public final class PhoneiUxSmoke extends Instrumentation {
         });
         if(!available[0]){
             assertAbsent("Speak",700);assertAbsent("Hey Phonei",700);
-            tap("Menu");tap("Settings");tapReachable("Voice & wake word");
+            tap("Settings");tapReachable("Voice & wake word");
             await("Not available on this device. Typing remains available.");
             checkpoint("voice-unavailable","Local speech",false);
-            tap("Back");await("Phonei engines");backHome();
+            tap("Back");await("AI & language");backHome();
             setField(DRAFT);
             if(!DRAFT.equals(fieldText()))throw new AssertionError("Typing fallback broken");
             voiceOutcome="NO_ON_DEVICE_SERVICE";
             return;
         }
-        tap("Menu");tap("Settings");tapReachable("Voice & wake word");
+        tap("Settings");tapReachable("Voice & wake word");
         requireReachable("Hey Phonei");
         AccessibilityNodeInfo row=clickableAncestor(await("Hey Phonei"));
         if(!contains(row,"Three voice feature samples saved"))throw new AssertionError("Trained wake entry missing");
@@ -670,7 +724,7 @@ public final class PhoneiUxSmoke extends Instrumentation {
         if(!micGranted())throw new AssertionError("One-time microphone grant not observed");
         checkpoint("grant-no-auto-arm","Send ↑",false);
         setField(DRAFT);
-        tap("Hey Phonei"); // explicit fresh tap after grant
+        openTrainedWake(); // explicit fresh settings tap after grant; never auto-arms
         long until=SystemClock.uptimeMillis()+WAIT;
         while(SystemClock.uptimeMillis()<until){
             if(find(root(),"Stop listening")!=null){
@@ -680,7 +734,7 @@ public final class PhoneiUxSmoke extends Instrumentation {
                 checkpoint("stopped","Send ↑",false);
                 voiceOutcome="ONE_TIME_AND_STOP_VERIFIED";
                 if(micGranted()){
-                    tap("Hey Phonei");
+                    openTrainedWake();
                     if(find(root(),"Stop listening")!=null){
                         if(!ui.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME))throw new AssertionError("Home action rejected");
                         launch();await("Send ↑");assertAbsent("Stop listening",1200);
@@ -699,6 +753,10 @@ public final class PhoneiUxSmoke extends Instrumentation {
             SystemClock.sleep(100);
         }
         throw new AssertionError("No observable capture result after explicit trained tap");
+    }
+
+    private void openTrainedWake(){
+        tap("Settings");tapReachable("Voice & wake word");tapReachable("Hey Phonei");
     }
 
     private static String syntheticTemplates() throws Exception{
@@ -943,7 +1001,7 @@ public final class PhoneiUxSmoke extends Instrumentation {
         try{ui.waitForIdle(300,2500);}catch(TimeoutException ignored){}
         if(permission)waitPermissionController();else waitPackage(APP);
         if("device-tools".equals(name))requireReadableTarget(label);
-        else if("home-device-target".equals(name))requireReadableTarget(label);
+        else if("home-device-target".equals(name)){Rect viewport=new Rect();root().getBoundsInScreen(viewport);completeExpandedAction(label,viewport);}
         else if("settings-privacy".equals(name)||"expanded-settings-voice".equals(name))requireReadableTarget(label);
         else if(label!=null)await(label);
         if(expandedProfile()){

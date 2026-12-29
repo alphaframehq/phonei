@@ -30,7 +30,8 @@ final class DevProviderDialog implements AutoCloseable {
     private DevProviderClient.Target current;
     private DevProviderClient.Provider lastProvider;
     private String cursor;private int pages;
-    private boolean changing,busy,closed;
+    private boolean changing,busy,closed,catalogObserved;
+    private MainActivity.EndpointTest testObserved=MainActivity.EndpointTest.NOT_RUN;
     DevProviderDialog(MainActivity activity,DevProviderSession session){
         this.activity=activity;this.session=session;
         runner=new DevProviderSession.Runner(activity::runOnUiThread,DevProviderClient.Network::new);
@@ -63,21 +64,21 @@ final class DevProviderDialog implements AutoCloseable {
         test=activity.button(t("Test selected model","चुने मॉडल का परीक्षण"),false,v->requestTest());form.addView(test);
         enable=activity.button(t("Enable reviewed AI chat for this session","इस सेशन में समीक्षा के साथ AI चैट चालू करें"),true,v->enable());form.addView(enable);
         disable=activity.button(t("Disable development AI session","डेवलपमेंट AI सेशन बंद करें"),false,v->{
-            session.disable();clearDraft();update();status.setText(t("Development AI session disabled.","डेवलपमेंट AI सेशन बंद है।"));
+            session.disable();activity.clearDevEndpointEvidence();clearDraft();update();status.setText(t("Development AI session disabled.","डेवलपमेंट AI सेशन बंद है।"));
         });form.addView(disable);
         status=activity.txt(t("No requests sent.","कोई अनुरोध नहीं भेजा गया।"),14,activity.fg);
         status.setTextIsSelectable(false);status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);form.addView(status);
         ScrollView scroll=new ScrollView(activity);scroll.setFillViewport(false);scroll.addView(form);
         dialog=activity.dialogBuilder().setTitle(t("Development API tester","डेवलपमेंट API परीक्षक"))
             .setView(scroll).setNegativeButton(t("Close","बंद करें"),null).create();
-        dialog.setOnDismissListener(d->close());secure(dialog);dialog.show();secure(dialog);
+        dialog.setOnDismissListener(d->{close();activity.refreshConnectionStatus();});secure(dialog);dialog.show();secure(dialog);
         providers.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){
             public void onItemSelected(AdapterView<?> p,View v,int pos,long id){if(!changing)targetChanged();}
             public void onNothingSelected(AdapterView<?> p){if(!changing)targetChanged();}
         });
         watch(base,()->{if(!changing)targetChanged();});
-        watch(key,()->{if(!changing){runner.cancel();busy=false;models.clear();cursor=null;pages=0;update();}});
-        watch(model,()->{if(!changing){runner.cancel();busy=false;update();}});
+        watch(key,()->{if(!changing){runner.cancel();busy=false;models.clear();cursor=null;pages=0;catalogObserved=false;resetTestEvidence();update();}});
+        watch(model,()->{if(!changing){runner.cancel();busy=false;resetTestEvidence();update();}});
         update();
     }
     private EditText field(String hint,boolean secret){
@@ -118,13 +119,17 @@ final class DevProviderDialog implements AutoCloseable {
         if(p!=lastProvider||!Objects.equals(next,current)){
             // Change any destination/provider invalidates previous key, catalog and enabled session.
             DevProviderSession.Review old=session.review();
-            if(old!=null&&!Objects.equals(old.target,next))session.disable();
+            if(old!=null&&!Objects.equals(old.target,next)){session.disable();activity.clearDevEndpointEvidence();}
             clearDraft();current=next;lastProvider=p;
         }
         update();
     }
+    private void resetTestEvidence(){
+        testObserved=MainActivity.EndpointTest.NOT_RUN;
+        if(status!=null)status.setText(activity.tr("Selection changed; verification not recorded.","चयन बदला; सत्यापन दर्ज नहीं है।"));
+    }
     private void clearDraft(){
-        runner.cancel();busy=false;models.clear();cursor=null;pages=0;changing=true;
+        runner.cancel();busy=false;models.clear();cursor=null;pages=0;catalogObserved=false;resetTestEvidence();changing=true;
         if(key!=null)key.setText("");if(model!=null)model.setText("");
         changing=false;
     }
@@ -136,8 +141,16 @@ final class DevProviderDialog implements AutoCloseable {
         if(closed||fetch==null)return;
         char[] secret=credential();
         boolean valid=DevProviderClient.validKey(secret),ready=current!=null&&valid;
-        String id=selectedModel();boolean selected=id!=null&&!DevProviderClient.containsKey(id,secret);Arrays.fill(secret,'\0');
-        destination.setText(current==null?t("Choose a valid public HTTPS API base.","मान्य सार्वजनिक HTTPS API बेस चुनें।"):current.provider.label+"\n"+current.base);
+        String id=selectedModel();boolean selected=id!=null&&!DevProviderClient.containsKey(id,secret);
+        String details;
+        if(current==null)details=t("Choose a valid public HTTPS API base.","मान्य सार्वजनिक HTTPS API बेस चुनें।");
+        else if(DevProviderClient.containsKey(current.base,secret))details=activity.tr("Endpoint hidden","एंडपॉइंट छिपाया गया");
+        else details=current.provider.label+"\nGET "+current.listEndpoint()+(selected?"\nPOST "+current.endpoint(id):"");
+        Arrays.fill(secret,'\0');
+        DevProviderSession.Review active=session.review();
+        if(active!=null)details+="\n\n"+activity.tr("Enabled session is separate from this draft.","चालू सेशन इस ड्राफ़्ट से अलग है।")
+            +"\n"+active.target.provider.label+" · "+session.redactDraft(active.model)+"\n"+session.redactDraft(active.target.endpoint(active.model));
+        destination.setText(details);
         fetch.setEnabled(ready&&!busy);more.setEnabled(ready&&!busy&&cursor!=null&&pages<DevProviderClient.MAX_PAGES);
         pick.setEnabled(!busy&&!models.isEmpty());test.setEnabled(ready&&selected&&!busy);enable.setEnabled(ready&&selected&&!busy);
         disable.setEnabled(session.enabled());providers.setEnabled(!busy);base.setEnabled(!busy);
@@ -151,14 +164,14 @@ final class DevProviderDialog implements AutoCloseable {
             confirm(t("Fetch model catalog?","मॉडल सूची लाएँ?"),target.provider.label+"\n"+spec.url+"\n\n"
                 +t("Send your API key to this endpoint. No chat text is sent. The provider may apply quota or charges.","अपनी API कुंजी इस एंडपॉइंट पर भेजें। चैट नहीं भेजी जाएगी। कोटा या शुल्क लग सकता है।"),()->{
                 if(!target.equals(current))return;
-                if(!next){models.clear();pages=0;cursor=null;}
+                if(!next){models.clear();pages=0;cursor=null;catalogObserved=false;}
                 run(spec,pageCursor,(page,answer,error)->{
                     if(error!=null){status.setText(error+"\n"+t("You may enter a model ID manually.","मॉडल आईडी स्वयं डाल सकते हैं।"));update();return;}
-                    pages++;
+                    catalogObserved=true;pages++;
                     Set<String> seen=new HashSet<>();for(DevProviderClient.Model m:models)seen.add(m.id);
                     for(DevProviderClient.Model m:page.models)if(models.size()<300&&seen.add(m.id))models.add(m);
                     cursor=pages<DevProviderClient.MAX_PAGES?page.next:null;
-                    status.setText(models.size()+" "+t("models loaded. Choose one explicitly or enter a model ID.","मॉडल लोड हुए। स्वयं चुनें या मॉडल आईडी डालें।"));update();
+                    status.setText(models.size()+" "+t("models loaded. Choose one explicitly or enter a model ID.","मॉडल लोड हुए। स्वयं चुनें या मॉडल आईडी डालें।")+"\n"+activity.tr("Model list fetched (not authentication proof)","मॉडल सूची मिली (पहचान का प्रमाण नहीं)"));update();
                 });
             });
         }catch(IOException e){status.setText("Model catalog unavailable.");}
@@ -179,7 +192,8 @@ final class DevProviderDialog implements AutoCloseable {
             confirm(t("Test this model once?","इस मॉडल को एक बार जाँचें?"),target.provider.label+"\n"+spec.url+"\n"+id+"\n\n"
                 +DevProviderClient.TEST_PROMPT+"\n\n"+t("One bounded request. Possible charge; no retry, no chat data.","एक सीमित अनुरोध। शुल्क लग सकता है; पुनः प्रयास या चैट डेटा नहीं।"),()->{
                 if(target.equals(current)&&Objects.equals(id,selectedModel()))
-                    run(spec,null,(page,answer,error)->{status.setText(error==null?t("Untrusted test response:","परीक्षण उत्तर (अविश्वसनीय):")+"\n"+answer:error);update();});
+                    run(spec,null,(page,answer,error)->{testObserved=error==null?MainActivity.EndpointTest.RETURNED_TEXT:MainActivity.EndpointTest.FAILED;
+                        status.setText(error==null?t("Untrusted test response:","परीक्षण उत्तर (अविश्वसनीय):")+"\n"+answer:error);update();});
             });
         }catch(IOException e){status.setText("Choose a valid model ID.");}
     }
@@ -192,7 +206,7 @@ final class DevProviderDialog implements AutoCloseable {
             if(closed||!target.equals(current)||!Objects.equals(id,selectedModel())||!available())return;
             char[] secret=credential();
             try{
-                if(session.enable(target,id,secret)){dialog.dismiss();activity.section("ai");}
+                if(session.enable(target,id,secret)){activity.noteDevEndpointEvidence(catalogObserved,testObserved);dialog.dismiss();activity.section("ai");}
                 else status.setText(t("Choose a valid model and API key.","मान्य मॉडल और API कुंजी चुनें।"));
             }finally{Arrays.fill(secret,'\0');}
         });

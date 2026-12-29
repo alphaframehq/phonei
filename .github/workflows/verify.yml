@@ -110,6 +110,8 @@ jobs:
         env:
           PHONEI_FULL_UX: ${{ inputs.full_ux || false }}
           PHONEI_CAPABILITY_QA: ${{ inputs.speech_capability || false }}
+          PHONEI_RESPONSIVE_UX: ${{ matrix.api == 36 && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/phonei/next-batch') && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
+          PHONEI_KEYBOARD_QA: ${{ matrix.api == 36 && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/phonei/next-batch') && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
         with:
           api-level: ${{ matrix.api }}
           target: google_apis
