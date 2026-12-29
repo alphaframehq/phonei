@@ -164,6 +164,54 @@ persistence, atomic duplicates, quotas, rotation, revocation, expiry and
 storage failure, with a fake provider. A real HTTPS deployment, live Android
 session onboarding and billed provider behavior have not been verified.
 
+## Dynamic service/provider pool foundation (policy only)
+
+`backend/service_pool.py` is an independent, **not wired to runtime** pure policy
+module. A strict version-1 data-only configuration contains schema_version,
+positive revision, bounded max_health_age_seconds and bounded entries. Each
+entry has a unique stable ID, registered adapter ID, registered capability IDs,
+explicit tenant IDs, required permission IDs, allowed data classes, local/network
+transport, explicit paid/enabled flags, priority, global and per-tenant daily
+limits and concurrency ceiling. IDs are lower-case stable names; unknown fields,
+adapter/capability IDs, wildcard/empty tenant scopes, duplicate IDs, incompatible
+data classes and invalid limits/versions reject the manifest. The trusted code-side
+adapter registry also fixes each adapter's real capability set, network/local and
+paid classification, minimum permissions and maximum data classes: a manifest
+cannot widen that envelope, disguise a paid network service as free/local, or
+remove required permissions. No endpoint URLs,
+API keys, executable plugins or arbitrary parameters are accepted by this schema.
+Signed provenance and version activation are future control-plane responsibilities.
+
+The pure router receives a trusted backend request (request ID, expected policy
+revision, capability, tenant, data class and permissions, local/network policy,
+explicit authorized network and paid entry IDs, and optional pinned entry) plus
+trusted health/usage snapshots. Only enabled, authorized, capable, health-ready
+and fresh entries below their global/tenant/inflight limits are eligible.
+Missing, unknown, stale, future-dated or circuit-open state fails closed. Offline
+policy cannot select network entries, and local-private data cannot leave the
+local boundary. Lower numeric priority wins; tied best candidates are explicitly
+ambiguous until policy or an eligible exact pin disambiguates them. A denied
+pin is not silently replaced. Configuration order never determines selection.
+
+Prior dispatched, completed, failed or uncertain attempts are not selected again;
+this deliberately avoids implicit paid retry/fallback (even a failed-before-
+dispatch operation needs a fresh authorized decision). The module returns a
+candidate, **not** execution authority, health probes, an idempotency guarantee,
+or a quota reservation. All state is simulated in unit tests. Future integration
+must load a verified manifest, derive scope/consent from authenticated policy
+(not user/model fields), verify health and quota state from a shared transactional
+store immediately before atomic authorization/reservation, record durable attempt
+state/request ID and enforce rate/deadline limits. A changed provider/privacy/
+cost scope or config revision requires a separately approved new route. Ambiguous
+or exhausted selection must be redacted appropriately for the caller; no cross-
+tenant adapter metadata leakage. The existing gateway provider path is unchanged.
+
+References: [Google SRE on cascading failures](https://sre.google/sre-book/addressing-cascading-failures/),
+[least privilege](https://csrc.nist.gov/glossary/term/least_privilege) and
+[OWASP authorization](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html).
+Use local `python3 -m unittest -v` for deterministic policy fixtures; no provider,
+network request, deployment or UI change is involved.
+
 ## Provider protocol profiles (explicit operator choice)
 
 All model slots use the same approved HTTPS provider base (include the API
