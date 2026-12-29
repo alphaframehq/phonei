@@ -4,7 +4,6 @@ import android.os.Looper;
 import android.text.Html;
 import java.io.*;
 import java.net.*;
-import java.nio.charset.StandardCharsets;
 import java.util.concurrent.*;
 import javax.net.ssl.HttpsURLConnection;
 
@@ -49,10 +48,7 @@ final class PhoneReader implements AutoCloseable {
                 int status = conn.getResponseCode();
                 if (status >= 300 && status < 400) throw new ReadFailure(Failure.REDIRECT);
                 if (status != 200) throw new IOException();
-                String type = conn.getContentType();
-                String media = ResearchPage.mediaType(type);
-                if (!media.equals("text/html") && !media.equals("text/plain"))
-                    throw new ReadFailure(Failure.UNSUPPORTED_TYPE);
+                ResearchResponse response = ResearchResponse.inspect(conn.getHeaderFields());
                 if (conn.getContentLengthLong() > MAX_BYTES) throw new ReadFailure(Failure.TOO_LARGE);
                 ByteArrayOutputStream buffer = new ByteArrayOutputStream();
                 try (InputStream stream = conn.getInputStream()) {
@@ -64,12 +60,9 @@ final class PhoneReader implements AutoCloseable {
                         buffer.write(bytes, 0, count);
                     }
                 }
-                java.nio.charset.Charset charset=StandardCharsets.UTF_8;
-                java.util.regex.Matcher m=java.util.regex.Pattern.compile("(?i)charset\\s*=\\s*[\"']?([a-z0-9_-]+)").matcher(type);
-                if(m.find())charset=java.nio.charset.Charset.forName(m.group(1));
-                String body=new String(buffer.toByteArray(),charset);
+                String body = response.decode(buffer.toByteArray());
                 String title = "";
-                if (media.equals("text/html")) {
+                if (response.mediaType.equals("text/html")) {
                     java.util.regex.Matcher titleMatch = TITLE.matcher(body);
                     if (titleMatch.find()) title = Html.fromHtml(titleMatch.group(1), Html.FROM_HTML_MODE_LEGACY).toString();
                     body=body.replaceAll("(?is)<(script|style|head|noscript|template)\\b[^>]*>.*?</\\1\\s*>"," ");
@@ -78,6 +71,8 @@ final class PhoneReader implements AutoCloseable {
                 body=body.replaceAll("[\\t\\x0B\\f\\r ]+"," ").replaceAll("\\n{3,}","\\n\\n").trim();
                 if(body.isEmpty())throw new IOException();
                 result = new ResearchPage(address, title, body);
+            } catch (ResearchResponse.UnsupportedFormat e) {
+                failure = Failure.UNSUPPORTED_TYPE;
             } catch (ReadFailure e) {
                 failure = e.reason;
             } catch (Exception e) {
