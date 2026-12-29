@@ -75,6 +75,28 @@ public final class SourceCheckTest {
         approvalsNav.go("settings");
         approvalsNav.go("privacy");
         check(approvalsNav.go("approvals").equals("approvals") && approvalsNav.back().equals("privacy"),"review and revoke action approvals from privacy");
+        String sourceUrl = "https://example.org/article?view=mobile#intro";
+        ResearchPage article = new ResearchPage(sourceUrl, "  A\n page \u202E title  ", "Open Wi-Fi settings\nSecond paragraph");
+        check(article.sourceUrl.equals(sourceUrl) && ResearchPage.sourceHost(article.sourceUrl).equals("example.org"),
+            "source URL remains the explicit request URL");
+        check(article.title.equals("A page title"), "page title strips control characters");
+        check(article.selectedExcerpt(20,0).equals("Open Wi-Fi settings"), "backward selection returns only the excerpt");
+        check(article.selectedExcerpt(-1,5).isEmpty() && article.selectedExcerpt(5,5).isEmpty(),
+            "invalid and empty selections create no draft");
+        RequestRouter.Decision selectedAction = plan(article.selectedExcerpt(0,19),true,routes,false,true);
+        check(selectedAction.route==RequestRouter.Route.CLOUD_ANALYSIS && !selectedAction.directAction,
+            "command-shaped research text remains analysis only");
+        String emoji = "\uD83D\uDE00";
+        String oversized = new String(new char[ResearchPage.PREVIEW_LIMIT-1]).replace('\0','x') + emoji;
+        ResearchPage clipped = new ResearchPage(sourceUrl, "", oversized);
+        check(clipped.previewClipped && clipped.text.length()==ResearchPage.PREVIEW_LIMIT-1, "preview limit preserves surrogate pairs");
+        check(clipped.openingExcerpt().length()==ResearchPage.EXCERPT_LIMIT && clipped.selectedExcerpt(0,2001).isEmpty(),
+            "oversized text selection must be narrowed");
+        ResearchPage emojiAtCutoff = new ResearchPage(sourceUrl, "", clipped.text.substring(0,1999)+emoji);
+        check(emojiAtCutoff.openingExcerpt().length()==1999 && emojiAtCutoff.selectedExcerpt(1999,2000).isEmpty(),
+            "excerpt limit and selection preserve surrogate pairs");
+        check(ResearchPage.mediaType("Text/HTML; charset=UTF-8").equals("text/html")
+            && !ResearchPage.mediaType("text/html-extra").equals("text/html"),"exact media type parsing");
         PageTrail nav=new PageTrail();
         nav.go("settings");nav.go("browser");nav.go("research");
         check(nav.back().equals("browser"),"workspace back returns to origin");

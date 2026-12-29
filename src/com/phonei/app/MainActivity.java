@@ -44,6 +44,7 @@ public class MainActivity extends Activity {
     SpeechRecognizer speech;
     TextToSpeech tts;
     boolean ttsReady,wake,activeCloud,foreground,sharedDraft,pendingSpeech;
+    private String researchSource = "";
     int ttsGeneration;
     int speechId;
     int bg,panel,line,fg,muted,accent,onAccent;
@@ -147,7 +148,12 @@ public class MainActivity extends Activity {
         if(store.bool("historyEnabled",false)){
             try{ messages=new JSONArray(store.str("currentChat","[]")); }catch(JSONException ignored){}
         }
-        if(stateBundle!=null){draft=stateBundle.getString("draft","");sharedDraft=stateBundle.getBoolean("analysis",false);}
+        if(stateBundle!=null){
+            draft=stateBundle.getString("draft","");
+            sharedDraft=stateBundle.getBoolean("analysis",false);
+            String source = stateBundle.getString("researchSource", "");
+            if (sharedDraft && Command.safeWebUrl(source)) researchSource = source;
+        }
         if(stateBundle==null)go("home");else displayPage(navigation.restore(stateBundle.getString("page","home"),stateBundle.getStringArrayList("pageTrail")));
         if(stateBundle==null)readShare(getIntent());
         else if(stateBundle.getBoolean("routineStopped",false))append("assistant",tr("Routine stopped when the app was recreated. Start it again when ready.","ऐप दोबारा खुलने पर रूटीन रोक दी गई। तैयार होने पर फिर शुरू करें।"));
@@ -162,6 +168,7 @@ public class MainActivity extends Activity {
         // Treat external shared content solely as analysis input, never as an executable command.
         draft=value.subSequence(0,Math.min(2000,value.length())).toString();
         sharedDraft=true;
+        researchSource="";
         setIntent(new Intent(Intent.ACTION_MAIN));
         go("home");
         updateState(tr("Shared text · review before analysis (max 2,000 characters)","साझा टेक्स्ट · विश्लेषण से पहले देखें (अधिकतम 2,000 अक्षर)"));
@@ -169,11 +176,11 @@ public class MainActivity extends Activity {
     @Override protected void onSaveInstanceState(Bundle stateBundle){
         super.onSaveInstanceState(stateBundle);
         stateBundle.putString("draft",page.equals("home")&&input!=null?input.getText().toString():draft);
-        stateBundle.putBoolean("analysis",sharedDraft);stateBundle.putString("page",page);stateBundle.putStringArrayList("pageTrail",navigation.snapshot());
+        stateBundle.putBoolean("analysis",sharedDraft);stateBundle.putString("researchSource",researchSource);stateBundle.putString("page",page);stateBundle.putStringArrayList("pageTrail",navigation.snapshot());
         stateBundle.putBoolean("routineStopped",workflow!=null&&!workflow.done());
     }
     @Override protected void onResume(){super.onResume();foreground=true;if(pendingSpeech){pendingSpeech=false;listen(wake);}
-        else if(page.equals("home"))updateState(sharedDraft?tr("Shared text · analysis only","साझा टेक्स्ट · केवल विश्लेषण"):modeStatus());
+        else if(page.equals("home"))updateState(sharedDraft ? analysisStatus() : modeStatus());
     }
     @Override protected void onPause(){
         foreground=false;stopSpeech();stopReading();stopWake();cancelPack();cancelReader();
@@ -192,15 +199,51 @@ public class MainActivity extends Activity {
         else super.onBackPressed();
     }
     void backPage(){displayPage(navigation.back());}
-    void prepareDraft(String value){
-        String current=page.equals("home")&&input!=null?input.getText().toString():draft;
-        Runnable replace=()->{draft=value;sharedDraft=false;go("home");input.setSelection(input.length());};
-        if(sharedDraft||(!current.trim().isEmpty()&&!current.equals(value))){
-            activeDialog=dialogBuilder().setTitle(tr("Replace current draft?","वर्तमान ड्राफ़्ट बदलें?"))
-                .setMessage(tr("The suggested command will not run until you send and review it.","सुझाया कमांड भेजने और जाँचने के बाद ही चलेगा।"))
-                .setNegativeButton(tr("Cancel","रद्द"),null).setPositiveButton(safety("Replace","बदलें"),(d,w)->replace.run()).create();activeDialog.show();
-        }else replace.run();
+    void prepareDraft(String value) {
+        prepareDraft(value, "");
     }
+
+    void prepareResearchDraft(String excerpt, String source) {
+        if (foreground && page.equals("home") && !excerpt.isEmpty() && Command.safeWebUrl(source))
+            prepareDraft(excerpt, source);
+    }
+
+    private void prepareDraft(String value, String source) {
+        String current = page.equals("home") && input != null ? input.getText().toString() : draft;
+        Runnable replace = ()->{
+            draft = value;
+            researchSource = source;
+            sharedDraft = !source.isEmpty();
+            go("home");
+            input.setSelection(input.length());
+        };
+        if (sharedDraft || (!current.trim().isEmpty() && !current.equals(value))) {
+            String detail = source.isEmpty()
+                ? tr("The suggested command will not run until you send and review it.","सुझाया कमांड भेजने और जाँचने के बाद ही चलेगा।")
+                : tr("Replace your draft with the page excerpt for analysis?","विश्लेषण के लिए मौजूदा ड्राफ़्ट की जगह पेज का चुना टेक्स्ट रखें?");
+            activeDialog = dialogBuilder().setTitle(tr("Replace current draft?","वर्तमान ड्राफ़्ट बदलें?"))
+                .setMessage(detail).setNegativeButton(tr("Cancel","रद्द"),null)
+                .setPositiveButton(safety("Replace","बदलें"),(d,w)->replace.run()).create();
+            activeDialog.show();
+        } else {
+            replace.run();
+        }
+    }
+
+    String analysisStatus() {
+        if (researchSource.isEmpty()) return tr("Shared text · analysis only","साझा टेक्स्ट · केवल विश्लेषण");
+        return tr("Page excerpt · analysis only","पेज का हिस्सा · केवल विश्लेषण")
+            + " · " + ResearchPage.sourceHost(researchSource);
+    }
+
+    void discardAnalysisDraft() {
+        sharedDraft = false;
+        researchSource = "";
+        draft = "";
+        input.setText("");
+        go("home");
+    }
+
     void go(String target){displayPage(navigation.go(target));}
     void displayPage(String target){
         if(!target.equals("home")&&page.equals("home")&&input!=null)draft=input.getText().toString();
@@ -216,7 +259,7 @@ public class MainActivity extends Activity {
     }
     void newChat(){
         if(messages.length()>0)store.saveChat(messages);
-        messages=new JSONArray();persist();draft="";sharedDraft=false;if(workflow!=null)workflow.cancel();workflow=null;go("home");
+        messages=new JSONArray();persist();draft="";sharedDraft=false;researchSource="";if(workflow!=null)workflow.cancel();workflow=null;go("home");
     }
     AlertDialog.Builder dialogBuilder(){return new AlertDialog.Builder(this,design.dark?AlertDialog.THEME_DEVICE_DEFAULT_DARK:AlertDialog.THEME_DEVICE_DEFAULT_LIGHT);}
     void menu(){
@@ -328,6 +371,7 @@ public class MainActivity extends Activity {
         stopSpeech();stopReading();
         input.setText("");((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(input.getWindowToken(),0);
         boolean analysis=sharedDraft;
+        String sourceHost = researchSource.isEmpty() ? "" : ResearchPage.sourceHost(researchSource);
         if(!analysis){
             String previous=uiLanguage();
             String observed=LanguageEngine.detect(raw,"Auto");
@@ -339,7 +383,7 @@ public class MainActivity extends Activity {
         }
         if(analysis){
             // Never parse or execute even a valid command contained in shared content.
-            sharedDraft=false;go("home");
+            sharedDraft=false;researchSource="";go("home");
         }
         RequestRouter.Decision plan=RequestRouter.plan(raw,analysis,store.routes(),store.suggestionRoutes(),
             store.str("mode","Cloud").equals("Offline"),CloudClient.validEndpoint(store.str("server","")));
@@ -372,13 +416,17 @@ public class MainActivity extends Activity {
             case CLOUD_SETUP:
                 sessionUnknown++;append("assistant",tr("Cloud AI is not configured yet. Local commands work now. Configure the development server in Settings → Intelligence router.","क्लाउड AI का सेटअप बाकी है। लोकल कमांड चल रहे हैं। सेटिंग्स में सर्वर कॉन्फ़िगर करें।"));return;
             default:
-                sessionUnknown++;cloudPrompt(raw,plan.route==RequestRouter.Route.CLOUD_ANALYSIS?"analyze":"respond");
+                sessionUnknown++;cloudPrompt(raw,plan.route==RequestRouter.Route.CLOUD_ANALYSIS?"analyze":"respond",sourceHost);
         }
     }
-    void cloudPrompt(String prompt,String role){
+    void cloudPrompt(String prompt,String role,String sourceHost){
         String server=store.str("server","");
+        String source = sourceHost.isEmpty() ? "" : tr("Source shown on this phone","इस फ़ोन पर दिखाया गया स्रोत") + " · " + sourceHost + "\n\n";
         activeDialog=dialogBuilder().setTitle(safety("Send to cloud AI?","क्लाउड AI को भेजें?"))
-            .setMessage(safety("Only the text below will be sent to your configured AI server. The server may use an external AI provider. No phone permissions are shared.\n\n","केवल नीचे का टेक्स्ट AI सर्वर को जाएगा। सर्वर बाहरी AI प्रदाता का उपयोग कर सकता है। फ़ोन की अनुमति साझा नहीं होगी।\n\n")+prompt+"\n\n"+server)
+            .setMessage(source + safety("The server may use an external AI provider. Review the text to send and the server address.",
+                "सर्वर बाहरी AI प्रदाता का इस्तेमाल कर सकता है। भेजा जाने वाला टेक्स्ट और सर्वर का पता देखें।")
+                + "\n\n" + tr("Text to send","भेजने वाला टेक्स्ट") + "\n" + prompt
+                + "\n\n" + tr("AI server","AI सर्वर") + "\n" + server)
             .setNegativeButton(tr("Cancel","रद्द"),(d,w)->append("assistant",tr("Not sent.","नहीं भेजा गया।")))
             .setPositiveButton(safety("Send once","एक बार भेजें"),(d,w)->askCloud(server,prompt,role)).create();
         activeDialog.show();
@@ -507,26 +555,54 @@ public class MainActivity extends Activity {
     }
 
     void cancelReader(){if(activeReader){activeReader=false;reader.cancel();if(send!=null)send.setText(tr("Send ↑","भेजें ↑"));}}
-    void readPage(String url){
-        activeDialog=dialogBuilder().setTitle(safety("Read public web page?","सार्वजनिक वेब पेज पढ़ें?"))
-            .setMessage(url+"\n\n"+tr("Fetch plain text on this phone. The website sees your connection; no cloud AI request is made. No login, scripts or redirected pages.","इस फ़ोन पर सादा टेक्स्ट लाएँ। वेबसाइट आपका कनेक्शन देखेगी; क्लाउड AI अनुरोध नहीं होगा। लॉगिन, स्क्रिप्ट या रीडायरेक्ट नहीं।"))
-            .setNegativeButton(safety("Cancel","रद्द"),null).setPositiveButton(safety("Read once","एक बार पढ़ें"),(d,w)->{
-                if(!foreground||getSystemService(KeyguardManager.class).isDeviceLocked())return;
-                activeReader=true;send.setText(tr("Stop","रोकें"));updateState(tr("Reading page on this phone…","इस फ़ोन पर पेज पढ़ रहा है…"));
-                reader.read(url,(body,ok)->{
-                    activeReader=false;if(!foreground||!page.equals("home"))return;
-                    send.setText(tr("Send ↑","भेजें ↑"));updateState(modeStatus());
-                    if(!ok){append("assistant",tr("Page unavailable as static public text. Try opening it in your browser.","पेज सादे सार्वजनिक टेक्स्ट में उपलब्ध नहीं। ब्राउज़र में खोलें।"));return;}
-                    TextView preview=txt(body,15,fg);preview.setTextIsSelectable(true);ScrollView previewScroll=new ScrollView(this);previewScroll.addView(preview);previewScroll.setPadding(dp(16),dp(8),dp(16),dp(8));
-                    activeDialog=dialogBuilder().setTitle(tr("Page text preview","पेज टेक्स्ट देखें")).setView(previewScroll)
-                        .setNegativeButton(tr("Close","बंद करें"),null)
-                        .setPositiveButton(safety("Prepare analysis","विश्लेषण तैयार करें"),(x,y)->{
-                            draft=body.substring(0,Math.min(2000,body.length()));sharedDraft=true;go("home");
-                            updateState(tr("Shared text · analysis only","साझा टेक्स्ट · केवल विश्लेषण"));
-                        }).create();activeDialog.show();
+    void readPage(String url) {
+        activeDialog = dialogBuilder().setTitle(safety("Read public web page?","सार्वजनिक वेब पेज पढ़ें?"))
+            .setMessage(url + "\n\n" + tr("Fetch plain text on this phone. The website sees your connection; no cloud AI request is made. No login, scripts or redirected pages.",
+                "इस फ़ोन पर सादा टेक्स्ट लाएँ। वेबसाइट आपका कनेक्शन देखेगी; क्लाउड AI अनुरोध नहीं होगा। लॉगिन, स्क्रिप्ट या रीडायरेक्ट नहीं।"))
+            .setNegativeButton(safety("Cancel","रद्द"),null)
+            .setPositiveButton(safety("Read once","एक बार पढ़ें"),(dialog, which)->{
+                if (!foreground || !page.equals("home") || getSystemService(KeyguardManager.class).isDeviceLocked()) return;
+                activeReader = true;
+                send.setText(tr("Stop","रोकें"));
+                updateState(tr("Reading page on this phone…","इस फ़ोन पर पेज पढ़ रहा है…"));
+                reader.read(url,(result, failure)->{
+                    activeReader = false;
+                    if (!foreground || !page.equals("home")) return;
+                    send.setText(tr("Send ↑","भेजें ↑"));
+                    updateState(modeStatus());
+                    if (result != null) ResearchPreview.show(this, result);
+                    else showResearchFailure(url, failure);
                 });
-            }).create();activeDialog.show();
+            }).create();
+        activeDialog.show();
     }
+
+    private void showResearchFailure(String url, PhoneReader.Failure failure) {
+        String details;
+        switch (failure) {
+            case REDIRECT:
+                details = tr("This page redirects. You can open the source with your browser.","यह पेज दूसरी जगह भेजता है। स्रोत ब्राउज़र में खोल सकते हैं।");
+                break;
+            case UNSUPPORTED_TYPE:
+                details = tr("This file type cannot be previewed as page text.","इस फ़ाइल का टेक्स्ट पूर्वावलोकन उपलब्ध नहीं है।");
+                break;
+            case TOO_LARGE:
+                details = tr("This page exceeds the on-device reader limit.","यह पेज फ़ोन पर पढ़ने की सीमा से बड़ा है।");
+                break;
+            default:
+                details = tr("Page unavailable as static public text. Try opening it in your browser.","पेज सादे सार्वजनिक टेक्स्ट में उपलब्ध नहीं। ब्राउज़र में खोलें।");
+        }
+        activeDialog = dialogBuilder().setTitle(ResearchPage.sourceHost(url))
+            .setMessage(details)
+            .setNegativeButton(tr("Close","बंद करें"),null)
+            .setPositiveButton(tr("Open source","स्रोत खोलें"),(dialog, which)->reviewResearchSource(url)).create();
+        activeDialog.show();
+    }
+
+    void reviewResearchSource(String url) {
+        if (foreground && page.equals("home") && Command.safeWebUrl(url)) review(new Command(Command.Kind.URL, url));
+    }
+
     void settings(){SettingsHub.render(this);}
     void row(String head,String detail,Runnable run){
         LinearLayout item=horizontal();item.setPadding(dp(6),dp(14),dp(6),dp(14));

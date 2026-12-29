@@ -8,7 +8,7 @@ Product decisions: cloud AI default with explicit data-sharing control; optional
 | 1 | Chat, six categories, adaptive language, local wake word from start | Chat/settings, multilingual preference engine, versioned UI packs and foreground personal wake prototype built; production validation pending |
 | 2 | AI gateway, dynamic model routing and analysis | Staging client/gateway built with mock tests; deployment, real provider and production sessions pending |
 | 3 | Independent action validation, device/native integrations | Expanded native settings intents, recovery and revocable action approvals built. Broader integrations and device checks pending |
-| 4 | Phone-side browser research | Search/URL/map/weather handoff, static public page reader and share-text analysis built; full browser agent pending |
+| 4 | Phone-side browser research | Search, URL, map and weather handoffs. Public page previews show the source URL and support analysis of a selected excerpt. Live device checks pending. |
 | 5 | Voice and assistant role | One-shot STT/TTS code built; foreground acoustic template detector built; physical language/keyword accuracy, assistant role, background/screen-off pending |
 | 6 | Advanced automation | Research track; approved device capabilities and user-enable flows only. No bypass of OS safeguards or financial restrictions |
 | 7 | Adaptive language, private memory and corrections | Explicit aliases, local language/action preference learning, similarity-based route suggestions, failure suppression and optional history built; broader semantic learning pending |
@@ -26,7 +26,7 @@ The earlier implementation-prompt document remains historical research. Privileg
 | Batch | Work and acceptance criteria |
 |---|---|
 | 1. Device and approval verification | Cover Allow once, Always allow, individual revoke, reset, lock and unavailable apps on representative Android devices. Test temporary microphone grants and permission denial. |
-| 2. Phone-side research | Expand the reader into user-selected sources with source links, preview and individual cloud send approvals. Keep search and web requests on the device. |
+| 2. Phone-side research | Validate page previews, source links, selected excerpts and per-request cloud review on Android. Expand permitted static page coverage using the phone connection. |
 | 3. AI gateway and sessions | Verify real English, Hindi and Hinglish responses. Add per-install revocable sessions, quotas and timeout handling before public beta. |
 | 4. Voice and wake | Measure foreground wake accuracy, CPU, battery and on-device language availability. Evaluate Android assistant role and supported background modes after foreground verification. |
 | 5. Routines and recovery | Add routine editing, test runs and step recovery. Evaluate scoped approval for each new capability before adding triggers. |

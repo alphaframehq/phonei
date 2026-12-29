@@ -11,7 +11,16 @@ import javax.net.ssl.HttpsURLConnection;
 /** One explicitly approved public HTTPS document, fetched from the phone.
  * No scripts, login, cookies, redirects, embedded resources, or device automation. */
 final class PhoneReader implements AutoCloseable {
-    interface Reply {void done(String text,boolean ok);}
+    enum Failure { UNAVAILABLE, REDIRECT, UNSUPPORTED_TYPE, TOO_LARGE }
+    interface Reply {void done(ResearchPage page, Failure failure);}
+    private static final int MAX_BYTES = 524288;
+    private static final java.util.regex.Pattern TITLE = java.util.regex.Pattern.compile(
+        "(?is)<title\\b[^>]{0,300}>([^<]{0,1000})</title\\s*>");
+    private static final class ReadFailure extends IOException {
+        private static final long serialVersionUID = 1L;
+        final Failure reason;
+        ReadFailure(Failure reason){this.reason=reason;}
+    }
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     private final Handler main=new Handler(Looper.getMainLooper());
     private volatile HttpsURLConnection active;
@@ -20,7 +29,8 @@ final class PhoneReader implements AutoCloseable {
     void read(String address,Reply callback){
         cancel();final int id=++generation;
         job=worker.submit(()->{
-            String result;boolean ok=false;
+            ResearchPage result = null;
+            Failure failure = null;
             HttpsURLConnection conn=null;
             try{
                 if(!Command.safeWebUrl(address))throw new IOException();
@@ -36,27 +46,49 @@ final class PhoneReader implements AutoCloseable {
                 if(id!=generation)throw new IOException();
                 conn.setInstanceFollowRedirects(false);conn.setConnectTimeout(10000);conn.setReadTimeout(12000);
                 conn.setUseCaches(false);conn.setRequestProperty("Accept","text/html,text/plain;q=0.9");conn.setRequestProperty("Accept-Encoding","identity");
-                if(conn.getResponseCode()!=200)throw new IOException();
-                String type=conn.getContentType();
-                if(type==null||!(type.toLowerCase(java.util.Locale.ROOT).startsWith("text/html")||type.toLowerCase(java.util.Locale.ROOT).startsWith("text/plain")))throw new IOException();
-                ByteArrayOutputStream buffer=new ByteArrayOutputStream();
-                try(InputStream is=conn.getInputStream()){byte[] b=new byte[4096];int n;while((n=is.read(b))!=-1){
-                    if(Thread.currentThread().isInterrupted()||id!=generation||buffer.size()+n>524288)throw new IOException();
-                    buffer.write(b,0,n);
-                }}
+                int status = conn.getResponseCode();
+                if (status >= 300 && status < 400) throw new ReadFailure(Failure.REDIRECT);
+                if (status != 200) throw new IOException();
+                String type = conn.getContentType();
+                String media = ResearchPage.mediaType(type);
+                if (!media.equals("text/html") && !media.equals("text/plain"))
+                    throw new ReadFailure(Failure.UNSUPPORTED_TYPE);
+                if (conn.getContentLengthLong() > MAX_BYTES) throw new ReadFailure(Failure.TOO_LARGE);
+                ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+                try (InputStream stream = conn.getInputStream()) {
+                    byte[] bytes = new byte[4096];
+                    int count;
+                    while ((count = stream.read(bytes)) != -1) {
+                        if (Thread.currentThread().isInterrupted() || id != generation) throw new IOException();
+                        if (buffer.size() + count > MAX_BYTES) throw new ReadFailure(Failure.TOO_LARGE);
+                        buffer.write(bytes, 0, count);
+                    }
+                }
                 java.nio.charset.Charset charset=StandardCharsets.UTF_8;
                 java.util.regex.Matcher m=java.util.regex.Pattern.compile("(?i)charset\\s*=\\s*[\"']?([a-z0-9_-]+)").matcher(type);
                 if(m.find())charset=java.nio.charset.Charset.forName(m.group(1));
                 String body=new String(buffer.toByteArray(),charset);
-                if(type.toLowerCase(java.util.Locale.ROOT).startsWith("text/html")){
+                String title = "";
+                if (media.equals("text/html")) {
+                    java.util.regex.Matcher titleMatch = TITLE.matcher(body);
+                    if (titleMatch.find()) title = Html.fromHtml(titleMatch.group(1), Html.FROM_HTML_MODE_LEGACY).toString();
                     body=body.replaceAll("(?is)<(script|style|head|noscript|template)\\b[^>]*>.*?</\\1\\s*>"," ");
                     body=Html.fromHtml(body,Html.FROM_HTML_MODE_LEGACY).toString();
                 }
                 body=body.replaceAll("[\\t\\x0B\\f\\r ]+"," ").replaceAll("\\n{3,}","\\n\\n").trim();
                 if(body.isEmpty())throw new IOException();
-                result=body.substring(0,Math.min(12000,body.length()));ok=true;
-            }catch(Exception e){result="";}finally{if(conn!=null)conn.disconnect();if(active==conn)active=null;}
-            final String value=result;final boolean success=ok;main.post(()->{if(id==generation)callback.done(value,success);});
+                result = new ResearchPage(address, title, body);
+            } catch (ReadFailure e) {
+                failure = e.reason;
+            } catch (Exception e) {
+                failure = Failure.UNAVAILABLE;
+            } finally {
+                if (conn != null) conn.disconnect();
+                if (active == conn) active = null;
+            }
+            ResearchPage returned = result;
+            Failure reason = failure;
+            main.post(()->{if(id==generation)callback.done(returned,reason);});
         });
     }
     void cancel(){generation++;if(active!=null)active.disconnect();if(job!=null)job.cancel(true);}

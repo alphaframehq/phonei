@@ -42,3 +42,10 @@ Synthetic wake fixtures validate the feature algorithm, not keyword accuracy. Ne
 - After saving Wi-Fi approval, verify a taught Wi-Fi phrase, a suggestion and a routine step still require review. Lock the device or leave Phonei before approving and verify the handoff stays gated.
 - Revoke a selected scope or reset all approvals from Permissions & privacy. Verify the next matching direct request asks again. Cancel a new approval, or run where the target launch fails, and verify a grant was not saved.
 - Grant the microphone temporarily on supported Android versions. Verify speech and wake enrollment check permission again at capture. Revoke in Android Settings and verify typing remains available.
+
+## Research preview and excerpt review
+
+- Preview a public HTTPS HTML page and a plain-text document. Confirm the source shown matches the approved URL, the title is plain text, and the app opens the source only after the user reviews the handoff.
+- Long-press and select a short range away from the top of the preview. Verify the editable draft contains that range. Narrow any selection over 2,000 characters and check that an existing draft is replaced only after confirmation.
+- Try a redirect, a non-text response and a document beyond the 512 KiB fetch limit. Confirm the reader explains the result and offers a separately reviewed source handoff.
+- Inspect the cloud consent and a staging payload. The consent can display the local source host, while the request text contains only the approved excerpt. A command-shaped excerpt stays in analysis mode.

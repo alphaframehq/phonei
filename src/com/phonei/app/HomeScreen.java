@@ -42,7 +42,7 @@ final class HomeScreen {
                 new ScreenWidgets.Card("⌕",a.tr("Research anything","कुछ भी खोजें"),a.tr("Search and read on your phone","फ़ोन पर खोजें और पढ़ें"),UiDesign.Tone.RESEARCH,()->a.go("research")),
                 new ScreenWidgets.Card("↻",a.tr("Automate my tasks","मेरे काम ऑटोमेट करें"),a.tr("Teach and review offline routines","ऑफ़लाइन रूटीन सिखाएँ और देखें"),UiDesign.Tone.AUTOMATION,()->a.go("automate")));
         }else a.renderMessages();
-        a.state=a.txt(a.sharedDraft?a.tr("Shared text · analysis only","साझा टेक्स्ट · केवल विश्लेषण"):a.modeStatus(),12,a.muted);
+        a.state=a.txt(a.sharedDraft ? a.analysisStatus() : a.modeStatus(),12,a.muted);
         a.state.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         LinearLayout indicator=a.horizontal();a.activityIndicator=new ProgressBar(a,null,android.R.attr.progressBarStyleSmall);
         a.activityIndicator.setIndeterminate(true);a.activityIndicator.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(a.design.primary));
@@ -76,7 +76,7 @@ final class HomeScreen {
             }else controls.addView(new View(a),new LinearLayout.LayoutParams(a.dp(8),1));
         }
         if(a.sharedDraft){
-            controls.addView(a.button(a.tr("Discard","हटाएँ"),false,v->{a.sharedDraft=false;a.draft="";a.input.setText("");a.go("home");}),new LinearLayout.LayoutParams(0,-2,1));
+            controls.addView(a.button(a.tr("Discard","हटाएँ"),false,v->a.discardAnalysisDraft()),new LinearLayout.LayoutParams(0,-2,1));
             controls.addView(new View(a),new LinearLayout.LayoutParams(a.dp(8),1));
         }
         a.send=a.button(a.sharedDraft?a.tr("Analyze ↑","विश्लेषण ↑"):a.tr("Send ↑","भेजें ↑"),true,v->{
