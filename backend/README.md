@@ -11,7 +11,7 @@ Requires Python 3.10+. Set these secrets through your server's environment or se
 - PHONEI_INSTALL_DAILY_CALLS — per-installation cap in session mode (default 20), in addition to the global cap.
 - PORT — loopback port (default 8080).
 
-Run: `python3 backend/server.py`. Use an HTTPS reverse proxy pointing to 127.0.0.1:8080, with request-body, connection and rate limits. Do not expose the underlying HTTP port. Filter logs on the reverse proxy too. Set the origin and temporary access token under Settings → AI & intelligence.
+Run: `python3 backend/server.py`. Use an HTTPS reverse proxy pointing to 127.0.0.1:8080, with request-body, connection and rate limits. Do not expose the underlying HTTP port. Filter logs on the reverse proxy too. Set the origin and temporary access token under Settings → Intelligence router → Development AI server.
 
 Run tests: `cd backend && python3 -m unittest -v`.
 
@@ -64,9 +64,11 @@ and [SQLite transaction semantics](https://sqlite.org/lang_transaction.html).
 ## Existing app/client contract
 
 1. The operator gives the tester the gateway HTTPS origin and an installation
-   token. In Android, enter both under **Settings → AI & intelligence** in the
-   **Development server** setup. The app keeps the token in memory only, so
-   re-enter it after restarting the app. Never enter the model provider API key.
+   token. In Android, enter both under **Settings → Intelligence router → Development AI server** in the
+   **Development server** dialog. The app keeps the token in memory only, so
+   re-enter it after restarting the app. A changed HTTPS origin clears the old
+   token and requires a newly entered token; pending requests are cancelled on
+   saving gateway settings. Never enter the model provider API key.
 2. After user review and consent, call an existing `POST /v1/ai/respond`,
    `/v1/ai/route`, `/v1/ai/analyze` or `/v1/ai/localize` endpoint with
    `Authorization: Bearer <installation-token>` and JSON

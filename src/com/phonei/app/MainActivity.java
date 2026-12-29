@@ -49,7 +49,8 @@ public class MainActivity extends Activity {
     int speechId;
     int bg,panel,line,fg,muted,accent,onAccent;
     UiDesign design;
-    String page="home",devToken="";
+    String page="home";
+    final GatewaySession gatewaySession=new GatewaySession();
     final PageTrail navigation=new PageTrail();
     JSONArray messages=new JSONArray();
     AlertDialog activeDialog;
@@ -434,8 +435,12 @@ public class MainActivity extends Activity {
     }
     void askCloud(String server,String prompt,String role){
         if(!foreground||getSystemService(KeyguardManager.class).isDeviceLocked())return;
+        if(!GatewaySession.sameOrigin(server,store.str("server",""))||gatewaySession.tokenFor(server).isEmpty()){
+            append("assistant",tr("Cloud AI is not configured yet. Local commands work now. Configure the development server in Settings → Intelligence router.","क्लाउड AI का सेटअप बाकी है। लोकल कमांड चल रहे हैं। सेटिंग्स में सर्वर कॉन्फ़िगर करें।"));
+            return;
+        }
         activeCloud=true;send.setText(tr("Stop","रोकें"));updateState(tr("Thinking…","सोच रहा है…"));
-        cloud.ask(server,devToken,role,prompt,replyLanguage(),(answer,ok)->{
+        cloud.ask(server,gatewaySession.tokenFor(server),role,prompt,replyLanguage(),(answer,ok)->{
             activeCloud=false;
             if(!foreground||!page.equals("home"))return;
             send.setText(tr("Send ↑","भेजें ↑"));updateState(modeStatus());
@@ -636,7 +641,7 @@ public class MainActivity extends Activity {
     void offerPack(String code){
         if(packDownloading||LanguageEngine.builtIn(code)||uiPack.version.isEmpty())return;
         String server=store.str("server","");
-        if(store.str("mode","Cloud").equals("Offline")||!CloudClient.validEndpoint(server)){
+        if(store.str("mode","Cloud").equals("Offline")||!CloudClient.validEndpoint(server)||gatewaySession.tokenFor(server).isEmpty()){
             new AlertDialog.Builder(this).setMessage(tr("Connect a cloud AI server to download a language pack. Existing packs work offline.","भाषा पैक डाउनलोड करने के लिए क्लाउड AI सर्वर जोड़ें। मौजूदा पैक ऑफ़लाइन चलते हैं।")).setPositiveButton("OK",null).show();return;
         }
         activeDialog=dialogBuilder().setTitle(safety("Download UI language pack?","UI भाषा पैक डाउनलोड करें?"))
@@ -646,6 +651,9 @@ public class MainActivity extends Activity {
     }
     void downloadPart(String code,String server,int index,JSONObject result){
         if(!foreground||!page.equals("appearance")||!packDownloading)return;
+        if(!GatewaySession.sameOrigin(server,store.str("server",""))||gatewaySession.tokenFor(server).isEmpty()){
+            cancelPack();section("appearance");return;
+        }
         if(index==uiPack.chunks.size()){
             packDownloading=false;
             if(uiPack.save(code,result)){section("appearance");new AlertDialog.Builder(this).setMessage(tr("Language pack saved for offline use.","भाषा पैक ऑफ़लाइन उपयोग के लिए सहेजा गया।")).setPositiveButton("OK",null).show();}
@@ -654,7 +662,7 @@ public class MainActivity extends Activity {
         section("appearance");
         label(content,tr("Downloading language pack…","भाषा पैक डाउनलोड हो रहा है…")+" "+(index+1)+"/"+uiPack.chunks.size(),14,muted);
         fullButton(content,tr("Cancel download","डाउनलोड रद्द करें"),false,v->{cancelPack();section("appearance");});
-        cloud.ask(server,devToken,"localize",uiPack.version+":"+index,code,(answer,ok)->{
+        cloud.ask(server,gatewaySession.tokenFor(server),"localize",uiPack.version+":"+index,code,(answer,ok)->{
             if(!packDownloading||!foreground||!page.equals("appearance"))return;
             if(!ok||!uiPack.merge(index,answer,result)){
                 packDownloading=false;setTitle("Phonei");section("appearance");new AlertDialog.Builder(this).setMessage(tr("Language pack download failed. Existing translations were not changed.","भाषा पैक डाउनलोड विफल। मौजूदा अनुवाद नहीं बदले।")).setPositiveButton("OK",null).show();return;
@@ -786,16 +794,30 @@ public class MainActivity extends Activity {
 
     void serverDialog(){
         LinearLayout box=vertical();box.setPadding(dp(20),dp(6),dp(20),dp(12));
-        EditText endpoint=new EditText(this);endpoint.setSingleLine(true);endpoint.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_URI);endpoint.setHint("https://ai.example.com");endpoint.setText(store.str("server",""));box.addView(endpoint);
-        EditText token=new EditText(this);token.setSingleLine(true);token.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);token.setHint("Development access token");token.setText(devToken);box.addView(token);
+        String savedOrigin=store.str("server","");
+        EditText endpoint=new EditText(this);endpoint.setSingleLine(true);endpoint.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_URI);endpoint.setHint("https://ai.example.com");endpoint.setText(savedOrigin);box.addView(endpoint);
+        EditText token=new EditText(this);token.setSingleLine(true);token.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);token.setHint("Development access token");token.setText(gatewaySession.tokenFor(savedOrigin));box.addView(token);
+        final String[] editingOrigin={GatewaySession.originOf(savedOrigin)};
+        endpoint.addTextChangedListener(new android.text.TextWatcher(){
+            public void beforeTextChanged(CharSequence s,int start,int count,int after){}
+            public void onTextChanged(CharSequence s,int start,int before,int count){}
+            public void afterTextChanged(android.text.Editable text){
+                String next=GatewaySession.originOf(text.toString().trim());
+                if(!Objects.equals(editingOrigin[0],next)){token.setText("");editingOrigin[0]=next;}
+            }
+        });
         label(box,tr("Use your own Phonei HTTPS server. This temporary token is never stored. Do not enter a provider API key.","अपना Phonei HTTPS सर्वर उपयोग करें। अस्थायी टोकन सहेजा नहीं जाएगा। प्रदाता की API key न डालें।"),13,muted);
         AlertDialog dialog=dialogBuilder().setTitle(tr("Development server","डेवलपमेंट सर्वर")).setView(box)
             .setNegativeButton(tr("Cancel","रद्द"),null).setPositiveButton(tr("Save","सहेजें"),null).create();
         dialog.setOnShowListener(d->dialog.getButton(-1).setOnClickListener(v->{
             String url=endpoint.getText().toString().trim(),temp=token.getText().toString().trim();
             if(!url.isEmpty()&&!CloudClient.validEndpoint(url)){endpoint.setError(tr("HTTPS origin only","केवल HTTPS origin"));return;}
-            if(temp.contains("\n")||temp.contains("\r")||temp.length()>512){token.setError("Invalid token");return;}
-            store.set("server",url);devToken=temp;dialog.dismiss();section("ai");
+            if(temp.contains("\n")||temp.contains("\r")||temp.length()>512
+                ||(!url.isEmpty()&&!GatewaySession.sameOrigin(savedOrigin,url)&&temp.isEmpty())){
+                token.setError("Invalid token");return;
+            }
+            cancelCloud();cancelPack();cloud.cancel();
+            gatewaySession.set(url,temp);store.set("server",url);dialog.dismiss();section("ai");
         }));dialog.show();
     }
     void teachDialog(){

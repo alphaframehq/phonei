@@ -17,14 +17,7 @@ final class CloudClient implements AutoCloseable {
     private volatile Future<?> job;
     private volatile int generation;
 
-    static boolean validEndpoint(String base){
-        try{
-            URI u=new URI(base);
-            return "https".equalsIgnoreCase(u.getScheme()) && u.getHost()!=null &&
-                u.getUserInfo()==null && u.getFragment()==null && u.getQuery()==null &&
-                (u.getPath().isEmpty()||u.getPath().equals("/"));
-        }catch(Exception e){return false;}
-    }
+    static boolean validEndpoint(String base){return GatewaySession.originOf(base)!=null;}
     void ask(String base,String token,String operation,String prompt,String language,Reply callback){
         cancel();
         final int id=++generation;
