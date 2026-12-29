@@ -166,3 +166,19 @@ transcript visibility regression after IME layout changes: latest shared
 analysis-only/cancel message body was not visible on some newer emulators.
 Do not count as a pass until native follow-scroll and actual responsive gates
 are independently verified.
+
+## Installed voice/routine evidence and transcript repair
+Exact run 52614473620 passed installed API36 voice presentation (18 checks,
+synthetic callbacks, acoustic accuracy explicitly unverified) and the guarded
+corrupted-storage recovery job (all eight profiles, twenty separate installed
+phases, actual force-stop/restart and final success). Those phases exercised
+synthetic app state only; physical speech recognition and alarm delivery remain
+unverified.
+
+The focused transcript repair follows the latest turn after actual content/IME
+layout rather than performing a pre-layout focus-changing fullScroll. Explicit
+user browsing pauses the bounded native follow policy. The shared analysis
+boundary stays visible during cramped editing, and actual 48dp action/visible
+message-body tests remain unchanged. Policy and SDK compilation pass; the
+shared-text and cancellation visibility regression requires exact new installed
+baseline, responsive and keyboard evidence before a main update.

@@ -258,7 +258,7 @@ public class MainActivity extends Activity {
         shell.requestApplyInsets();header(title,home);
         Context scrollContext=InputPresentationPolicy.legacyDarkScrollTheme(Build.VERSION.SDK_INT,design.dark)
             ?new ContextThemeWrapper(this,android.R.style.Theme_Material_NoActionBar):this;
-        scroll=new ScrollView(scrollContext);scroll.setFillViewport(home);scroll.setClipToPadding(false);
+        scroll=home?new ChatTranscriptScroll(scrollContext):new ScrollView(scrollContext);scroll.setFillViewport(home);scroll.setClipToPadding(false);
         if(InputPresentationPolicy.paletteScrollThumb(Build.VERSION.SDK_INT,design.dark)){
             GradientDrawable thumb=round(design.secondary,2);thumb.setSize(dp(4),dp(24));
             scroll.setVerticalScrollbarThumbDrawable(thumb);scroll.setScrollBarSize(dp(4));
@@ -795,6 +795,8 @@ public class MainActivity extends Activity {
         }else append("assistant",tr("Result confirmed. Review the next step when ready.","परिणाम की पुष्टि हुई। तैयार होने पर अगला चरण देखें।"));
     }
     void append(String role,String message){
+        boolean follow=page.equals("home")&&scroll instanceof ChatTranscriptScroll&&
+            ((ChatTranscriptScroll)scroll).wantsAppend("user".equals(role),messages.length()==0);
         if(containsActiveSecret(message)){
             role="assistant";message=tr("Private content blocked.","निजी सामग्री रोकी गई।");
         }
@@ -803,7 +805,10 @@ public class MainActivity extends Activity {
             messages.put(new JSONObject().put("role",role).put("text",message));
         }catch(JSONException ignored){}
         persist();
-        if(page.equals("home")){renderMessages();scroll.post(()->scroll.fullScroll(View.FOCUS_DOWN));}
+        if(page.equals("home")){renderMessages();if(follow)followChatTail();}
+    }
+    void followChatTail(){
+        if(page.equals("home")&&scroll instanceof ChatTranscriptScroll)((ChatTranscriptScroll)scroll).followLatest();
     }
     void submit(){
         if(activeReader||activeCloud)return;
@@ -1092,15 +1097,14 @@ public class MainActivity extends Activity {
     }
     private void renderStreamPreview(){
         if(transcript==null||!page.equals("home")||streamViewTicket==null)return;
-        boolean follow=scroll!=null&&!scroll.canScrollVertically(1);
+        boolean follow=scroll instanceof ChatTranscriptScroll&&((ChatTranscriptScroll)scroll).wantsUpdates();
         if(streamBody==null||streamBody.getParent()!=transcript){
             streamBody=txt("",16,fg);streamBody.setTextIsSelectable(true);streamBody.setLineSpacing(dp(4),1);
             streamBody.setPadding(dp(12),dp(10),dp(12),dp(10));
             transcript.addView(streamBody,new LinearLayout.LayoutParams(-1,-2));
         }
         streamBody.setText(streamVisibleText);
-        if(follow){ScrollView followScroll=scroll;TextView preview=streamBody;
-            followScroll.post(()->{if(scroll==followScroll&&streamBody==preview&&page.equals("home"))followScroll.fullScroll(View.FOCUS_DOWN);});}
+        if(follow)followChatTail();
     }
     private void clearStreamPreview(ConversationChunkQueue.Ticket t){
         if(streamViewTicket!=t)return;

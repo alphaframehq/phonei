@@ -85,9 +85,9 @@ final class HomeScreen {
         a.voiceStop=a.button(a.tr("Stop listening","सुनना रोकें"),true,v->{a.stopWake();a.stopSpeech();a.updateState(a.tr("Stopped","रोक दिया"));});
         a.voiceStop.setVisibility(View.GONE);composeRow.addView(a.voiceStop,inline?new LinearLayout.LayoutParams(0,-2,1):new LinearLayout.LayoutParams(-1,-2));
         a.root.addView(composer,new LinearLayout.LayoutParams(-1,-2));
-        if(a.chatImeLayout!=null)a.chatImeLayout.bind(a.headerChrome,statusChrome,a.input);
+        if(a.chatImeLayout!=null)a.chatImeLayout.bind(a.headerChrome,statusChrome,a.input,a.sharedDraft);
         a.root.setFocusableInTouchMode(true);a.root.requestFocus();
-        if(a.messages.length()>0||a.workflow!=null||a.teaching!=null){ScrollView target=a.scroll;target.post(()->target.fullScroll(View.FOCUS_DOWN));}
+        if(a.messages.length()>0||a.workflow!=null||a.teaching!=null)a.followChatTail();
     }
     private HomeScreen(){}
 }

@@ -18,7 +18,7 @@ final class ChatImeLayout {
     private EditText editor;
     private int normalLines;
     private WindowInsets latest;
-    private boolean posted,compact;
+    private boolean posted,compact,analysisOnly;
     ChatImeLayout(Activity activity,View shell,View root){
         this.activity=activity;this.shell=shell;this.root=root;
         leftPadding=root.getPaddingLeft();rightPadding=root.getPaddingRight();
@@ -30,8 +30,8 @@ final class ChatImeLayout {
         });
         shell.addOnLayoutChangeListener((view,l,t,r,b,oldL,oldT,oldR,oldB)->schedule());
     }
-    void bind(View header,View status,EditText editor){
-        this.header=header;this.status=status;this.editor=editor;
+    void bind(View header,View status,EditText editor,boolean analysisOnly){
+        this.header=header;this.status=status;this.editor=editor;this.analysisOnly=analysisOnly;
         normalLines=editor.getMaxLines();schedule();
     }
     private int dp(int value){return Math.round(value*activity.getResources().getDisplayMetrics().density);}
@@ -85,7 +85,8 @@ final class ChatImeLayout {
         if(next==compact)return;
         compact=next;
         header.setVisibility(compact?View.GONE:View.VISIBLE);
-        status.setVisibility(compact?View.GONE:View.VISIBLE);
+        // The explicit shared-text safety boundary remains visible while editing.
+        status.setVisibility(compact&&!analysisOnly?View.GONE:View.VISIBLE);
         // Keep the same focused EditText, selection, type and text scale. Its
         // own internal scrolling follows the caret; controls retain >=48dp.
         editor.setMaxLines(compact?1:normalLines);
