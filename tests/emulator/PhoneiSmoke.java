@@ -397,7 +397,11 @@ public final class PhoneiSmoke extends Instrumentation {
         expect("Save taught routine");
         setField(1,"Open settings; Open calculator");
         tap("Save");
-        expect("Your offline routines");
+        expect("Automate my tasks");
+        // Returning from Save can restore the list near the new card instead of the
+        // heading. Verify the heading by navigating back to it, then the exact saved card.
+        expectContainingWithBackScroll("Your offline routines");
+        expectTaughtRoutineCard();
         tapWithScroll("Review routine, qa taught settings");
         send("qa taught settings","Send ↑");
         tapWithScroll("Review next step");expect("Allow once");
@@ -425,6 +429,27 @@ public final class PhoneiSmoke extends Instrumentation {
         if(find(ui.getRootInActiveWindow(),"Action worked · record step",false)!=null)
             throw new AssertionError("Teaching was replayed on second recreation");
         android.util.Log.i("PhoneiSmoke","Teach by doing assertions passed (no timer/alarm execution)");
+    }
+
+    private void expectTaughtRoutineCard(){
+        long deadline=SystemClock.uptimeMillis()+UI_TIMEOUT_MS;
+        while(SystemClock.uptimeMillis()<deadline){
+            AccessibilityNodeInfo root=ui.getRootInActiveWindow();
+            AccessibilityNodeInfo control=find(root,"Review routine, qa taught settings",false);
+            if(control!=null){
+                for(AccessibilityNodeInfo card=control.getParent();card!=null;card=card.getParent()){
+                    if(find(card,"qa taught settings",false)==null)continue;
+                    if(find(card,"2 reviewed steps",false)!=null&&find(card,"Open settings",false)!=null
+                            &&find(card,"Open calculator",false)!=null)return;
+                    // A real named card is visible but its step labels may be clipped.
+                    break;
+                }
+            }
+            AccessibilityNodeInfo scroll=findScrollable(root);
+            if(scroll!=null)scroll.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD);
+            SystemClock.sleep(400);
+        }
+        throw new AssertionError("Expected saved qa taught settings card with its two reviewed steps");
     }
 
     private void tapAny(String... labels){
