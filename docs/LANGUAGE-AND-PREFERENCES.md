@@ -57,6 +57,8 @@ Enter one action at a time. Explicitly separated search/map and other recognizab
 - Local preference learning records bounded language and shortcut labels, not transcripts or raw message text in the preference profile. Shared/research drafts are excluded from language learning; cloud analysis and app handoffs follow their existing review rules. Chat history is a separate setting. In **Memory & learning**, use **Reset learned preferences** to clear the learned labels, or turn off **Adaptive preferences** to stop collecting them.
 - A language preference, installed UI pack or recognized command does not grant permission to execute an action or send data to a cloud provider.
 
+The local cloud privacy check inspects a separate compatibility-normalized representation of input to improve detection of common credential labels, API/session/auth tokens, and some formatted numeric identifiers. It does not replace the original submitted text. It rejects explicit bidi override/embedding controls, unbalanced isolates, and unsafe control characters before action/cloud handoff, without rejecting ordinary Arabic/Hebrew/Indic letters, native joiners, or directional isolates balanced within each paragraph. Visually similar command text does not become executable through compatibility folding. This filter is only a heuristic; remove sensitive information yourself and review the actual payload to send. It cannot identify every private value, encoding, or Unicode confusable.
+
 ## Verification and limits
 
 Run the source checks from the repository root with:
