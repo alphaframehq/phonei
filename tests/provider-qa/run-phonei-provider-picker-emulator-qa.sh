@@ -53,14 +53,15 @@ PY
     # Strict synthetic markers only; no raw credential/review text or log dumps.
     lists=2;[[ "$profile" != custom ]] || lists=1
     pass_marker="PHONEI_PROVIDER_PICKER_PASS provider=$profile actualReviews=true explicitModel=true noAutoSelect=true noAccidentalSend=true fixtureLists=$lists fixtureTests=5 editInvalidatesInFlight=true staleCatalogCleared=true realTls=true"
-    failure_pattern='^PHONEI_PROVIDER_PICKER_FAIL stage=(startup|provider setup|fetch actual review cancellation|first page actual review and result|explicit next page review|actual fetched model selection|test reviewed cancel then success|test reviewed error|active model edit cancels stale test|provider change invalidates model) type=[A-Za-z][A-Za-z0-9_$]{0,80}$'
+    failure_pattern='^PHONEI_PROVIDER_PICKER_FAIL stage=(startup|provider setup|fetch actual review cancellation|first page actual review and result|explicit next page review|actual fetched model selection|test reviewed cancel then success|test reviewed (401|429|timeout) (review|response|count)|active model edit cancels stale test|provider change invalidates model) type=[A-Za-z][A-Za-z0-9_$]{0,80}$'
     tr -d '\r' <"$tmp/$profile.log" | sed 's/^INSTRUMENTATION_RESULT: stream=//' >"$tmp/$profile-normalized.log"
     normalized="$tmp/$profile-normalized.log"
     pass_count=$(grep -Fxc "$pass_marker" "$normalized" || true)
     fail_count=$(grep -Ec "$failure_pattern" "$normalized" || true)
     code_count=$(grep -Ec '^INSTRUMENTATION_CODE: -?[0-9]+[[:space:]]*$' "$normalized" || true)
     if [[ "$pass_count" = 1 ]]; then printf '%s\n' "$pass_marker"; fi
-    grep -E "$failure_pattern|^INSTRUMENTATION_CODE: -?[0-9]+[[:space:]]*$" "$normalized" || true
+    state_pattern='^PHONEI_PROVIDER_PICKER_STATE provider=(openrouter|gemini|custom) calls=[0-9]{1,3} lists=[0-9]{1,3} generations=[0-9]{1,3} rejected=[0-9]{1,3} timeoutMode=[0-9]{1,3} cancelMode=[0-9]{1,3}$'
+    grep -E "$failure_pattern|$state_pattern|^INSTRUMENTATION_CODE: -?[0-9]+[[:space:]]*$" "$normalized" || true
     if [[ "$pass_count" = 0 && "$fail_count" = 0 ]]; then echo 'PHONEI_PROVIDER_PICKER_NO_RECOGNIZED_MARKER'; fi
     test "$status" -eq 0
     test "$pass_count" -eq 1

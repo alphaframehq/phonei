@@ -98,10 +98,13 @@ public final class DevProviderPickerSmoke extends Instrumentation {
             tapReachable("Test selected model");await("Test this model once?");awaitContains(endpoint);awaitContains(selected);tap("Cancel");
             await("Development API tester");requireCounts(pages,0);
             testSelected("normal","Untrusted test response:");requireCounts(pages,1);
-            stage="test reviewed error";
-            testSelected("401","Authorization denied");requireCounts(pages,2);
-            testSelected("429","quota or rate limit");requireCounts(pages,3);
-            testSelected("timeout","outcome may be uncertain");requireCounts(pages,4);
+            stage="test reviewed 401 review";
+            testSelected("401","Authorization denied");stage="test reviewed 401 count";requireCounts(pages,2);
+            stage="test reviewed 429 review";
+            testSelected("429","quota or rate limit");stage="test reviewed 429 count";requireCounts(pages,3);
+            stage="test reviewed timeout review";
+            testSelected("timeout","outcome may be uncertain");stage="test reviewed timeout count";requireCounts(pages,4);
+            if(fixtureState().getInt("timeoutMode")!=1)throw new AssertionError("Reviewed fixture timeout request not accepted");
 
             stage="active model edit cancels stale test";
             adapter.getMethod("selectMode",String.class).invoke(null,"cancel");
@@ -135,9 +138,15 @@ public final class DevProviderPickerSmoke extends Instrumentation {
             out.putString("stream","PHONEI_PROVIDER_PICKER_PASS provider="+profile+" actualReviews=true explicitModel=true noAutoSelect=true noAccidentalSend=true fixtureLists="+pages+" fixtureTests=5 editInvalidatesInFlight=true staleCatalogCleared=true realTls=true\n");
             finish(Activity.RESULT_OK,out);
         }catch(Throwable failure){
-            // Keep diagnostic substages fixed and free from credentials or content.
-            out.putString("stream","PHONEI_PROVIDER_PICKER_FAIL stage="+stage+" type="+failure.getClass().getSimpleName()+"\n");
-            finish(Activity.RESULT_CANCELED,out);
+            // Keep diagnostic substages and fixture counts fixed, no payloads,
+            // credential values, request paths or provider/body error details.
+            String marker="PHONEI_PROVIDER_PICKER_FAIL stage="+stage+" type="+failure.getClass().getSimpleName()+"\n";
+            try{JSONObject counts=fixtureState();if("openrouter".equals(profile)||"gemini".equals(profile)||"custom".equals(profile))
+                marker+="PHONEI_PROVIDER_PICKER_STATE provider="+profile+" calls="+counts.getInt("calls")+" lists="+counts.getInt("lists")
+                    +" generations="+counts.getInt("generations")+" rejected="+counts.getInt("rejected")+" timeoutMode="+counts.getInt("timeoutMode")
+                    +" cancelMode="+counts.getInt("cancelMode")+"\n";
+            }catch(Exception unavailable){}
+            out.putString("stream",marker);finish(Activity.RESULT_CANCELED,out);
         }
     }
     private void chooseProvider(String label){
@@ -159,6 +168,7 @@ public final class DevProviderPickerSmoke extends Instrumentation {
     private void testSelected(String mode,String evidence)throws Exception{
         adapter.getMethod("selectMode",String.class).invoke(null,mode);
         tapReachable("Test selected model");await("Test this model once?");awaitContains(endpoint);awaitContains(selected);tap("Continue");
+        if("401".equals(mode)||"429".equals(mode)||"timeout".equals(mode))stage="test reviewed "+mode+" response";
         awaitContains(evidence);await("Development API tester");
     }
     private long traffic(boolean tx){

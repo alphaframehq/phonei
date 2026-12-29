@@ -99,7 +99,7 @@ def fixture(root):
                     stats["calls"]+=1
                     if mode=="cancel":stats["cancelMode"]+=1
                     if mode=="timeout":stats["timeoutMode"]+=1
-                if mode=="timeout":time.sleep(.7)
+                if mode=="timeout":time.sleep(4)
                 if mode=="cancel" and not release.wait(10):self.reply(504,{"error":"fixture gate timed out"});return
                 if mode in {"401","429","504"}:self.reply(int(mode),{"error":{"message":"synthetic-private-error"}})
                 else:self.reply(200,output)
