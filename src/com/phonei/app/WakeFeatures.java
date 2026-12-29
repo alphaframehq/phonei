@@ -1,4 +1,7 @@
 package com.phonei.app;
+
+import java.util.Arrays;
+
 /** Lightweight prototype for a personal wake phrase: normalized short-time spectral features.
  * This is not speaker authentication or a general keyword model. */
 final class WakeFeatures {
@@ -48,5 +51,66 @@ final class WakeFeatures {
         for(float[] sample:samples){double d=distance(input,sample);if(d<first){second=first;first=d;}else if(d<second)second=d;}
         // Require agreement with at least two recordings, not only the closest.
         return first<.22&&second<.34;
+    }
+    /** Owns only bounded, ephemeral PCM. The recorder may return fewer samples than requested. */
+    static final class Stream implements AutoCloseable {
+        private static final int MAX_FRAMES=145, END_GAP=14, MIN_VOICED=12;
+        private final short[] frame=new short[FRAME], segment=new short[FRAME*MAX_FRAMES];
+        private int filled,used,silent,voiced;
+        private boolean dropping;
+        private double noise=85;
+
+        // The recorder reads at most one frame at a time; a read may end mid-frame.
+        float[] accept(short[] chunk,int count){
+            if(chunk==null||count<0||count>FRAME||count>chunk.length)throw new IllegalArgumentException("Invalid PCM count");
+            int copied=Math.min(count,FRAME-filled);
+            System.arraycopy(chunk,0,frame,filled,copied);
+            filled+=copied;
+            if(filled<FRAME)return null;
+            float[] candidate=consumeFrame();
+            filled=count-copied;
+            System.arraycopy(chunk,copied,frame,0,filled);
+            Arrays.fill(frame,filled,FRAME,(short)0);
+            return candidate;
+        }
+
+        private float[] consumeFrame(){
+            double energy=rms(frame,0);
+            boolean speaking=energy>Math.max(180,noise*3);
+            int gap=speaking?0:silent+1;
+            if(dropping){
+                if(gap>=END_GAP){dropping=false;silent=0;}else silent=gap;
+                return null;
+            }
+            if(used==0&&!speaking){noise=Math.min(450,noise*.94+energy*.06);return null;}
+            if(used==segment.length){
+                clearSegment();
+                // Do not treat the tail of a continuous sound as a new wake phrase.
+                dropping=gap<END_GAP;
+                silent=dropping?gap:0;
+                return null;
+            }
+            System.arraycopy(frame,0,segment,used,FRAME);
+            used+=FRAME;
+            if(speaking)voiced++;
+            silent=gap;
+            if(silent<END_GAP)return null;
+            float[] candidate=voiced>=MIN_VOICED?encode(segment,used):null;
+            clearSegment();
+            return candidate;
+        }
+
+        private void clearSegment(){
+            Arrays.fill(segment,0,used,(short)0);
+            used=silent=voiced=0;
+        }
+
+        @Override public void close(){
+            clearSegment();
+            Arrays.fill(frame,(short)0);
+            filled=0;
+            dropping=false;
+            noise=85;
+        }
     }
 }
