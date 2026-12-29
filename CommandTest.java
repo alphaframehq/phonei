@@ -227,6 +227,45 @@ public class CommandTest {
         check("خريطة القاهرة","MAP:0");
         check("buka kalkulator","CALCULATOR:0");
         check("timer 9 menit","TIMER:9");
+        String[] germanWords={"eine","zwei","drei","vier","fünf","sechs","sieben","acht","neun","zehn"};
+        String[] indonesianWords={"satu","dua","tiga","empat","lima","enam","tujuh","delapan","sembilan","sepuluh"};
+        for(int i=0;i<10;i++){
+            String expected="TIMER:"+(i+1),germanDuration=germanWords[i]+(i==0?" Minute":" Minuten");
+            check("Timer für "+germanDuration,expected);
+            check("Stelle einen Timer für "+germanDuration,expected);
+            check("timer "+indonesianWords[i]+" menit",expected);
+            check("setel timer selama "+indonesianWords[i]+" menit",expected);
+        }
+        check("Timer eine Minute","TIMER:1");
+        check("timer selama lima menit","TIMER:5");
+        for(String rejected:new String[]{"Timer für ein Minute","Timer für eins Minute",
+            "Timer für eine Minuten","Timer für zwei Minute","Timer für fünf Sekunden",
+            "Timer für null Minuten","Timer für minus fünf Minuten","Timer für elf Minuten",
+            "nicht Timer für fünf Minuten","Stelle keinen Timer für fünf Minuten",
+            "Timer für fünf Minuten und öffne die Kamera","Timer für fünf Minuten; abbrechen",
+            "timer nol menit","timer sebelas menit","timer minus lima menit","timer dua detik",
+            "jangan setel timer selama lima menit","setel timer selama lima menit; buka kamera",
+            "timer dua menit-menit","setel timer selama","lima menit"}){
+            check(rejected,"UNKNOWN:0");
+        }
+        if(!LanguageEngine.detect("Timer für fünf Minuten","Auto").equals("de")
+            || !LanguageEngine.detect("setel timer selama lima menit","Auto").equals("id")
+            || !LanguageEngine.detect("temporizador de cinco minutos","Auto").equals("Auto"))
+            throw new AssertionError("German and Indonesian timer evidence must remain exact");
+        if(!Command.parse("suche nach Timer für fünf Minuten").arg.equals("Timer für fünf Minuten")
+            || !Command.parse("cari timer lima menit").arg.equals("timer lima menit")
+            || !Command.parse("SMS 5550100: Timer für fünf Minuten").body.equals("Timer für fünf Minuten"))
+            throw new AssertionError("German and Indonesian timer words cannot rewrite literal payloads");
+        for(String phrase:new String[]{"Timer für fünf Minuten","setel timer selama lima menit"}){
+            RequestRouter.Decision reviewed=RequestRouter.plan(phrase,false,
+                java.util.Collections.emptyMap(),java.util.Collections.emptyMap(),true,false);
+            RequestRouter.Decision shared=RequestRouter.plan(phrase,true,
+                java.util.Collections.emptyMap(),java.util.Collections.emptyMap(),false,true);
+            if(reviewed.route!=RequestRouter.Route.ACTION_REVIEW||reviewed.command.value!=5
+                ||ActionApproval.canRemember(reviewed.command,reviewed.directAction,false)
+                ||shared.route!=RequestRouter.Route.CLOUD_ANALYSIS)
+                throw new AssertionError("number-word timer still requires explicit review");
+        }
         check("cari Jakarta","SEARCH:0");
         check("設定を開く","SETTINGS:0");
         check("５分のタイマー","TIMER:5");
