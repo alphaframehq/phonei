@@ -26,6 +26,7 @@ public final class SourceCheckTest {
         check(plan("focus mode",false,routes,true,false).steps.size()==2,"ordered typed routine");
         checkRouteEditing();
         checkRoutineCheckpoints();
+        checkRoutineReminders();
         Command weather=Command.parse("Weather");
         Command lookUp=Command.parse("Search for parks & cafés #nearby");
         Command map=Command.parse("Map नई दिल्ली & आस-पास");
@@ -246,6 +247,67 @@ public final class SourceCheckTest {
             "stopping restored session prevents later execution");
         check(after.outcomeUnknown().afterConfirmedResult(3)==null,
             "after final explicit result, no further checkpoint is created");
+    }
+    static void checkRoutineReminders(){
+        UUID reminder=UUID.fromString("f89f1873-c102-499b-98bb-9e83bac65bed");
+        UUID route=UUID.fromString("5204ced9-008f-4ff4-8fbf-98618695eb79");
+        UUID generation=UUID.fromString("3290390f-bc9a-4ead-930a-7ec92f738f92");
+        UUID newer=UUID.fromString("de054df7-f6d9-45bc-9035-c95a90fb58fb");
+        long now=1000000L,due=now+600000L;
+        check(RoutineReminder.arm(reminder,route,1,generation,due,now,false)==null,"denied notification cannot arm reminder");
+        check(RoutineReminder.arm(reminder,route,1,generation,now,now,true)==null
+            &&RoutineReminder.arm(reminder,route,1,generation,now+RoutineReminder.MAX_AHEAD_MS+1,now,true)==null
+            &&RoutineReminder.arm(reminder,route,1,generation,Long.MAX_VALUE,Long.MAX_VALUE-1,true)==null,
+            "reject past, overly distant and overflow prone reminder times");
+        RoutineReminder armed=RoutineReminder.arm(reminder,route,1,generation,due,now,true);
+        check(armed!=null&&armed.state==RoutineReminder.State.ARMED,"explicit future reminder arms model only");
+        check(armed.claim(reminder,generation,route,1,due-1,true)==armed,"early event does not claim");
+        check(armed.claim(reminder,newer,route,1,due,true)==armed
+            &&armed.claim(newer,generation,route,1,due,true)==armed,"stale or mismatched event ignored");
+        check(armed.claim(reminder,generation,route,2,due,true).state==RoutineReminder.State.CANCELLED,
+            "edited route generation invalidates delivery");
+        check(armed.claim(reminder,generation,route,1,due,false).state==RoutineReminder.State.SUPPRESSED,
+            "permission or channel disabled at delivery suppresses reminder");
+        check(armed.claim(reminder,generation,route,1,due+RoutineReminder.GRACE_MS,true).state==RoutineReminder.State.EXPIRED,
+            "very late reminder expires rather than posting");
+        RoutineReminder claimed=armed.claim(reminder,generation,route,1,due,true);
+        check(claimed.state==RoutineReminder.State.CLAIMED&&claimed.canPost(generation,route,1,due,true),
+            "matching due reminder claims exactly once before a post");
+        check(claimed.claim(reminder,generation,route,1,due,true)==claimed
+            &&!claimed.canPost(newer,route,1,due,true)&&!claimed.canPost(generation,route,2,due,true)
+            &&!claimed.canPost(generation,route,1,due,false),"stale, changed or denied claim cannot post");
+        RoutineReminder restored=RoutineReminder.restore(claimed.encode(),route,1);
+        check(restored!=null&&restored.state==RoutineReminder.State.CLAIMED
+            &&restored.claim(reminder,generation,route,1,due,true)==restored
+            &&!restored.canPost(generation,route,1,due,true)&&restored.recordPost(generation,true)==restored,
+            "reloaded claim has no live post permit and cannot duplicate delivery");
+        RoutineReminder posted=claimed.recordPost(generation,true);
+        check(posted.state==RoutineReminder.State.POST_REQUESTED&&!posted.canPost(generation,route,1,due,true)
+            &&posted.recordPost(generation,true)==posted,"posted status is terminal and not confirmed visible");
+        check(claimed.recordPost(generation,false).state==RoutineReminder.State.SUPPRESSED
+            &&claimed.recordPost(newer,true)==claimed,"failed or stale post completion is harmless");
+        RoutineReminder cancelled=claimed.cancel();
+        check(!cancelled.canPost(generation,route,1,due,true)
+            &&cancelled.claim(reminder,generation,route,1,due,true)==cancelled,"cancel before post prevents delivery");
+        check(armed.reschedule(route,1,generation,due+1,now,true)==null
+            &&armed.reschedule(route,2,newer,due+1,now,true)==null
+            &&armed.reschedule(route,1,newer,due+1,now,false)==null,"reschedule requires matching route, permission and fresh token");
+        RoutineReminder scheduled=armed.reschedule(route,1,newer,due+1,now,true);
+        check(scheduled!=null&&scheduled.claim(reminder,generation,route,1,due+1,true)==scheduled,
+            "rescheduling rejects old alarm");
+        check(RoutineReminder.restore(armed.encode(),route,2)==null
+            &&RoutineReminder.restore(armed.encode(),newer,1)==null
+            &&RoutineReminder.restore("2"+armed.encode().substring(1),route,1)==null
+            &&RoutineReminder.restore(armed.encode()+"|approval",route,1)==null,
+            "codec rejects stale route, version and extraneous fields");
+        java.time.ZoneId zone=java.time.ZoneId.of("America/New_York");
+        java.time.LocalDateTime gap=java.time.LocalDateTime.of(2026,3,8,2,30),fold=java.time.LocalDateTime.of(2026,11,1,1,30);
+        check(RoutineReminder.resolveLocalTime(gap,zone,null)==null
+            &&RoutineReminder.resolveLocalTime(fold,zone,null)==null,"DST gap and ambiguous fold require a valid explicit choice");
+        Long early=RoutineReminder.resolveLocalTime(fold,zone,java.time.ZoneOffset.ofHours(-4));
+        Long late=RoutineReminder.resolveLocalTime(fold,zone,java.time.ZoneOffset.ofHours(-5));
+        check(early!=null&&late!=null&&late-early==3600000L
+            &&RoutineReminder.resolveLocalTime(fold,zone,java.time.ZoneOffset.UTC)==null,"explicit offset preserves intended UTC instant");
     }
     static double contrast(int a,int b){double x=lum(a),y=lum(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05);}
     static double lum(int value){return .2126*linear((value>>16)&255)+.7152*linear((value>>8)&255)+.0722*linear(value&255);}

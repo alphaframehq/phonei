@@ -10,7 +10,7 @@ compile(){
   else javac -source 8 -target 8 "$@"; fi
 }
 base=src/com/phonei/app
-compile -encoding UTF-8 -d "$out/tests" "$base"/{Command,LanguageEngine,PreferenceProfile,WakeFeatures,WakeLaunchPolicy,LocalLexicon,GlobalCommands,RouteBook,WorkflowSession,DeviceHandoff,ResearchPage,ResearchResponse,ResearchAddressPolicy,GatewaySession,ActionApproval,RequestRouter,UiDesign,PageTrail}.java CommandTest.java SourceCheckTest.java GatewaySessionTest.java tests/wake/WakeStreamTest.java tests/reader/ResearchResponseTest.java tests/reader/ResearchAddressPolicyTest.java
+compile -encoding UTF-8 -d "$out/tests" "$base"/{Command,LanguageEngine,PreferenceProfile,WakeFeatures,WakeLaunchPolicy,LocalLexicon,GlobalCommands,RouteBook,WorkflowSession,RoutineReminder,DeviceHandoff,ResearchPage,ResearchResponse,ResearchAddressPolicy,GatewaySession,ActionApproval,RequestRouter,UiDesign,PageTrail}.java CommandTest.java SourceCheckTest.java GatewaySessionTest.java tests/wake/WakeStreamTest.java tests/reader/ResearchResponseTest.java tests/reader/ResearchAddressPolicyTest.java
 java -cp "$out/tests" com.phonei.app.CommandTest
 java -cp "$out/tests" com.phonei.app.SourceCheckTest
 java -cp "$out/tests" com.phonei.app.WakeStreamTest

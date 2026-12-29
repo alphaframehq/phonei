@@ -28,6 +28,8 @@ The earlier implementation-prompt document remains historical research. Privileg
 
 - Next batch: explicit 1–10 number-word timer parsing, foreground routine checkpoint and explicit recovery review, initial reader DNS-candidate screening, paired Unicode-aware sensitive-text guards on client and server, and [planned admin/VPS architecture](ADMIN-PANEL-PLAN.md). Recovery is wired without automatic replay; recreation and physical interruption tests are pending for this batch. The DNS-to-socket transport gate and admin implementation remain pending. Keep `main` source-only; no release package or deployment follows from these changes.
 
+- Third wave stages [explicit upstream provider protocol profiles](../backend/README.md#provider-protocol-profiles-explicit-operator-choice) and a [notification-only reminder model](OFFLINE-ROUTINES.md#notification-only-reminder-foundation-not-yet-available-in-the-app). These are offline/tested foundations; no provider credentials, live hosting or actual notification scheduling are included.
+
 ## Upcoming delivery sequence
 
 | Batch | Work and acceptance criteria |
