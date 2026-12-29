@@ -75,7 +75,10 @@ final class WorkspaceScreen {
                         step.addView(number,new LinearLayout.LayoutParams(a.dp(30),a.dp(30)));
                         TextView detail=a.txt(targets[i].trim(),14,a.fg);detail.setPaddingRelative(a.dp(10),0,0,0);step.addView(detail,new LinearLayout.LayoutParams(0,-2,1));routine.addView(step);
                     }
-                    a.gap(routine,14);a.fullButton(routine,a.tr("Review routine","रूटीन देखें"),true,v->a.prepareDraft(name));a.content.addView(routine);a.gap(a.content,12);
+                    a.gap(routine,14);
+                    a.fullButton(routine,a.tr("Review routine","रूटीन देखें"),true,v->a.prepareDraft(name));
+                    a.fullButton(routine,a.tr("Edit steps","चरण बदलें"),false,v->a.editRouteDialog(name));
+                    a.content.addView(routine);a.gap(a.content,12);
                 }
                 a.fullButton(a.content,a.tr("Manage learned routes","सीखी रूटीन प्रबंधित करें"),false,v->a.go("actions"));
                 break;

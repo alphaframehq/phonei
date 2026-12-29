@@ -24,6 +24,7 @@ public final class SourceCheckTest {
         check(plan("focus modes",false,routes,true,false).route==RequestRouter.Route.SUGGESTION_REVIEW,"fuzzy route review only");
         check(plan("focus modes",true,routes,false,true).route==RequestRouter.Route.CLOUD_ANALYSIS,"shared fuzzy alias safe");
         check(plan("focus mode",false,routes,true,false).steps.size()==2,"ordered typed routine");
+        checkRouteEditing();
         Command weather=Command.parse("Weather");
         Command lookUp=Command.parse("Search for parks & cafés #nearby");
         Command map=Command.parse("Map नई दिल्ली & आस-पास");
@@ -134,6 +135,42 @@ public final class SourceCheckTest {
             for(UiDesign.Tone tone:UiDesign.Tone.values())check(contrast(d.tint(tone),d.wash(tone))>=4.5,"tone contrast "+tone);
         }
         System.out.println(count+" routing, approval, handoff, navigation, layout and contrast assertions passed");
+    }
+    static void checkRouteEditing(){
+        Map<String,String> routes=new LinkedHashMap<>();
+        String before="Open Wi-Fi settings; Open calculator";
+        String after="abre los ajustes\nOpen camera";
+        check(RouteBook.write(routes,"Focus Setup",null,before)==RouteBook.WriteResult.SAVED
+            && before.equals(routes.get("focus setup")),"create routine saves normalized phrase and original steps");
+        check(RouteBook.write(routes," FOCUS   SETUP ",null,after)==RouteBook.WriteResult.DUPLICATE
+            && before.equals(routes.get("focus setup")),"teach does not silently overwrite a saved phrase");
+        check(RouteBook.write(routes,"Open calculator",null,before)==RouteBook.WriteResult.INVALID
+            && routes.size()==1,"built-in command cannot become a routine phrase");
+        for(String unsafe:Arrays.asList("Call 1234567890","Open camera;","something unknown","Open camera; Open camera; Open camera; Open camera; Open camera; Open camera")){
+            check(RouteBook.write(routes,"focus setup",before,unsafe)==RouteBook.WriteResult.INVALID
+                && before.equals(routes.get("focus setup")),"invalid edit leaves original steps unchanged");
+        }
+        check(RouteBook.write(routes,"focus setup",before,before)==RouteBook.WriteResult.UNCHANGED,
+            "identical save does not rewrite the routine");
+        check(RouteBook.write(routes,"focus setup",before,after)==RouteBook.WriteResult.SAVED,
+            "explicit edit saves an ordered multilingual replacement");
+        RequestRouter.Decision reviewed=plan("Focus setup",false,routes,true,false);
+        check(reviewed.route==RequestRouter.Route.ROUTINE_REVIEW && !reviewed.directAction
+            && reviewed.steps.size()==2 && reviewed.steps.get(0).kind==Command.Kind.SETTINGS
+            && reviewed.steps.get(1).kind==Command.Kind.CAMERA
+            && !ActionApproval.canRemember(reviewed.steps.get(0),reviewed.directAction,true),
+            "edited routine enters ordered offline review without reusable approvals");
+        check(plan("Focus setup",true,routes,false,true).route==RequestRouter.Route.CLOUD_ANALYSIS,
+            "edited phrase cannot run when received as shared content");
+        check(RouteBook.write(routes,"focus setup",before,"Open calculator")==RouteBook.WriteResult.STALE
+            && after.equals(routes.get("focus setup")),"stale editor cannot overwrite the latest version");
+        check(RouteBook.write(routes,"deleted routine",before,after)==RouteBook.WriteResult.STALE
+            && !routes.containsKey("deleted routine"),"stale editor cannot recreate a deleted route");
+        for(int i=0;i<99;i++)routes.put("saved route "+i,"Open calculator");
+        check(RouteBook.write(routes,"extra route",null,before)==RouteBook.WriteResult.FULL
+            && routes.size()==100,"route limit rejects new records");
+        check(RouteBook.write(routes,"focus setup",after,before)==RouteBook.WriteResult.SAVED
+            && routes.size()==100,"editing an existing route works at capacity");
     }
     static double contrast(int a,int b){double x=lum(a),y=lum(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05);}
     static double lum(int value){return .2126*linear((value>>16)&255)+.7152*linear((value>>8)&255)+.0722*linear(value&255);}

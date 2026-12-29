@@ -711,7 +711,8 @@ public class MainActivity extends Activity {
                 row(tr("Action approvals","कार्रवाई की अनुमतियाँ"),tr("Review saved approvals","सहेजी अनुमतियाँ देखें"),()->go("approvals"));
                 row(tr("Teach a command","कमांड सिखाएँ"),tr("Create an offline alias for a supported action","समर्थित कार्रवाई का ऑफ़लाइन नाम बनाएँ"),()->teachDialog());
                 for(Map.Entry<String,String> e:store.routes().entrySet()){
-                    String key=e.getKey();row(key,e.getValue(),()->dialogBuilder().setTitle(key).setMessage(tr("Delete this learned route?","यह सीखा कमांड हटाएँ?")).setNegativeButton(tr("Cancel","रद्द"),null).setPositiveButton(tr("Delete","हटाएँ"),(d,w)->{store.removeRoute(key);section("actions");}).show());
+                    String key=e.getKey();
+                    row(key,e.getValue(),()->manageRouteDialog(key));
                 }
                 break;
             case "browser":
@@ -798,16 +799,64 @@ public class MainActivity extends Activity {
             store.set("server",url);devToken=temp;dialog.dismiss();section("ai");
         }));dialog.show();
     }
-    void teachDialog(){
+    private void manageRouteDialog(String name){
+        activeDialog=dialogBuilder().setTitle(name).setItems(new String[]{
+            tr("Edit steps","चरण बदलें"),tr("Delete","हटाएँ")
+        },(d,choice)->{
+            if(choice==0){editRouteDialog(name);return;}
+            activeDialog=dialogBuilder().setTitle(name)
+                .setMessage(tr("Delete this learned route?","यह सीखा कमांड हटाएँ?"))
+                .setNegativeButton(tr("Cancel","रद्द"),null)
+                .setPositiveButton(tr("Delete","हटाएँ"),(confirm,button)->{store.removeRoute(name);section("actions");})
+                .create();
+            activeDialog.show();
+        }).setNegativeButton(tr("Cancel","रद्द"),null).create();
+        activeDialog.show();
+    }
+    void teachDialog(){routeEditor(null,null);}
+    void editRouteDialog(String name){
+        if(workflow!=null&&!workflow.done()){
+            Toast.makeText(this,tr("Finish or cancel your active routine first.","पहले सक्रिय रूटीन पूरी करें या रद्द करें।"),Toast.LENGTH_LONG).show();
+            return;
+        }
+        String existing=store.routes().get(name);
+        if(existing!=null)routeEditor(name,existing);
+    }
+    private void routeEditor(String savedName,String existing){
+        boolean editing=savedName!=null;
         LinearLayout box=vertical();box.setPadding(dp(20),dp(6),dp(20),dp(12));
-        EditText alias=new EditText(this);alias.setHint(tr("New phrase","नया वाक्य"));box.addView(alias);
-        EditText target=new EditText(this);target.setHint("Open Wi-Fi settings; Open calculator");target.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE);target.setMaxLines(5);box.addView(target);
+        EditText alias=new EditText(this);alias.setSingleLine(true);alias.setHint(tr("New phrase","नया वाक्य"));
+        if(editing)label(box,savedName,16,fg);else box.addView(alias);
+        EditText target=new EditText(this);target.setHint("Open Wi-Fi settings; Open calculator");
+        target.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        target.setMaxLines(5);
+        if(editing)target.setText(existing);
+        box.addView(target);
         label(box,tr("Teach up to five known safe commands separated by semicolons or new lines. Each step requires review and result confirmation.","पाँच सुरक्षित कमांड तक सिखाएँ। हर चरण और परिणाम की पुष्टि आवश्यक है।"),13,muted);
-        AlertDialog dialog=dialogBuilder().setTitle(tr("Teach Phonei","Phonei को सिखाएँ")).setView(box).setNegativeButton(tr("Cancel","रद्द"),null).setPositiveButton(tr("Save","सहेजें"),null).create();
+        AlertDialog dialog=dialogBuilder()
+            .setTitle(editing?tr("Edit routine steps","रूटीन के चरण बदलें"):tr("Teach Phonei","Phonei को सिखाएँ"))
+            .setView(box).setNegativeButton(tr("Cancel","रद्द"),null).setPositiveButton(tr("Save","सहेजें"),null).create();
+        activeDialog=dialog;
         dialog.setOnShowListener(d->dialog.getButton(-1).setOnClickListener(v->{
-            String name=alias.getText().toString(),command=target.getText().toString();
-            if(!store.teach(name,command)){target.setError(tr("Use a unique phrase and an existing safe command.","नया वाक्य और सुरक्षित कमांड चुनें।"));return;}
-            dialog.dismiss();if(WorkspaceScreen.isWorkspace(page))go(page);else section(page);
+            String name=editing?savedName:alias.getText().toString();
+            String command=target.getText().toString().trim();
+            RouteBook.WriteResult result=store.saveRoute(name,existing,command);
+            switch(result){
+                case INVALID:
+                    if(!editing && !RouteBook.validName(name)){
+                        alias.setError(tr("Use a new phrase, not a built-in command.","बिल्ट-इन कमांड के बजाय नया वाक्य लिखें।"));return;
+                    }
+                    target.setError(tr("Enter one to five supported safe commands.","एक से पाँच समर्थित सुरक्षित कमांड लिखें।"));return;
+                case DUPLICATE:
+                    alias.setError(tr("That phrase is saved. Use Edit steps to change it.","यह वाक्य सहेजा है। बदलने के लिए चरण बदलें चुनें।"));return;
+                case FULL:
+                    alias.setError(tr("You can save up to 100 phrases.","आप 100 वाक्य तक सहेज सकते हैं।"));return;
+                case STALE:
+                    dialog.getButton(-1).setEnabled(false);
+                    target.setError(tr("This routine changed. Cancel and reopen it.","यह रूटीन बदली है। रद्द करके फिर खोलें।"));return;
+                default:
+                    dialog.dismiss();displayPage(page);
+            }
         }));dialog.show();
     }
     void history(){

@@ -60,13 +60,15 @@ final class LocalStore {
         }catch(JSONException ignored){}
         return result;
     }
-    boolean teach(String name,String target){
-        if(!RouteBook.validAlias(name,target))return false;
-        Map<String,String> routes=routes();
-        if(routes.size()>=100&&!routes.containsKey(Command.normalize(name)))return false;
-        routes.put(Command.normalize(name),target);JSONObject feedback=feedback();feedback.remove(Command.normalize(name));set("routineFeedback",feedback.toString());
-        set("routes",new JSONObject(routes).toString());
-        return true;
+    RouteBook.WriteResult saveRoute(String name,String expected,String target){
+        Map<String,String> records=routes();
+        RouteBook.WriteResult result=RouteBook.write(records,name,expected,target);
+        if(result==RouteBook.WriteResult.SAVED){
+            JSONObject stats=feedback();stats.remove(Command.normalize(name));
+            prefs.edit().putString("routes",new JSONObject(records).toString())
+                .putString("routineFeedback",stats.toString()).apply();
+        }
+        return result;
     }
     void removeRoute(String name){Map<String,String> r=routes();r.remove(name);set("routes",new JSONObject(r).toString());JSONObject feedback=feedback();feedback.remove(name);set("routineFeedback",feedback.toString());}
     JSONArray history(){try{return new JSONArray(str("history","[]"));}catch(JSONException ex){return new JSONArray();}}
