@@ -485,25 +485,34 @@ def handler_for(access_token, provider, budget, *, sessions=None,
                 error = {401: "Access denied", 409: "Duplicate request", 429: "Usage limit reached"}
                 self.reply(status, {"error": error[status]})
                 return
-            try:
-                if streaming:
+            if streaming:
+                try:
                     self.stream_reply(selection,text,language,request_id)
-                    return
+                except ProviderError as exc:
+                    status, message = public_error(exc)
+                    self.reply(status, {"error": message})
+                finally:
+                    sessions.release_stream(lease)
+                return
+
+            # The nonstream provider slot protects actual work, not the
+            # downstream socket write. Materialize the bounded response while
+            # holding capacity, release exactly once, and only then expose
+            # completion to the client. The durable reservation is retained.
+            status = 200
+            try:
                 if role == "localize":
                     chunk = validate_localization(text, language)
                     answer = validate_translations(provider.localize(chunk,language),chunk)
                 else:
                     answer = provider.complete(role, text, language)
                 data = encode_success(request_id, answer, 32000 if role=="localize" else 12000)
-                self.reply_bytes(200, data)
             except ProviderError as exc:
                 status, message = public_error(exc)
-                self.reply(status, {"error": message})
+                data = json.dumps({"error": message}, ensure_ascii=False).encode("utf-8")
             finally:
-                if streaming:
-                    sessions.release_stream(lease)
-                else:
-                    release()
+                release()
+            self.reply_bytes(status, data)
 
     return Handler
 

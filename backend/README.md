@@ -63,6 +63,12 @@ The store retains only a token digest, its expiration and installation ID, plus
 current-day quota metadata. It contains no prompts, responses, history,
 IP addresses or provider keys. In-flight concurrency remains process-local,
 and a multi-host deployment needs a shared quota/abuse-control design.
+Nonstream requests hold a provider-concurrency slot through response validation
+and bounded serialization, then release it exactly once before socket writing.
+The reservation remains counted, including failures or uncertain spend. This
+prevents a just-completed response from transiently blocking the next call;
+connection/write capacity is a separate gateway/edge limit. Streaming keeps its
+lease until completion, cancellation or downstream closure.
 
 Implementation references: [Python secure token generation](https://docs.python.org/3.12/library/secrets.html)
 and [SQLite transaction semantics](https://sqlite.org/lang_transaction.html).
