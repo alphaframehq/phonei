@@ -72,7 +72,7 @@ public final class PhoneiSmoke extends Instrumentation {
     }
 
     private void setIntelligenceMode(String visibleLabel){
-        tap("Settings");tapWithScroll("AI & offline");
+        tap("Settings");tapWithBackScroll("AI & offline");
         tap("Intelligence mode");tap(visibleLabel);
         expect("Offline skills");
         tap("Back");tap("Back");expect("Send ↑");

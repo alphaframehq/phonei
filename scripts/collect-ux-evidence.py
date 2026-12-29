@@ -23,7 +23,7 @@ CAPABILITY_OUTCOMES = {"CAPABILITY_NO_SERVICE", "CAPABILITY_LEGACY_UNKNOWN", "CA
 UX_SHOTS = {"home", "home-device-target", "device", "device-tools", "research", "research-dialog", "automation",
             "settings", "settings-privacy", "approval", "ai-setup", "conversation-return"}
 VOICE_SHOTS = {"voice-unavailable", "trained-entry", "permission-dialog", "denied", "grant-no-auto-arm",
-               "active", "stopped", "resumed-no-rearm", "capture-unavailable"}
+               "active", "stopped", "background-before", "resumed-no-rearm", "capture-unavailable", "background-retry-unavailable"}
 OUTCOMES = {"NOT_REQUESTED", "NO_ON_DEVICE_SERVICE", "DENIAL_VERIFIED",
             "ONE_TIME_VERIFIED_CAPTURE_NOT_OBSERVED", "ONE_TIME_AND_STOP_VERIFIED",
             "ONE_TIME_STOP_BACKGROUND_VERIFIED"} | CAPABILITY_OUTCOMES
@@ -64,7 +64,7 @@ def main(profile, sdk, log, destination):
     destination = pathlib.Path(destination) / profile
     destination.mkdir(parents=True, exist_ok=False)
     allowed = (UX_SHOTS | EXPANDED_SHOTS if profile.startswith("expanded-") else UX_SHOTS) if profile in UX else (CAPABILITY_SHOTS if profile in CAPABILITY else ASSISTANT_SHOTS if profile in ASSISTANT else BACKGROUND_SHOTS if profile in BACKGROUND else VOICE_SHOTS)
-    shots, config, targets, passed, capability, assistant, background = set(), None, [], None, None, None, None
+    shots, config, targets, passed, capability, assistant, background, reentry = set(), None, [], None, None, None, None, None
     for line in pathlib.Path(log).read_text(encoding="utf-8", errors="replace").splitlines():
         if line.startswith("PHONEI_QA_SCREEN "):
             name = line.removeprefix("PHONEI_QA_SCREEN ").strip()
@@ -118,6 +118,17 @@ def main(profile, sdk, log, destination):
             if obj.get("startOutcome") not in outcomes or (obj.get("backgroundService"), obj.get("stop")) not in outcomes[obj["startOutcome"]] or obj.get("physicalWakeAccuracy") != "NOT_TESTED":
                 raise ValueError("unexpected background evidence")
             background = {k: obj[k] for k in ("profile", "sdk", "startOutcome", "backgroundService", "stop", "physicalWakeAccuracy")}
+        if line.startswith("PHONEI_QA_DRAFT_REENTRY "):
+            obj = json.loads(line.removeprefix("PHONEI_QA_DRAFT_REENTRY "))
+            if profile != "voice-once" or obj.get("profile") != profile or obj.get("sdk") != int(sdk) or reentry is not None:
+                raise ValueError("incorrect draft reentry provenance")
+            if not all(isinstance(obj.get(k), bool) for k in ("beforeExact", "launcherObserved", "afterExact", "sameProcess")):
+                raise ValueError("invalid draft reentry booleans")
+            if not all(isinstance(obj.get(k), str) and re.fullmatch(r"[0-9]+(?: [0-9]+)*", obj[k]) for k in ("beforePid", "afterPid")):
+                raise ValueError("invalid own PID evidence")
+            if obj["sameProcess"] != (obj["beforePid"] == obj["afterPid"]):
+                raise ValueError("inconsistent process evidence")
+            reentry = {k: obj[k] for k in ("profile", "sdk", "beforeExact", "launcherObserved", "afterExact", "sameProcess", "beforePid", "afterPid")}
         if line.startswith("PHONEI_QA_PASS "):
             match = re.fullmatch(r"PHONEI_QA_PASS profile=([a-z-]+) screenshots=(\d+) voice=([A-Z_]+)", line)
             if not match or match[1] != profile or match[3] not in OUTCOMES:
@@ -133,7 +144,7 @@ def main(profile, sdk, log, destination):
             temporary.unlink(missing_ok=True)
     metadata = {"profile": profile, "sdk": int(sdk), "configuration": config,
                 "targets": targets, "screenshots": sorted(shots), "outcome": passed,
-                "capability": capability, "assistant": assistant, "backgroundWake": background}
+                "capability": capability, "assistant": assistant, "backgroundWake": background, "draftReentry": reentry}
     (destination / "metadata.json").write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
     if passed:
         if len(shots) != passed["screenshots"]:
@@ -158,6 +169,10 @@ def main(profile, sdk, log, destination):
             raise ValueError("unexpected deny outcome")
         if profile == "voice-once" and passed["voice"] == "DENIAL_VERIFIED":
             raise ValueError("unexpected one-time outcome")
+        if profile == "voice-once" and passed["voice"] == "ONE_TIME_STOP_BACKGROUND_VERIFIED":
+            required = {profile+"-"+slug+".png" for slug in ("trained-entry","permission-dialog","grant-no-auto-arm","active","stopped","background-before","resumed-no-rearm")}
+            if reentry is None or not all(reentry[k] for k in ("beforeExact","launcherObserved","afterExact")) or not required.issubset(shots):
+                raise ValueError("background phrase profile lacks exact draft and actual launcher evidence")
 
 
 if __name__ == "__main__":
