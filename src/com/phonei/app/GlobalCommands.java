@@ -10,16 +10,47 @@ import java.util.regex.Pattern;
 /** Built-in locale modules produce the same typed actions used by the review flow. */
 final class GlobalCommands {
     private static final String SEP = Command.SEP;
+    // Fixed, grammatical singular/plural timer phrases; one through ten only.
+    private static final class SpokenTimer {
+        private final Pattern one;
+        private final Pattern plural;
+        private final String[] pluralWords;
+
+        SpokenTimer(String onePattern,String pluralPrefix,String pluralSuffix,String... words) {
+            if(words.length!=9)throw new IllegalArgumentException("Expected words two through ten");
+            one=Pattern.compile(onePattern);
+            plural=Pattern.compile(pluralPrefix+"("+String.join("|",words)+")"+pluralSuffix);
+            pluralWords=words;
+        }
+
+        int minutes(String normalized) {
+            if(one.matcher(normalized).matches())return 1;
+            Matcher match=plural.matcher(normalized);
+            if(match.matches()){
+                for(int i=0;i<pluralWords.length;i++)if(pluralWords[i].equals(match.group(1)))return i+2;
+            }
+            return 0;
+        }
+    }
+
     private static final class Module {
         final String language;
         final Map<String, Command.Kind> controls = new LinkedHashMap<>();
         final Pattern timer;
         final Pattern search;
         final Pattern map;
+        final SpokenTimer spokenTimer;
 
         Module(String language, String calculator, String camera, String settings,
                String wifi, String weather, String cancel, String timer, String search, String map) {
+            this(language,calculator,camera,settings,wifi,weather,cancel,timer,search,map,null);
+        }
+
+        Module(String language, String calculator, String camera, String settings,
+               String wifi, String weather, String cancel, String timer, String search, String map,
+               SpokenTimer spokenTimer) {
             this.language = language;
+            this.spokenTimer=spokenTimer;
             add(calculator, Command.Kind.CALCULATOR);
             add(camera, Command.Kind.CAMERA);
             add(settings, Command.Kind.SETTINGS);
@@ -45,6 +76,10 @@ final class GlobalCommands {
                 if (minutes > 0 && minutes <= 180) return new Command(Command.Kind.TIMER, minutes);
                 return null;
             }
+            if(spokenTimer!=null){
+                int minutes=spokenTimer.minutes(normalized);
+                if(minutes>0)return new Command(Command.Kind.TIMER,minutes);
+            }
             Command command = matchQuery(search, raw, Command.Kind.SEARCH);
             return command == null ? matchQuery(map, raw, Command.Kind.MAP) : command;
         }
@@ -67,16 +102,22 @@ final class GlobalCommands {
     private static final Module[] MODULES = {
         new Module("es", "abre la calculadora|abrir calculadora", "abre la cámara|abrir cámara",
             "abre los ajustes|abrir ajustes", "abre los ajustes de wifi|ajustes de wifi", "el tiempo|abre el tiempo", "cancelar",
-            "temporizador (?:de )?([0-9]{1,3}) minutos?", "(?:busca|buscar)" + SEP + "(.{1,400})", "mapa" + SEP + "de" + SEP + "(.{1,300})"),
+            "temporizador (?:de )?([0-9]{1,3}) minutos?", "(?:busca|buscar)" + SEP + "(.{1,400})", "mapa" + SEP + "de" + SEP + "(.{1,300})",
+            new SpokenTimer("temporizador (?:de )?un minuto","temporizador (?:de )?"," minutos",
+                "dos","tres","cuatro","cinco","seis","siete","ocho","nueve","diez")),
         new Module("fr", "ouvre la calculatrice|ouvrir la calculatrice", "ouvre l’appareil photo|ouvre l'appareil photo",
             "ouvre les paramètres", "ouvre les paramètres wi-fi|paramètres wi-fi", "la météo|ouvre la météo", "annuler",
-            "minuteur (?:de )?([0-9]{1,3}) minutes?", "(?:recherche|cherche)" + SEP + "(.{1,400})", "carte" + SEP + "de" + SEP + "(.{1,300})"),
+            "minuteur (?:de )?([0-9]{1,3}) minutes?", "(?:recherche|cherche)" + SEP + "(.{1,400})", "carte" + SEP + "de" + SEP + "(.{1,300})",
+            new SpokenTimer("minuteur (?:d['’])?une minute","minuteur (?:de )?"," minutes",
+                "deux","trois","quatre","cinq","six","sept","huit","neuf","dix")),
         new Module("de", "öffne den taschenrechner", "öffne die kamera",
             "öffne die einstellungen", "öffne die wlan-einstellungen|wlan-einstellungen", "wetter|öffne das wetter", "abbrechen",
             "timer (?:für )?([0-9]{1,3}) minuten?", "suche" + SEP + "(?:nach(?:" + SEP + "|$))?+(.{1,400})", "karte" + SEP + "von" + SEP + "(.{1,300})"),
         new Module("pt", "abra a calculadora|abrir a calculadora", "abra a câmera|abra a câmara",
             "abra as configurações|abra as definições", "abra as configurações de wi-fi|configurações de wi-fi", "previsão do tempo", "cancele",
-            "temporizador (?:de )?([0-9]{1,3}) minutos?", "(?:pesquise" + SEP + "(?:por(?:" + SEP + "|$))?+|busque" + SEP + ")(.{1,400})", "mapa" + SEP + "para" + SEP + "(.{1,300})"),
+            "temporizador (?:de )?([0-9]{1,3}) minutos?", "(?:pesquise" + SEP + "(?:por(?:" + SEP + "|$))?+|busque" + SEP + ")(.{1,400})", "mapa" + SEP + "para" + SEP + "(.{1,300})",
+            new SpokenTimer("temporizador (?:de )?um minuto","temporizador (?:de )?"," minutos",
+                "dois","três","quatro","cinco","seis","sete","oito","nove","dez")),
         new Module("ar", "افتح الآلة الحاسبة|افتح الحاسبة", "افتح الكاميرا",
             "افتح الإعدادات", "افتح إعدادات الواي فاي", "الطقس|اعرض الطقس", "إلغاء",
             "مؤقت (?:لمدة )?([0-9]{1,3}) (?:دقائق|دقيقة)", "ابحث" + SEP + "عن" + SEP + "(.{1,400})", "خريطة" + SEP + "(.{1,300})"),
