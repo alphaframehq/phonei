@@ -1,7 +1,8 @@
 import json
+import socket
 import threading
 import unittest
-from http.client import HTTPConnection
+from http.client import HTTPConnection, HTTPResponse
 from http.server import ThreadingHTTPServer
 from uuid import uuid4
 from server import Budget, CompatibleProvider, InputError, ProviderError, handler_for, validate_request, CATALOG, LANGUAGE_NAMES, validate_translations
@@ -63,6 +64,51 @@ class GatewayTest(unittest.TestCase):
         p=self.payload();p["url"]="https://example.com";self.assertEqual(self.request(body=p)[0],400)
         self.assertEqual(self.request(raw="broken")[0],400)
         self.assertEqual(self.request(body=self.payload("x"*2200))[0],400)
+    def test_reject_ambiguous_transfer_encoding_and_content_type_before_quota(self):
+        payload = self.payload()
+        raw = json.dumps(payload).encode("utf-8")
+        authorization = "Authorization: Bearer " + TOKEN
+        length = "Content-Length: " + str(len(raw))
+        content_type = "Content-Type: application/json"
+
+        def send(headers):
+            request = "\r\n".join(["POST /v1/ai/respond HTTP/1.1",
+                                  "Host: localhost", authorization, length, *headers]) + "\r\n\r\n"
+            with socket.create_connection(("127.0.0.1", self.server.server_port), timeout=4) as con:
+                con.sendall(request.encode("ascii") + raw)
+                response = HTTPResponse(con)
+                try:
+                    response.begin()
+                    return response.status, json.loads(response.read())
+                finally:
+                    response.close()
+
+        expected = (415, {"error":"Expected JSON with Content-Length"})
+        for headers in (
+            (),
+            ("Content-Type:",),
+            ("Content-Type: text/plain",),
+            (content_type, "Content-Type: text/plain"),
+            (content_type, content_type),
+            (content_type, "Transfer-Encoding:"),
+            (content_type, "Transfer-Encoding: identity"),
+            (content_type, "Transfer-Encoding: chunked"),
+            (content_type, "Transfer-Encoding:", "Transfer-Encoding: chunked"),
+        ):
+            with self.subTest(headers=headers):
+                self.assertEqual(send(headers), expected)
+        self.assertEqual(send((content_type, length))[0], 400)
+        self.assertEqual(send((content_type, authorization))[0], 401)
+        self.assertEqual(self.fake.calls, [])
+        # Same request ID remains available, and the full allowance is intact.
+        status, body = send(("Content-Type: Application/JSON; charset=UTF-8",))
+        self.assertEqual(status, 200)
+        self.assertEqual(body["request_id"], payload["request_id"])
+        self.assertEqual(self.request()[0], 200)
+        self.assertEqual(self.request()[0], 200)
+        self.assertEqual(self.request()[0], 429)
+        self.assertEqual(len(self.fake.calls), 3)
+
     def test_duplicate_and_limit(self):
         p=self.payload()
         self.assertEqual(self.request(body=p)[0],200)

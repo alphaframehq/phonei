@@ -21,7 +21,7 @@ Run: `python3 backend/server.py`. Use an HTTPS reverse proxy pointing to 127.0.0
 
 Run tests: `cd backend && python3 -m unittest -v`.
 
-The gateway rejects unknown fields, sensitive-pattern matches, oversized inputs, duplicate IDs and over-budget requests before inference. Provider redirects are disabled. It sends only one approved prompt and returns text. Tests inject a fake provider; they do not contact a billed provider. Provider selection, retention/terms, actual response validation, latency and price need a credentialed smoke test. Neither mode is a public production auth or billing system. Before a public release, add enrollment and abuse controls, cross-host rate limiting, report handling, audit monitoring and TLS verification. Restrict staging access to trusted testers.
+The gateway requires exactly one application/json Content-Type and one Content-Length. Any Transfer-Encoding header (including empty or duplicate) and duplicate Content-Type headers are rejected before reading a body or reserving inference. The gateway rejects unknown fields, sensitive-pattern matches, oversized inputs, duplicate IDs and over-budget requests before inference. Provider redirects are disabled. It sends only one approved prompt and returns text. Tests inject a fake provider; they do not contact a billed provider. Provider selection, retention/terms, actual response validation, latency and price need a credentialed smoke test. Neither mode is a public production auth or billing system. Before a public release, add enrollment and abuse controls, cross-host rate limiting, report handling, audit monitoring and TLS verification. Restrict staging access to trusted testers.
 
 ## Revocable installation sessions (opt-in staging)
 

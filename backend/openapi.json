@@ -156,7 +156,7 @@
             }
           },
           "415": {
-            "description": "Expected application/json and Content-Length; transfer encoding is not accepted.",
+            "description": "Exactly one application/json Content-Type is required; any Transfer-Encoding header presence or duplicate Content-Type is rejected. Missing or duplicate Content-Length is handled separately as 400.",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/NoStore"
@@ -338,7 +338,7 @@
             }
           },
           "415": {
-            "description": "Expected application/json and Content-Length; transfer encoding is not accepted.",
+            "description": "Exactly one application/json Content-Type is required; any Transfer-Encoding header presence or duplicate Content-Type is rejected. Missing or duplicate Content-Length is handled separately as 400.",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/NoStore"
@@ -520,7 +520,7 @@
             }
           },
           "415": {
-            "description": "Expected application/json and Content-Length; transfer encoding is not accepted.",
+            "description": "Exactly one application/json Content-Type is required; any Transfer-Encoding header presence or duplicate Content-Type is rejected. Missing or duplicate Content-Length is handled separately as 400.",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/NoStore"
@@ -702,7 +702,7 @@
             }
           },
           "415": {
-            "description": "Expected application/json and Content-Length; transfer encoding is not accepted.",
+            "description": "Exactly one application/json Content-Type is required; any Transfer-Encoding header presence or duplicate Content-Type is rejected. Missing or duplicate Content-Length is handled separately as 400.",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/NoStore"
