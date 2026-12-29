@@ -1,62 +1,95 @@
 package com.phonei.app;
 
 import java.util.*;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
 /** Device-only language preference, script detection, and locale mapping. No network. */
 final class LanguageEngine {
     static final String[] CODES={"Auto","English","Hindi","Hinglish","bn","mr","gu","ta","te","kn","ml","pa","ur","or","as","es","fr","de","pt","ar","id","ja"};
     static final String[] NAMES={"Auto","English","हिन्दी · Hindi","Hinglish","বাংলা · Bengali","मराठी · Marathi","ગુજરાતી · Gujarati","தமிழ் · Tamil","తెలుగు · Telugu","ಕನ್ನಡ · Kannada","മലയാളം · Malayalam","ਪੰਜਾਬੀ · Punjabi","اردو · Urdu","ଓଡ଼ିଆ · Odia","অসমীয়া · Assamese","Español","Français","Deutsch","Português","العربية","Bahasa Indonesia","日本語"};
     static final Set<String> ROMAN_HINDI=new HashSet<>(Arrays.asList("karo","kholo","lagao","baje","chahiye","kaise","kya","mera","meri","mujhe","hai","hain","batao","dikhao","krna","krdo","karna","aaj","kal","abhi","samay","subah","shaam","ruko","liye","mein","nahi","sakta"));
+    private static final Set<String> ENGLISH_WORDS=new HashSet<>(Arrays.asList(
+        "the","a","an","is","are","can","could","please","open","set","show","what","how","why",
+        "for","you","my","me","with","tell","and","weather","timer","alarm","search","explain","help",
+        "read","would","this","that","where"));
+    private static final Pattern WORD=Pattern.compile("[\\p{L}\\p{M}]+");
     static String canonical(String value){
         if(value==null)return "Auto";
-        for(String c:CODES)if(c.equalsIgnoreCase(value))return c;
-        if(value.equalsIgnoreCase("en"))return "English";
-        if(value.equalsIgnoreCase("hi"))return "Hindi";
+        String candidate=value.trim();
+        if(candidate.length()>128)return "Auto";
+        if(candidate.indexOf('-')>=0){
+            try{
+                candidate=new Locale.Builder().setLanguageTag(candidate).build().getLanguage();
+            }catch(IllformedLocaleException e){return "Auto";}
+        }
+        if(candidate.equalsIgnoreCase("en"))return "English";
+        if(candidate.equalsIgnoreCase("hi"))return "Hindi";
+        if(candidate.equalsIgnoreCase("in"))return "id"; // Legacy JDK alias for Indonesian.
+        for(String c:CODES)if(c.equalsIgnoreCase(candidate))return c;
         return "Auto";
     }
     static boolean builtIn(String code){return code.equals("English")||code.equals("Hindi")||code.equals("Hinglish");}
     static String name(String code){int n=Arrays.asList(CODES).indexOf(canonical(code));return NAMES[n];}
     static String detect(String raw,String fallback){
-        if(raw==null||raw.trim().isEmpty())return canonical(fallback);
-        String sample = raw.trim();
-        String commandText = sample.replaceFirst("(?i)^(?:hey phonei|हे फोनी)[, ]+","");
-        GlobalCommands.Match command = GlobalCommands.match(Command.normalize(sample), commandText);
-        if (command != null && !command.language.equals("Auto")) return command.language;
-        String[] codes={"Hindi","bn","gu","ta","te","kn","ml","pa","ur","or"};
-        int[] counts=new int[codes.length];int latin=0;
-        for(int i=0;i<raw.length();i++){
-            char c=raw.charAt(i);
-            if(!Character.isLetter(c))continue;
-            if(c>=0x0900&&c<=0x097f)counts[0]++;
-            else if(c>=0x0980&&c<=0x09ff)counts[1]++;
-            else if(c>=0x0a80&&c<=0x0aff)counts[2]++;
-            else if(c>=0x0b80&&c<=0x0bff)counts[3]++;
-            else if(c>=0x0c00&&c<=0x0c7f)counts[4]++;
-            else if(c>=0x0c80&&c<=0x0cff)counts[5]++;
-            else if(c>=0x0d00&&c<=0x0d7f)counts[6]++;
-            else if(c>=0x0a00&&c<=0x0a7f)counts[7]++;
-            else if(c>=0x0600&&c<=0x06ff)counts[8]++;
-            else if(c>=0x0b00&&c<=0x0b7f)counts[9]++;
-            else if(c<128)latin++;
+        String preferred=canonical(fallback);
+        String sample=Command.commandText(raw);
+        if(sample.isEmpty())return preferred;
+        GlobalCommands.Match command=GlobalCommands.match(Command.normalizeText(sample), sample);
+        if(command!=null)return command.languageFor(preferred);
+
+        String[] codes={"Hindi","bn","gu","ta","te","kn","ml","pa","ur","or","ja"};
+        int[] counts=new int[codes.length];int latin=0,kana=0,han=0;
+        for(int i=0;i<sample.length();){
+            int cp=sample.codePointAt(i);i+=Character.charCount(cp);
+            if(!Character.isLetter(cp))continue;
+            switch(Character.UnicodeScript.of(cp)){
+                case DEVANAGARI:counts[0]++;break;
+                case BENGALI:counts[1]++;break;
+                case GUJARATI:counts[2]++;break;
+                case TAMIL:counts[3]++;break;
+                case TELUGU:counts[4]++;break;
+                case KANNADA:counts[5]++;break;
+                case MALAYALAM:counts[6]++;break;
+                case GURMUKHI:counts[7]++;break;
+                case ARABIC:counts[8]++;break;
+                case ORIYA:counts[9]++;break;
+                case HIRAGANA:case KATAKANA:kana++;break;
+                case HAN:han++;break;
+                case LATIN:latin++;break;
+                default:break;
+            }
         }
-        int top=-1;for(int j=0;j<counts.length;j++)if(counts[j]>0&&(top<0||counts[j]>counts[top]))top=j;
-        if(top>=0&&counts[top]>=2){
-            if(top==0&&(raw.matches("(?s).*(मराठी|आहे|आणि|करा|उघडा|मला|तुम्ही|वाजता).*")||"mr".equals(fallback)))return "mr";
-            if(top==1&&(raw.matches("(?s).*[ৰৱ].*")||"as".equals(fallback)))return "as";
-            // Arabic script is shared: do not infer Urdu unless preference or common Urdu words establish it.
-            if(top==8&&!("ur".equals(fallback)||raw.matches("(?s).*(ہے|ہیں|کریں|کھولیں|مجھے).*")))return "Auto";
+        // Han by itself is shared; even mixed text needs real kana evidence.
+        if(kana>0&&kana+han>=2&&kana+han>=latin)counts[10]=kana+han;
+        int top=-1,highest=0,second=0;
+        for(int n=0;n<counts.length;n++){
+            if(counts[n]>highest){second=highest;highest=counts[n];top=n;}
+            else if(counts[n]>second)second=counts[n];
+        }
+        if(highest>=2){
+            if(highest==second)return "Auto";
+            if(top==0&&(sample.matches("(?s).*(मराठी|आहे|आणि|करा|उघडा|मला|तुम्ही|वाजता).*")||"mr".equals(preferred)))return "mr";
+            if(top==1&&(sample.matches("(?s).*[ৰৱ].*")||"as".equals(preferred)))return "as";
+            // Arabic script alone cannot pick Arabic vs Urdu (or an unsupported language).
+            if(top==8){
+                if(sample.matches("(?s).*(ہے|ہیں|کریں|کھولیں|مجھے).*"))return "ur";
+                return "ar".equals(preferred)||"ur".equals(preferred)?preferred:"Auto";
+            }
             return codes[top];
         }
         int hints=0,english=0;
-        Set<String> englishWords=new HashSet<>(Arrays.asList("the","a","an","is","are","can","could","please","open","set","show","what","how","why","for","you","my","me","with","tell","and","weather","timer","alarm","search","explain","help","read","would","this","that","where"));
-        for(String w:raw.toLowerCase(Locale.ROOT).split("[^a-z]+")){
-            if(ROMAN_HINDI.contains(w))hints++;
-            if(englishWords.contains(w))english++;
+        Matcher words=WORD.matcher(sample.toLowerCase(Locale.ROOT));
+        while(words.find()){
+            String word=words.group();
+            if(ROMAN_HINDI.contains(word))hints++;
+            if(ENGLISH_WORDS.contains(word))english++;
         }
-        if(hints>=2||hints==1&&"Hinglish".equals(fallback))return "Hinglish";
+        if(hints>=2||hints==1&&"Hinglish".equals(preferred))return "Hinglish";
         if(latin>=4&&hints==0&&english>=1)return "English";
-        return canonical(fallback);
+        return preferred;
     }
-    static String device(){String c=canonical(Locale.getDefault().getLanguage());return c.equals("Auto")?"English":c;}
+    static String device(){String c=canonical(Locale.getDefault().toLanguageTag());return c.equals("Auto")?"English":c;}
     static Locale locale(String code){
         switch(canonical(code)){
             case "Hindi":case "Hinglish":return Locale.forLanguageTag("hi-IN");
@@ -68,7 +101,7 @@ final class LanguageEngine {
             case "ar": return Locale.forLanguageTag("ar-SA");
             case "id": return Locale.forLanguageTag("id-ID");
             case "ja": return Locale.forLanguageTag("ja-JP");
-            default:return Locale.forLanguageTag(code+"-IN");
+            default:return Locale.forLanguageTag(canonical(code)+"-IN");
         }
     }
     static String speechTag(String code){return locale(code).toLanguageTag();}

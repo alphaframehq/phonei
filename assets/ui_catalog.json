@@ -1,5 +1,5 @@
 {
-  "version": "50b187d305baa737",
+  "version": "4310e46f578dd38a",
   "chunks": [
     {
       "8ff25d03a130418e": " local commands, ",
@@ -76,12 +76,15 @@
       "524d560f76d4c403": "Downloading language pack…",
       "055d1f402bddab67": "Edit a sample alarm time",
       "f03cd5204bc578e7": "Edit a sample duration",
+      "00ff4b80edefe51d": "Edit routine steps",
+      "5595dfb265e0153b": "Edit steps",
       "c1fac1ad65bc30a1": "English fallback",
-      "26a4a9e932ab670d": "Enter a search topic",
-      "6005a176702c61a3": "Enter a valid value",
-      "29415a5850c536a7": "Fetch plain text on this phone. The website sees your connection; no cloud AI request is made. No login, scripts or redirected pages."
+      "26a4a9e932ab670d": "Enter a search topic"
     },
     {
+      "6005a176702c61a3": "Enter a valid value",
+      "609ce4994e36b921": "Enter one to five supported safe commands.",
+      "29415a5850c536a7": "Fetch plain text on this phone. The website sees your connection; no cloud AI request is made. No login, scripts or redirected pages.",
       "7fcce81a960e31e5": "Find a place",
       "5b0c35dfc9797dcd": "Finish or cancel your active routine first.",
       "f33ed4bd7cdad6d6": "Foreground voice session",
@@ -96,12 +99,12 @@
       "1448337c6a637aea": "Intelligence router",
       "067af59f25e19cb1": "Keep chat history on this device",
       "03ccd687bd8a8231": "Language & appearance",
-      "9c6e476e3a26ac3e": "Language pack download failed. Existing translations were not changed.",
-      "9bcecf99a98f8272": "Language pack saved for offline use.",
-      "c5d66f1b2f3ea79c": "Language, appearance and theme",
-      "129acc0db205f774": "Learn language and frequent safe actions locally. No raw text or usage upload. Turning off clears learned preferences."
+      "9c6e476e3a26ac3e": "Language pack download failed. Existing translations were not changed."
     },
     {
+      "9bcecf99a98f8272": "Language pack saved for offline use.",
+      "c5d66f1b2f3ea79c": "Language, appearance and theme",
+      "129acc0db205f774": "Learn language and frequent safe actions locally. No raw text or usage upload. Turning off clears learned preferences.",
       "eca2a774d638ac45": "Learned routes and confirmations",
       "20f6dd533032c599": "Learning locally",
       "dbcd5e7bb7a0f538": "Light",
@@ -116,12 +119,12 @@
       "c123c75c576768d8": "Look up a place in your maps app",
       "11eff35d14be30d5": "Manage learned routes",
       "7543388cae93f43c": "Manage microphone access in Android",
-      "dae8ccf0bf6a182f": "Memory & learning",
-      "99af6606ff9d6cd5": "Menu",
-      "642ec591f32ec2af": "Microphone active",
-      "9d4bcf955238429c": "Microphone unavailable. Type a command."
+      "dae8ccf0bf6a182f": "Memory & learning"
     },
     {
+      "99af6606ff9d6cd5": "Menu",
+      "642ec591f32ec2af": "Microphone active",
+      "9d4bcf955238429c": "Microphone unavailable. Type a command.",
       "567f75a84fabc77d": "Microphone, voice and wake test",
       "db18382a249e0206": "New chat",
       "0252a416b0bb1f15": "New phrase",
@@ -136,12 +139,12 @@
       "2d8cb05b1389c092": "Not available on this device. Typing remains available.",
       "f0b8b724232a0e53": "Not sent.",
       "d5266f582d192224": "Off deletes saved chats. No automatic backup or upload.",
-      "792e8eee8e539601": "Offline commands",
-      "83b0e134df0b2951": "On-device recognizer available",
-      "4f4f33296cac363a": "On-device speech unavailable. Type your command.",
-      "2fdf30231ae41755": "One-shot foreground wake phrase test"
+      "792e8eee8e539601": "Offline commands"
     },
     {
+      "83b0e134df0b2951": "On-device recognizer available",
+      "4f4f33296cac363a": "On-device speech unavailable. Type your command.",
+      "2fdf30231ae41755": "One-shot foreground wake phrase test",
       "1ca96894e7a0b6c7": "Only fixed public UI labels will be translated. No chats or phone data. This uses AI provider quota; download once and cache on the phone.",
       "e5873ce91659d283": "Open Android Bluetooth settings",
       "d2adc3fc7c604de0": "Open Android Wi-Fi settings",
@@ -156,12 +159,12 @@
       "88cdb56256a6cd7d": "Open device workspace",
       "8985a0088ec50fd0": "Open dialer for ",
       "bd322ac7f01ec8f7": "Open display settings",
-      "0aa909bf1c78e6ca": "Open link once",
-      "10d47e4fdd392bae": "Open map for ",
-      "67dfaffdc734c14e": "Open on the web?",
-      "08a11170d2ba1647": "Open research workspace"
+      "0aa909bf1c78e6ca": "Open link once"
     },
     {
+      "10d47e4fdd392bae": "Open map for ",
+      "67dfaffdc734c14e": "Open on the web?",
+      "08a11170d2ba1647": "Open research workspace",
       "db5983ee2bdb6f6b": "Open sound settings",
       "67a0d2e0dab41fca": "Open source",
       "7125d9071bf8d000": "Open storage settings",
@@ -176,12 +179,12 @@
       "af3aa35744c26de8": "Permissions & privacy",
       "e415dd75bfddc6d8": "Phone-side search, map and weather handoffs. Static public HTTPS pages can be previewed on your device. No hidden login or automatic cloud upload.",
       "39ea40d5daad2a42": "Phone-side web and research",
-      "ffd3ed9836a16b71": "Phonei engines",
-      "fff8508ab2f25c94": "Phonei notifications",
-      "942c20016daec540": "Place or address",
-      "cf854fbef26f14bd": "Prepare search"
+      "ffd3ed9836a16b71": "Phonei engines"
     },
     {
+      "fff8508ab2f25c94": "Phonei notifications",
+      "942c20016daec540": "Place or address",
+      "cf854fbef26f14bd": "Prepare search",
       "58fceb24dad3bf63": "Preview SMS to ",
       "2eb200ea1dd9af0c": "Preview shows the first 12,000 characters.",
       "338cc560ba290148": "Private phone command",
@@ -196,12 +199,12 @@
       "5fa7aac5375c5815": "Ready",
       "87fcf0a4a4a5818a": "Ready for the next recording?",
       "5f2b4645401ff893": "Record three samples of Hey Phonei",
-      "43226bf039e77004": "Remove voice feature samples from this device",
-      "95e154398a4bc009": "Replace",
-      "f6357b8da6a4a3d6": "Replace current draft?",
-      "8b2ce44fa082c7b1": "Replace your draft with the page excerpt for analysis?"
+      "43226bf039e77004": "Remove voice feature samples from this device"
     },
     {
+      "95e154398a4bc009": "Replace",
+      "f6357b8da6a4a3d6": "Replace current draft?",
+      "8b2ce44fa082c7b1": "Replace your draft with the page excerpt for analysis?",
       "49ec22e2a984e30b": "Request handed to Android. Check the other app.",
       "5d95b1278a628f8a": "Research anything",
       "519b15a8f7632391": "Reset learned preferences",
@@ -216,12 +219,12 @@
       "c6847a4b8d9995c4": "Revoke all",
       "f85757d81d658acc": "Revoke all action approvals",
       "f14ae8be0bd89965": "Revoke all action approvals?",
-      "fd03eaba4c15bd34": "Routine finished. You confirmed all results.",
-      "f3baf6ff9c2f741d": "Routine stopped when the app was recreated. Start it again when ready.",
-      "3bba933f93b2b339": "Routine stopped. No further steps will run.",
-      "3acde0d57c448857": "Sample saved"
+      "fd03eaba4c15bd34": "Routine finished. You confirmed all results."
     },
     {
+      "f3baf6ff9c2f741d": "Routine stopped when the app was recreated. Start it again when ready.",
+      "3bba933f93b2b339": "Routine stopped. No further steps will run.",
+      "3acde0d57c448857": "Sample saved",
       "5b216d6a514e907c": "Samples do not match closely enough. Train again.",
       "1509f561f2416598": "Save",
       "97cf4e8986a1a26d": "Save and open",
@@ -236,12 +239,12 @@
       "477fa53d9ae5f016": "Send once",
       "cf44f017b47a9280": "Send to cloud AI?",
       "bbc88634834fe2ca": "Send ↑",
-      "9c8c1f93562676fe": "Set alarm for ",
-      "74a883a037bc227f": "Settings",
-      "74a81ccf76a9a392": "Shared text · analysis only",
-      "a79fc9ee4e721975": "Shared text · review before analysis (max 2,000 characters)"
+      "9c8c1f93562676fe": "Set alarm for "
     },
     {
+      "74a883a037bc227f": "Settings",
+      "74a81ccf76a9a392": "Shared text · analysis only",
+      "a79fc9ee4e721975": "Shared text · review before analysis (max 2,000 characters)",
       "b58705eb840bf959": "Similar learned route",
       "69374e08a5e47828": "Smart Auto",
       "46124e023603420f": "Sound",
@@ -256,17 +259,18 @@
       "1a4f630ac1b69fd0": "Stopped",
       "a69c4dece144a46e": "Storage",
       "6725e7bbcd28f3a8": "System",
-      "28c83220eb3316b6": "System settings",
-      "c9dd42f1a022a79d": "Tap wake training again after granting microphone access.",
-      "0daa0aaa84bc1ae0": "Teach Phonei",
-      "4c282cc0004d981e": "Teach a command"
+      "28c83220eb3316b6": "System settings"
     },
     {
+      "c9dd42f1a022a79d": "Tap wake training again after granting microphone access.",
+      "0daa0aaa84bc1ae0": "Teach Phonei",
+      "4c282cc0004d981e": "Teach a command",
       "b38e99410ba18fb6": "Teach and edit offline routines",
       "dc467510ad19c613": "Teach and review offline routines",
       "68596f68897d4462": "Teach up to five known safe commands separated by semicolons or new lines. Each step requires review and result confirmation.",
       "401cce5d17459f13": "Test foreground wake word",
       "75e06603f535ea15": "Text to send",
+      "c4717f040d44c6c5": "That phrase is saved. Use Edit steps to change it.",
       "de2cafdb06b9e4cb": "The server may use an external AI provider. Review the text to send and the server address.",
       "6f82b3e9106ac6ad": "The suggested command will not run until you send and review it.",
       "efb52e7172b77731": "Theme",
@@ -275,33 +279,34 @@
       "c9339e34a0ffdac3": "This file type cannot be previewed as page text.",
       "92accd97d9f313de": "This page exceeds the on-device reader limit.",
       "3f3ba6e766e0e188": "This page redirects. You can open the source with your browser.",
-      "48a2287852404be2": "This request contains potentially sensitive information. It was not sent to AI.",
+      "48a2287852404be2": "This request contains potentially sensitive information. It was not sent to AI."
+    },
+    {
+      "44c9ca63f035d2e8": "This routine changed. Cancel and reopen it.",
       "6da6530a0728728e": "This session",
       "ea347f6347f933ee": "This step is pending. Review it again or cancel the routine.",
       "e0ee6267c5d52c83": "Three voice feature samples saved",
-      "cdeec2b374c18dd4": "Timer"
-    },
-    {
+      "cdeec2b374c18dd4": "Timer",
       "753be4078958ea06": "Timer: ",
       "ea93d6a262ecb87a": "Tools",
       "94e23c924bd959eb": "Train Hey Phonei?",
       "ced6e28d11dfac92": "Train personal wake word",
       "52ed9f6875878d90": "Transcript will appear here",
       "0b29767902cd8e60": "UI language pack",
-      "41cb1289f73ffd23": "Use a unique phrase and an existing safe command.",
+      "dc3865c963978503": "Use a new phrase, not a built-in command.",
       "957812f86d5cb952": "Use first 2,000",
       "61f01dec23836d14": "Use page text",
       "114a73bb44bd361e": "Use selected text",
       "40b2e9d32f9441a3": "Use this saved route? Review before running.",
       "01a943e316621354": "Use up to 400 characters",
-      "8413f6c3768c2a7c": "Use your own Phonei HTTPS server. This temporary token is never stored. Do not enter a provider API key.",
+      "8413f6c3768c2a7c": "Use your own Phonei HTTPS server. This temporary token is never stored. Do not enter a provider API key."
+    },
+    {
       "5cb12c9108011ff0": "Uses installed non-network TTS voices when available.",
       "072303eacb559054": "View or revoke saved approvals",
       "288a3a9ebb4ac5ca": "Voice & wake word",
       "7e1d07e5a89cfe2e": "Voice language",
-      "8b285318b3d99cbc": "Voice service unavailable."
-    },
-    {
+      "8b285318b3d99cbc": "Voice service unavailable.",
       "c99e38a56b0ef6d7": "Voice unavailable or unclear. Try typing.",
       "aa51e8af39763779": "Volume and sound settings",
       "3e8e428ddc9a2699": "Wake listening ended. Tap to retry.",
@@ -314,6 +319,9 @@
       "3c418889218a9098": "Where to?",
       "337253f2e8d4d14a": "Wi-Fi",
       "08b041935798fbf6": "You",
+      "f72c72464f208a2a": "You can save up to 100 phrases."
+    },
+    {
       "ee5ef73aae180f3e": "Your data",
       "493faf44c2ca2ff2": "Your learned offline routine is ready. Review each step and confirm its result.",
       "d0e6b1b047456419": "Your offline routines",

@@ -4,14 +4,14 @@ This guide describes the Android development source, not a store release. The la
 
 ## First use
 
-1. Open Phonei. In the composer, type `Open calculator`, `wifi ki settings kholo`, or `५ मिनट का टाइमर लगाओ`. Tap **Send ↑**, then read the review before allowing the handoff. Common offline phrases in supported languages do not need an AI server.
+1. Open Phonei. In the composer, type `Open calculator`, `wifi ki settings kholo`, or `५ मिनट का टाइमर लगाओ`. Tap **Send ↑**, then read the review before allowing the handoff. Common offline phrases in supported languages do not need an AI server. See [language examples and Auto behavior](LANGUAGE-AND-PREFERENCES.md).
 2. Open **Menu → Settings → Adaptive language** to set **App language** and **AI reply language** separately. Set **Voice language** in **Voice & wake word** if your device supports local recognition. English, Hindi and Hinglish UI are built in; other available UI packs need a configured gateway for the initial download. An installed matching pack can be used offline.
 3. Try the microphone only if you want to use voice. Grant access in Android when asked, review the transcript, and send it yourself. If the local speech service is unavailable or you decline access, type instead. The personal **Hey Phonei** experiment stores three acoustic feature samples locally and listens only during a foreground test. Follow the [training steps](FOREGROUND-WAKE.md). It is not always-on wake or speaker verification.
 
 ## What happens when you approve
 
 - **Allow once** applies to the current request. **Always allow → Save and open** appears for eligible direct, parameter-free commands, such as opening system settings. It saves only that action after a successful handoff. Remove it from **Settings → Permissions & privacy → Action approvals**. An Android microphone grant is separate and managed by Android.
-- **Automate my tasks → Teach a command** saves a local phrase and up to five supported steps. For example, teach `शुरू काम` with `Open Wi-Fi settings; abre los ajustes`. Review each step, check the result in the other app, then confirm or stop. A saved direct-action approval does not bypass routine review.
+- **Automate my tasks → Teach a command** saves a local phrase and up to five supported steps. For example, teach `शुरू काम` with `Open Wi-Fi settings; abre los ajustes`. Review each step, check the result in the other app, then confirm or stop. To change a saved route without running it, use **Edit steps**. See the [routine guide](OFFLINE-ROUTINES.md). A saved direct-action approval does not bypass routine review.
 - **Research anything → Read a public page** prepares a static public HTTPS page preview. After **Read once**, the site receives your phone connection, not a cloud AI request. Long-press the preview and choose **Use selected text** (up to 2,000 characters) to prepare an editable analysis draft. **Open source** is a separate handoff. Redirects, logins and scripts are not supported by the reader. See [preview limits and troubleshooting](RESEARCH-READER.md).
 - Phonei treats shared Android text and selected excerpts as analysis, not commands. With a staging server configured, review the draft and server in **Send to cloud AI?** before choosing **Send once**. The preview source stays on the phone for excerpt analysis. Leave sensitive text out of a cloud prompt.
 

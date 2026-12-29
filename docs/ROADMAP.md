@@ -24,7 +24,7 @@ The earlier implementation-prompt document remains historical research. Privileg
 ## Current integration checkpoint
 
 - The [navigation fix](https://github.com/alphaframehq/phonei/commit/dea0b8e242f7717f03cbdf3192fd2d101b3b707e) passed [all jobs](https://github.com/alphaframehq/phonei/actions/runs/52524951415), including four installed-app flows on both API 30 and API 36.
-- The current batch adds foreground wake audio-read handling, opt-in installation sessions and [strict reader decoding](RESEARCH-READER.md). These do not imply physical microphone verification, live provider readiness or an APK release. See [onboarding and client setup](GETTING-STARTED.md), the [wake verification note](FOREGROUND-WAKE.md) and [private session setup](../backend/README.md#revocable-installation-sessions-opt-in-staging).
+- The current batch adds foreground wake audio-read handling, opt-in installation sessions [strict reader decoding](RESEARCH-READER.md), [language routing refinements](LANGUAGE-AND-PREFERENCES.md) and an [offline routine editor](OFFLINE-ROUTINES.md). These do not imply physical microphone verification, live provider readiness or an APK release. See [onboarding and client setup](GETTING-STARTED.md), the [wake verification note](FOREGROUND-WAKE.md) and [private session setup](../backend/README.md#revocable-installation-sessions-opt-in-staging).
 
 ## Upcoming delivery sequence
 
@@ -34,7 +34,7 @@ The earlier implementation-prompt document remains historical research. Privileg
 | 2. Phone-side research | Validate page previews, source links, selected excerpts and per-request cloud review on Android. Expand permitted static page coverage using the phone connection. |
 | 3. AI gateway and sessions | Verify real English, Hindi and Hinglish responses. Validate opt-in per-install revocable sessions, durable quotas, token isolation and timeout handling on private HTTPS staging before public beta. |
 | 4. Voice and wake | Measure foreground wake accuracy, CPU, battery and on-device language availability. Evaluate Android assistant role and supported background modes after foreground verification. |
-| 5. Routines and recovery | Add routine editing, test runs and step recovery. Evaluate scoped approval for each new capability before adding triggers. |
+| 5. Routines and recovery | Verify local routine editing on hardware; add test runs and step recovery. Evaluate scoped approval for each new capability before adding triggers. |
 | 6. Offline intelligence | Evaluate model size, latency and memory tiers. Add versioned local expert packs with rollback and regression checks. |
 | 7. Collective learning and release | Validate separate opt-in, minimized feedback, rollout controls, cross-device testing and release signing. |
 
