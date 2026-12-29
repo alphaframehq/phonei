@@ -16,6 +16,7 @@ public class MainActivity extends Activity implements RecognitionListener {
     EditText input;
     TextView status;
     Button mic;
+    AlertDialog confirmation;
     boolean wake;
     SpeechRecognizer speech;
     LinearLayout column;
@@ -63,6 +64,7 @@ public class MainActivity extends Activity implements RecognitionListener {
         input.setHint("Type a command");
         input.setMaxLines(4);
         button("Review command",true,v->review());
+        button("Cancel command / रद्द करें",false,v->cancelCommand());
         if(Build.VERSION.SDK_INT>=31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(this)){
             mic=button("Speak offline",false,v->{
                 if(speech!=null){stop();status.setText("Stopped");return;}
@@ -83,6 +85,11 @@ public class MainActivity extends Activity implements RecognitionListener {
         for(String example:new String[]{"Subah 7 baje ka alarm lagao","५ मिनट का टाइमर लगाओ","Calculator kholo","Open Wi-Fi settings"})
             button(example,false,v->{stop(); input.setText(example);status.setText("Tap Review to check this command.");});
     }
+    void cancelCommand(){
+        stop();
+        input.setText("");
+        status.setText("Cancelled. No request sent. / अनुरोध रद्द हुआ।");
+    }
     void review(){
         stop();
         Command c=Command.parse(input.getText().toString());
@@ -91,23 +98,43 @@ public class MainActivity extends Activity implements RecognitionListener {
         switch(c.kind){
             case ALARM:
                 intent=new Intent(AlarmClock.ACTION_SET_ALARM).putExtra(AlarmClock.EXTRA_HOUR,c.value/60).putExtra(AlarmClock.EXTRA_MINUTES,c.value%60);
-                label=String.format(Locale.ROOT,"Set alarm for %02d:%02d?",c.value/60,c.value%60); break;
+                label=String.format(Locale.ROOT,"Set alarm / अलार्म लगाएँ · %02d:%02d (%d:%02d %s)?",
+                    c.value/60,c.value%60,(c.value/60+11)%12+1,c.value%60,c.value<720?"AM":"PM"); break;
             case TIMER:
                 intent=new Intent(AlarmClock.ACTION_SET_TIMER).putExtra(AlarmClock.EXTRA_LENGTH,c.value*60);
-                label="Start timer for "+c.value+" min?";break;
+                label="Start timer / टाइमर शुरू करें · "+c.value+" min?";break;
             case CALCULATOR:
                 intent=Intent.makeMainSelectorActivity(Intent.ACTION_MAIN,Intent.CATEGORY_APP_CALCULATOR);
-                label="Open calculator?";break;
+                label="Open calculator? / कैलकुलेटर खोलें?";break;
             case WIFI:
-                intent=new Intent(Settings.ACTION_WIFI_SETTINGS);label="Open Wi-Fi settings?";break;
-            case CANCEL: input.setText("");status.setText("Cancelled");return;
-            default: status.setText("Try an example below. For alarms, include AM or PM.");return;
+                intent=new Intent(Settings.ACTION_WIFI_SETTINGS);label="Open Wi-Fi settings? / वाई-फाई सेटिंग्स खोलें?";break;
+            case CANCEL: cancelCommand();return;
+            case ASK_PERIOD:
+                String time=String.format(Locale.ROOT,"%d:%02d",c.value/60,c.value%60);
+                status.setText("AM या PM? Add AM or PM, e.g. alarm "+time+" AM or alarm "+time+" PM.");
+                return;
+            case ASK_DURATION:
+                status.setText("कितने मिनट? Include units, e.g. timer 5 min (1–180 min).");return;
+            default: status.setText("एक कमांड लिखें। Try one example below. Timers accept 1–180 min.");return;
         }
-        new AlertDialog.Builder(this).setTitle(label).setNegativeButton("Cancel",null)
-            .setPositiveButton("Continue",(d,w)->{
-                if(getSystemService(KeyguardManager.class).isDeviceLocked()) return;
-                try {startActivity(intent);status.setText("Request handed to Android. Check the result in the other app.");}
-                catch(ActivityNotFoundException|SecurityException e){status.setText("No available app for this request.");}
+        confirmation=new AlertDialog.Builder(this).setTitle(label)
+            .setMessage(input.getText().toString())
+            .setNegativeButton("Cancel / रद्द",(d,w)->cancelCommand())
+            .setOnCancelListener(d->cancelCommand())
+            .setNeutralButton("Edit / बदलें",(d,w)->input.requestFocus())
+            .setPositiveButton("Confirm / हाँ",(d,w)->{
+                if(d!=confirmation) return;
+                confirmation=null;
+                if(getSystemService(KeyguardManager.class).isDeviceLocked()){
+                    status.setText("Device locked. Unlock and review again.");return;
+                }
+                try {
+                    startActivity(intent);
+                    input.setText("");
+                    status.setText("Request handed to Android. Check the result in the other app.");
+                } catch(ActivityNotFoundException|SecurityException e){
+                    status.setText("No available app for this request. Check installed apps or try again.");
+                }
             }).show();
     }
     public void onRequestPermissionsResult(int id,String[] names,int[] results){
@@ -128,7 +155,16 @@ public class MainActivity extends Activity implements RecognitionListener {
     void stop(){
         if(speech!=null){SpeechRecognizer old=speech;speech=null;old.destroy();mic.setText("Speak offline");}
     }
-    protected void onPause(){if(speech!=null)status.setText("Stopped");stop();super.onPause();}
+    protected void onPause(){
+        if(confirmation!=null){
+            confirmation.dismiss();
+            confirmation=null;
+            status.setText("Review again to continue. / फिर से जाँचें।");
+        }
+        if(speech!=null)status.setText("Stopped");
+        stop();
+        super.onPause();
+    }
     public void onResults(Bundle b){
         if(speech==null)return;
         ArrayList<String> words=b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
