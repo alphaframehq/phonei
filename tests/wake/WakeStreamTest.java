@@ -32,7 +32,18 @@ public final class WakeStreamTest {
             List<float[]> fresh=feed(stream,join(phrase,quiet),PARTIAL);
             check(fresh.size()==1&&Arrays.equals(fresh.get(0),partial.get(0)),"reset discards partial PCM");
         }
-        System.out.println(checks+" foreground wake stream checks passed");
+        check(WakeLaunchPolicy.entry(true,true)==WakeLaunchPolicy.Entry.TRAINED,"trained row uses acoustic wake");
+        check(WakeLaunchPolicy.entry(true,false)==WakeLaunchPolicy.Entry.SYSTEM_TEST,"untrained row uses one-shot test");
+        check(WakeLaunchPolicy.entry(false,true)==WakeLaunchPolicy.Entry.UNAVAILABLE,"no local recognizer, no wake entry");
+        check(WakeLaunchPolicy.visible(true,true,true,true),"unlocked interactive foreground Home accepted");
+        for(int missing=0;missing<4;missing++){
+            boolean[] state={true,true,true,true};
+            state[missing]=false;
+            check(!WakeLaunchPolicy.visible(state[0],state[1],state[2],state[3]),"blocked capture without foreground gate "+missing);
+            check(!WakeLaunchPolicy.transcribe(state[0],state[1],state[2],state[3]),"blocked asynchronous handoff without gate "+missing);
+        }
+        check(WakeLaunchPolicy.transcribe(true,true,true,true),"matching active candidate may start local transcription");
+        System.out.println(checks+" foreground wake stream and launch-policy checks passed");
     }
 
     private static List<float[]> scan(short[] pcm,int[] sizes){

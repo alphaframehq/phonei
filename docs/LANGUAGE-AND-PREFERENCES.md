@@ -28,6 +28,8 @@ The seven global command modules (Spanish, French, German, Portuguese, Arabic, I
 
 Search and map commands parse locally, but the resulting reviewed handoff may use a browser, another app, or the network. A supported fixed phrase can accept Unicode spaces, local decimal digits and normal sentence terminators, such as the Japanese full stop. Search/map payloads keep the entered wording, accents, case and internal spacing. Exact supported phrases are listed in the [command tests](../CommandTest.java) and [locale module](../src/com/phonei/app/GlobalCommands.java). A translated UI pack is separate from command coverage, and an unsupported or negated phrase does not match a fixed local command.
 
+Enter one action at a time. Explicitly separated search/map and other recognizable commands (for example, `Search cafés; open camera`) are rejected as an ambiguous local request rather than searching for or executing only part of it. Normal query punctuation and words are retained when they do not form multiple complete recognized commands. SMS text and URL arguments retain their own literal payloads.
+
 ## Auto language and privacy
 
 - A recognized phrase can establish the language of that request. A shared phrase such as “temporizador de 5 minutos” means the same timer action in Spanish or Portuguese. It does not establish a new language preference on its own. A matching language preference can guide language/voice selection without changing the action.

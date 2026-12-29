@@ -64,8 +64,11 @@ and [SQLite transaction semantics](https://sqlite.org/lang_transaction.html).
 ## Existing app/client contract
 
 1. The operator gives the tester the gateway HTTPS origin and an installation
-   token. In Android, enter both under **Settings → Intelligence router → Development AI server**. The app keeps the token in memory only, so
-   re-enter it after restarting the app. Never enter the model provider API key.
+   token. In Android, enter both under **Settings → Intelligence router → Development AI server** in the
+   **Development server** dialog. The app keeps the token in memory only, so
+   re-enter it after restarting the app. A changed HTTPS origin clears the old
+   token and requires a newly entered token; pending requests are cancelled on
+   saving gateway settings. Never enter the model provider API key.
 2. After user review and consent, call an existing `POST /v1/ai/respond`,
    `/v1/ai/route`, `/v1/ai/analyze` or `/v1/ai/localize` endpoint with
    `Authorization: Bearer <installation-token>` and JSON
