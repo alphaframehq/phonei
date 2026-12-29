@@ -38,6 +38,8 @@ This verifies supported media types/encodings, conflicting header fields, charse
 
 Implementation references: [Android HttpURLConnection](https://developer.android.com/reference/java/net/HttpURLConnection), [Android CharsetDecoder](https://developer.android.com/reference/java/nio/charset/CharsetDecoder), and [RFC 9110 representation metadata](https://www.rfc-editor.org/rfc/rfc9110.html#name-representation-metadata).
 
+See [installed-reader QA and offline package verification](RESEARCH-READER-QA.md) for the separate opt-in fixture test and reader SBOM verification. Live public fixture execution remains pending.
+
 ## Implemented transport and reproducible dependency staging
 
 - The reader uses the dedicated HTTPS client from `com.squareup.okhttp3:okhttp:4.12.1`. This version includes a certificate blocklist update and retains API 36 build compatibility. Lock file `deps/reader-lock.json` records the full POM graph and reviewed JAR SHA-256 pins. Metadata-only wrapper artifacts are distinguished from the four executable JVM jars. The newer Android 5.5.1 AAR requires compile SDK 37; this change does not migrate SDKs.

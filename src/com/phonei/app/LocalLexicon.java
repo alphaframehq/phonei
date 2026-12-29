@@ -2,20 +2,48 @@ package com.phonei.app;
 import java.util.*;
 /** Explicit conservative offline intents, never generated or executed by a model. */
 final class LocalLexicon {
-    private static final Map<String,Command.Kind> EXACT=new HashMap<>();
-    static {
-        add(Command.Kind.WIFI,"wifi ki settings kholo|वाई-फ़ाई सेटिंग्स खोलें|वाई-फाई सेटिंग्स खोलें");
-        add(Command.Kind.BLUETOOTH,"bluetooth ki settings kholo|ब्लूटूथ सेटिंग्स खोलें");
-        add(Command.Kind.SETTINGS,"phone settings kholo|फ़ोन की सेटिंग्स खोलें");
-        add(Command.Kind.CALCULATOR,"कैलकुलेटर खोलें|कॅल्क्युलेटर उघडा|ক্যালকুলেটর খুলুন|કેલ્ક્યુલેટર ખોલો|கால்குலேட்டரை திற|కాలిక్యులేటర్ తెరువు|ಕ್ಯಾಲ್ಕುಲೇಟರ್ ತೆರೆಯಿರಿ|കാൽക്കുലേറ്റർ തുറക്കൂ|ਕੈਲਕੁਲੇਟਰ ਖੋਲ੍ਹੋ|کیلکولیٹر کھولیں|କାଲକୁଲେଟର ଖୋଲନ୍ତୁ|কেলকুলেটৰ খোলক");
-        add(Command.Kind.CAMERA,"कैमरा खोलें|कॅमेरा उघडा|ক্যামেরা খুলুন|કેમેરા ખોલો|கேமராவை திற|కెమెరా తెరువు|ಕ್ಯಾಮೆರಾ ತೆರೆಯಿರಿ|ക്യാമറ തുറക്കൂ|ਕੈਮਰਾ ਖੋਲ੍ਹੋ|کیمرہ کھولیں|କ୍ୟାମେରା ଖୋଲନ୍ତୁ|কেমেৰা খোলক");
-        add(Command.Kind.SETTINGS,"सेटिंग्स खोलें|सेटिंग्ज उघडा|সেটিংস খুলুন|સેટિંગ્સ ખોલો|அமைப்புகளை திற|సెట్టింగ్స్ తెరువు|ಸೆಟ್ಟಿಂಗ್ಸ್ ತೆರೆಯಿರಿ|ക്രമീകരണങ്ങൾ തുറക്കൂ|ਸੈਟਿੰਗਾਂ ਖੋਲ੍ਹੋ|ترتیبات کھولیں|ସେଟିଂସ୍ ଖୋଲନ୍ତୁ|ছেটিংছ খোলক");
-        add(Command.Kind.WEATHER,"मौसम दिखाएँ|हवामान|আবহাওয়া|હવામાન|வானிலை|వాతావరణం|ಹವಾಮಾನ|കാലാവസ്ഥ|ਮੌਸਮ|موسم|ପାଣିପାଗ|বতৰ");
-        add(Command.Kind.CANCEL,"रद्द करें|रद्द करा|বাতিল|રદ કરો|ரத்து செய்|రద్దు చేయి|ರದ್ದುಮಾಡಿ|റദ്ദാക്കുക|ਰੱਦ ਕਰੋ|منسوخ کریں|ବାତିଲ କରନ୍ତୁ|বাতিল কৰক");
+    private static final class Entry {
+        final Command.Kind kind;
+        final String language;
+        Entry(Command.Kind kind,String language){this.kind=kind;this.language=language;}
     }
-    private static void add(Command.Kind kind,String phrases){for(String p:phrases.split("\\|"))EXACT.put(Command.normalize(p),kind);}
+    private static final Map<String,Entry> EXACT=new HashMap<>();
+    private static final String[] INDIAN={"Hindi","mr","bn","gu","ta","te","kn","ml","pa","ur","or","as"};
+    // Single words in shared scripts do not establish a language on their own.
+    private static final Set<String> AMBIGUOUS=new HashSet<>(Arrays.asList("हवामान","আবহাওয়া","موسم","বাতিল"));
+    static {
+        add(Command.Kind.WIFI,"Hinglish","wifi ki settings kholo");
+        add(Command.Kind.WIFI,"Hindi","वाई-फ़ाई सेटिंग्स खोलें|वाई-फाई सेटिंग्स खोलें");
+        add(Command.Kind.BLUETOOTH,"Hinglish","bluetooth ki settings kholo");
+        add(Command.Kind.BLUETOOTH,"Hindi","ब्लूटूथ सेटिंग्स खोलें");
+        add(Command.Kind.SETTINGS,"Hinglish","phone settings kholo");
+        add(Command.Kind.SETTINGS,"Hindi","फ़ोन की सेटिंग्स खोलें");
+        addIndian(Command.Kind.CALCULATOR,"कैलकुलेटर खोलें|कॅल्क्युलेटर उघडा|ক্যালকুলেটর খুলুন|કેલ્ક્યુલેટર ખોલો|கால்குலேட்டரை திற|కాలిక్యులేటర్ తెరువు|ಕ್ಯಾಲ್ಕುಲೇಟರ್ ತೆರೆಯಿರಿ|കാൽക്കുലേറ്റർ തുറക്കൂ|ਕੈਲਕੁਲੇਟਰ ਖੋਲ੍ਹੋ|کیلکولیٹر کھولیں|କାଲକୁଲେଟର ଖୋଲନ୍ତୁ|কেলকুলেটৰ খোলক");
+        addIndian(Command.Kind.CAMERA,"कैमरा खोलें|कॅमेरा उघडा|ক্যামেরা খুলুন|કેમેરા ખોલો|கேமராவை திற|కెమెరా తెరువు|ಕ್ಯಾಮೆರಾ ತೆರೆಯಿರಿ|ക്യാമറ തുറക്കൂ|ਕੈਮਰਾ ਖੋਲ੍ਹੋ|کیمرہ کھولیں|କ୍ୟାମେରା ଖୋଲନ୍ତୁ|কেমেৰা খোলক");
+        addIndian(Command.Kind.SETTINGS,"सेटिंग्स खोलें|सेटिंग्ज उघडा|সেটিংস খুলুন|સેટિંગ્સ ખોલો|அமைப்புகளை திற|సెట్టింగ్స్ తెరువు|ಸೆಟ್ಟಿಂಗ್ಸ್ ತೆರೆಯಿರಿ|ക്രമീകരണങ്ങൾ തുറക്കൂ|ਸੈਟਿੰਗਾਂ ਖੋਲ੍ਹੋ|ترتیبات کھولیں|ସେଟିଂସ୍ ଖୋଲନ୍ତୁ|ছেটিংছ খোলক");
+        addIndian(Command.Kind.WEATHER,"मौसम दिखाएँ|हवामान|আবহাওয়া|હવામાન|வானிலை|వాతావరణం|ಹವಾಮಾನ|കാലാവസ്ഥ|ਮੌਸਮ|موسم|ପାଣିପାଗ|বতৰ");
+        addIndian(Command.Kind.CANCEL,"रद्द करें|रद्द करा|বাতিল|રદ કરો|ரத்து செய்|రద్దు చేయి|ರದ್ದುಮಾಡಿ|റദ്ദാക്കുക|ਰੱਦ ਕਰੋ|منسوخ کریں|ବାତିଲ କରନ୍ତୁ|বাতিল কৰক");
+    }
+    private static void addIndian(Command.Kind kind,String phrases){
+        String[] values=phrases.split("\\|");
+        if(values.length!=INDIAN.length)throw new IllegalArgumentException("Locale lexicon size");
+        for(int i=0;i<values.length;i++)add(kind,AMBIGUOUS.contains(values[i])?"Auto":INDIAN[i],values[i]);
+    }
+    private static void add(Command.Kind kind,String language,String phrases){
+        for(String p:phrases.split("\\|")){
+            String key=Command.normalize(p);
+            Entry previous=EXACT.get(key);
+            String evidence=previous!=null&&(previous.kind!=kind||!previous.language.equals(language))?"Auto":language;
+            EXACT.put(key,new Entry(kind,evidence));
+        }
+    }
     static Command match(String normalized){
-        Command.Kind k=EXACT.get(normalized);
-        return k==null?null:new Command(k,0);
+        Entry entry=EXACT.get(normalized);
+        return entry==null?null:new Command(entry.kind,0);
+    }
+    static String languageFor(String normalized,String preferred){
+        Entry entry=EXACT.get(normalized);
+        if(entry==null)return null;
+        return "Auto".equals(preferred)?entry.language:preferred;
     }
 }

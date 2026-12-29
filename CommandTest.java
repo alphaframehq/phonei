@@ -81,6 +81,84 @@ public class CommandTest {
         check("வானிலை","WEATHER:0");
         check("ترتیبات کھولیں","SETTINGS:0");
         check("কেমেৰা খোলক","CAMERA:0");
+        String[][] nativeControls={
+            {"Hindi","कैलकुलेटर खोलें","कैमरा खोलें","सेटिंग्स खोलें"},
+            {"mr","कॅल्क्युलेटर उघडा","कॅमेरा उघडा","सेटिंग्ज उघडा"},
+            {"bn","ক্যালকুলেটর খুলুন","ক্যামেরা খুলুন","সেটিংস খুলুন"},
+            {"gu","કેલ્ક્યુલેટર ખોલો","કેમેરા ખોલો","સેટિંગ્સ ખોલો"},
+            {"ta","கால்குலேட்டரை திற","கேமராவை திற","அமைப்புகளை திற"},
+            {"te","కాలిక్యులేటర్ తెరువు","కెమెరా తెరువు","సెట్టింగ్స్ తెరువు"},
+            {"kn","ಕ್ಯಾಲ್ಕುಲೇಟರ್ ತೆರೆಯಿರಿ","ಕ್ಯಾಮೆರಾ ತೆರೆಯಿರಿ","ಸೆಟ್ಟಿಂಗ್ಸ್ ತೆರೆಯಿರಿ"},
+            {"ml","കാൽക്കുലേറ്റർ തുറക്കൂ","ക്യാമറ തുറക്കൂ","ക്രമീകരണങ്ങൾ തുറക്കൂ"},
+            {"pa","ਕੈਲਕੁਲੇਟਰ ਖੋਲ੍ਹੋ","ਕੈਮਰਾ ਖੋਲ੍ਹੋ","ਸੈਟਿੰਗਾਂ ਖੋਲ੍ਹੋ"},
+            {"ur","کیلکولیٹر کھولیں","کیمرہ کھولیں","ترتیبات کھولیں"},
+            {"or","କାଲକୁଲେଟର ଖୋଲନ୍ତୁ","କ୍ୟାମେରା ଖୋଲନ୍ତୁ","ସେଟିଂସ୍ ଖୋଲନ୍ତୁ"},
+            {"as","কেলকুলেটৰ খোলক","কেমেৰা খোলক","ছেটিংছ খোলক"}};
+        for(String[] nativeLocale:nativeControls){
+            check(nativeLocale[1],"CALCULATOR:0");
+            check(nativeLocale[2],"CAMERA:0");
+            check(nativeLocale[3],"SETTINGS:0");
+            for(int i=1;i<nativeLocale.length;i++)
+                if(!LanguageEngine.detect(nativeLocale[i],"Auto").equals(nativeLocale[0]))
+                    throw new AssertionError("exact native locale evidence");
+        }
+        String[][] nativeWeatherCancel={
+            {"Hindi","मौसम दिखाएँ","रद्द करें","Hindi","Hindi"},
+            {"mr","हवामान","रद्द करा","Auto","mr"},
+            {"bn","আবহাওয়া","বাতিল","Auto","Auto"},
+            {"gu","હવામાન","રદ કરો","gu","gu"},
+            {"ta","வானிலை","ரத்து செய்","ta","ta"},
+            {"te","వాతావరణం","రద్దు చేయి","te","te"},
+            {"kn","ಹವಾಮಾನ","ರದ್ದುಮಾಡಿ","kn","kn"},
+            {"ml","കാലാവസ്ഥ","റദ്ദാക്കുക","ml","ml"},
+            {"pa","ਮੌਸਮ","ਰੱਦ ਕਰੋ","pa","pa"},
+            {"ur","موسم","منسوخ کریں","Auto","ur"},
+            {"or","ପାଣିପାଗ","ବାତିଲ କରନ୍ତୁ","or","or"},
+            {"as","বতৰ","বাতিল কৰক","as","as"}};
+        for(String[] sample:nativeWeatherCancel){
+            check(sample[1],"WEATHER:0");
+            check(sample[2],"CANCEL:0");
+            if(!LanguageEngine.detect(sample[1],"Auto").equals(sample[3])
+                || !LanguageEngine.detect(sample[2],"Auto").equals(sample[4]))
+                throw new AssertionError("native exact weather/cancel phrase parity");
+        }
+        for(String[] sample:new String[][]{
+            {"wifi ki settings kholo","WIFI:0","Hinglish"},
+            {"वाई-फ़ाई सेटिंग्स खोलें","WIFI:0","Hindi"},
+            {"वाई-फाई सेटिंग्स खोलें","WIFI:0","Hindi"},
+            {"bluetooth ki settings kholo","BLUETOOTH:0","Hinglish"},
+            {"ब्लूटूथ सेटिंग्स खोलें","BLUETOOTH:0","Hindi"},
+            {"phone settings kholo","SETTINGS:0","Hinglish"},
+            {"फ़ोन की सेटिंग्स खोलें","SETTINGS:0","Hindi"}}){
+            check(sample[0],sample[1]);
+            if(!LanguageEngine.detect(sample[0],"Auto").equals(sample[2]))
+                throw new AssertionError("native or mixed exact settings phrase parity");
+        }
+        String[][] sharedNative={{"हवामान","mr"},{"আবহাওয়া","bn"},{"موسم","ur"},{"বাতিল","as"}};
+        for(String[] shared:sharedNative){
+            if(Command.parse(shared[0]).kind==Command.Kind.UNKNOWN
+                || !LanguageEngine.detect(shared[0],"Auto").equals("Auto")
+                || !LanguageEngine.detect(shared[0],shared[1]).equals(shared[1]))
+                throw new AssertionError("single shared-script word must stay ambiguous in Auto");
+        }
+        if(!LanguageEngine.detect("بەتر","Auto").equals("Auto")
+            || !LanguageEngine.detect("বতৰ","Auto").equals("as")
+            || !LanguageEngine.detect("कॅमेरा उघडा","Hindi").equals("Hindi")
+            || !LanguageEngine.detect("کیمرہ کھولیں","ar").equals("ar")
+            || !LanguageEngine.detect("ক্যামেরা খুলুন","as").equals("as"))
+            throw new AssertionError("exact native evidence must not override supplied language");
+        check("हवामान","WEATHER:0");
+        check("আবহাওয়া","WEATHER:0");
+        check("موسم","WEATHER:0");
+        check("বাতিল","CANCEL:0");
+        if(!PreferenceProfile.add("",LanguageEngine.detect("हवामान","Auto"),PreferenceProfile.LANGUAGES).isEmpty())
+            throw new AssertionError("ambiguous native word must not enter learned profile");
+        RequestRouter.Decision nativeReview=RequestRouter.plan("ক্যামেরা খুলুন",false,
+            java.util.Collections.emptyMap(),java.util.Collections.emptyMap(),true,false);
+        RequestRouter.Decision nativeShared=RequestRouter.plan("ক্যামেরা খুলুন",true,
+            java.util.Collections.emptyMap(),java.util.Collections.emptyMap(),false,true);
+        if(nativeReview.route!=RequestRouter.Route.ACTION_REVIEW||nativeShared.route!=RequestRouter.Route.CLOUD_ANALYSIS)
+            throw new AssertionError("exact native language evidence cannot grant action authority");
         check("timer ৫ min","TIMER:5");
         check("કેમેરા ખોલો and call","UNKNOWN:0");
         check("wifi ki settings kholo","WIFI:0");
@@ -149,6 +227,45 @@ public class CommandTest {
         check("خريطة القاهرة","MAP:0");
         check("buka kalkulator","CALCULATOR:0");
         check("timer 9 menit","TIMER:9");
+        String[] germanWords={"eine","zwei","drei","vier","fünf","sechs","sieben","acht","neun","zehn"};
+        String[] indonesianWords={"satu","dua","tiga","empat","lima","enam","tujuh","delapan","sembilan","sepuluh"};
+        for(int i=0;i<10;i++){
+            String expected="TIMER:"+(i+1),germanDuration=germanWords[i]+(i==0?" Minute":" Minuten");
+            check("Timer für "+germanDuration,expected);
+            check("Stelle einen Timer für "+germanDuration,expected);
+            check("timer "+indonesianWords[i]+" menit",expected);
+            check("setel timer selama "+indonesianWords[i]+" menit",expected);
+        }
+        check("Timer eine Minute","TIMER:1");
+        check("timer selama lima menit","TIMER:5");
+        for(String rejected:new String[]{"Timer für ein Minute","Timer für eins Minute",
+            "Timer für eine Minuten","Timer für zwei Minute","Timer für fünf Sekunden",
+            "Timer für null Minuten","Timer für minus fünf Minuten","Timer für elf Minuten",
+            "nicht Timer für fünf Minuten","Stelle keinen Timer für fünf Minuten",
+            "Timer für fünf Minuten und öffne die Kamera","Timer für fünf Minuten; abbrechen",
+            "timer nol menit","timer sebelas menit","timer minus lima menit","timer dua detik",
+            "jangan setel timer selama lima menit","setel timer selama lima menit; buka kamera",
+            "timer dua menit-menit","setel timer selama","lima menit"}){
+            check(rejected,"UNKNOWN:0");
+        }
+        if(!LanguageEngine.detect("Timer für fünf Minuten","Auto").equals("de")
+            || !LanguageEngine.detect("setel timer selama lima menit","Auto").equals("id")
+            || !LanguageEngine.detect("temporizador de cinco minutos","Auto").equals("Auto"))
+            throw new AssertionError("German and Indonesian timer evidence must remain exact");
+        if(!Command.parse("suche nach Timer für fünf Minuten").arg.equals("Timer für fünf Minuten")
+            || !Command.parse("cari timer lima menit").arg.equals("timer lima menit")
+            || !Command.parse("SMS 5550100: Timer für fünf Minuten").body.equals("Timer für fünf Minuten"))
+            throw new AssertionError("German and Indonesian timer words cannot rewrite literal payloads");
+        for(String phrase:new String[]{"Timer für fünf Minuten","setel timer selama lima menit"}){
+            RequestRouter.Decision reviewed=RequestRouter.plan(phrase,false,
+                java.util.Collections.emptyMap(),java.util.Collections.emptyMap(),true,false);
+            RequestRouter.Decision shared=RequestRouter.plan(phrase,true,
+                java.util.Collections.emptyMap(),java.util.Collections.emptyMap(),false,true);
+            if(reviewed.route!=RequestRouter.Route.ACTION_REVIEW||reviewed.command.value!=5
+                ||ActionApproval.canRemember(reviewed.command,reviewed.directAction,false)
+                ||shared.route!=RequestRouter.Route.CLOUD_ANALYSIS)
+                throw new AssertionError("number-word timer still requires explicit review");
+        }
         check("cari Jakarta","SEARCH:0");
         check("設定を開く","SETTINGS:0");
         check("５分のタイマー","TIMER:5");
@@ -306,6 +423,41 @@ public class CommandTest {
         if(votes.contains("private"))throw new AssertionError("preference whitelist");
         for(int i=0;i<12;i++)votes=PreferenceProfile.add(votes,"ta",PreferenceProfile.LANGUAGES);
         if(!PreferenceProfile.winner(votes,PreferenceProfile.LANGUAGES).equals("ta")||votes.split(",").length!=12)throw new AssertionError("preference recency");
+        String correction="";
+        for(int i=0;i<12;i++)correction=PreferenceProfile.add(correction,"Hinglish",PreferenceProfile.LANGUAGES);
+        for(int i=0;i<2;i++)correction=PreferenceProfile.add(correction,"English",PreferenceProfile.LANGUAGES);
+        if(!PreferenceProfile.winner(correction,PreferenceProfile.LANGUAGES).equals("Hinglish"))
+            throw new AssertionError("two contrary observations must not discard established preference");
+        String mixedCorrection=PreferenceProfile.add(correction,"ta",PreferenceProfile.LANGUAGES);
+        if(!PreferenceProfile.winner(mixedCorrection,PreferenceProfile.LANGUAGES).equals("Hinglish"))
+            throw new AssertionError("mixed recent language usage does not establish a correction");
+        correction=PreferenceProfile.add(correction,"English",PreferenceProfile.LANGUAGES);
+        if(!PreferenceProfile.winner(correction,PreferenceProfile.LANGUAGES).isEmpty())
+            throw new AssertionError("three repeated contrary votes must withdraw stale preference");
+        if(!PreferenceProfile.winner(PreferenceProfile.add(correction,"ta",PreferenceProfile.LANGUAGES),PreferenceProfile.LANGUAGES).isEmpty())
+            throw new AssertionError("new mixed usage must not revive a stale withdrawn preference");
+        if(!PreferenceProfile.winner(PreferenceProfile.add(correction,"Hinglish",PreferenceProfile.LANGUAGES),PreferenceProfile.LANGUAGES).equals("Hinglish"))
+            throw new AssertionError("fresh confirming evidence may restore a still-confident old preference");
+        String unchangedCorrection=PreferenceProfile.add(correction,"Auto",PreferenceProfile.LANGUAGES);
+        if(!unchangedCorrection.equals(correction)
+            ||!PreferenceProfile.add(correction,"synthetic non-label",PreferenceProfile.LANGUAGES).equals(correction))
+            throw new AssertionError("ambiguous/unaccepted text must not affect correction votes");
+        correction=PreferenceProfile.add(correction,"English",PreferenceProfile.LANGUAGES);
+        if(!PreferenceProfile.winner(correction,PreferenceProfile.LANGUAGES).isEmpty())
+            throw new AssertionError("do not prematurely promote alternative preference");
+        for(int i=0;i<4;i++)correction=PreferenceProfile.add(correction,"English",PreferenceProfile.LANGUAGES);
+        if(!PreferenceProfile.winner(correction,PreferenceProfile.LANGUAGES).equals("English"))
+            throw new AssertionError("alternative language becomes learned only at normal confidence");
+        if(!PreferenceProfile.winner("",PreferenceProfile.LANGUAGES).isEmpty()
+            ||!PreferenceProfile.winner(null,PreferenceProfile.LANGUAGES).isEmpty()
+            ||!PreferenceProfile.winner(PreferenceProfile.add("","English",PreferenceProfile.LANGUAGES),PreferenceProfile.LANGUAGES).isEmpty())
+            throw new AssertionError("empty/forgotten profile must not revive old preference");
+        java.util.Set<String> shortcutLabels=PreferenceProfile.SHORTCUTS.keySet();
+        String shortcutCorrection="";
+        for(int i=0;i<12;i++)shortcutCorrection=PreferenceProfile.add(shortcutCorrection,"WIFI",shortcutLabels);
+        for(int i=0;i<3;i++)shortcutCorrection=PreferenceProfile.add(shortcutCorrection,"CALCULATOR",shortcutLabels);
+        if(!PreferenceProfile.winner(shortcutCorrection,shortcutLabels).isEmpty())
+            throw new AssertionError("stale action shortcut withdrawn after recent correction");
         float[] acousticA=WakeFeatures.encode(tone(450),16000),acousticB=WakeFeatures.encode(tone(1550),16000);
         if(acousticA==null||acousticB==null||!WakeFeatures.matches(acousticA,new float[][]{acousticA,acousticA,acousticB})
             ||WakeFeatures.matches(acousticB,new float[][]{acousticA,acousticA,acousticA})

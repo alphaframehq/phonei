@@ -1,0 +1,73 @@
+{
+  "format": 1,
+  "java_resources": {
+    "META-INF/kotlin-stdlib-jdk7.kotlin_module": {
+      "sha256": "e56e5b1800dc7963088da0058383ad6a8e3bf28bc8504851bb1323843bd1ddb0",
+      "coordinate": "org.jetbrains.kotlin:kotlin-stdlib:1.9.10"
+    },
+    "META-INF/kotlin-stdlib-jdk8.kotlin_module": {
+      "sha256": "93da1f4b8677462d9d524b49bf47f4208739d0d7d24ecba6d185276eb7aba58f",
+      "coordinate": "org.jetbrains.kotlin:kotlin-stdlib:1.9.10"
+    },
+    "META-INF/kotlin-stdlib.kotlin_module": {
+      "sha256": "4d5f60710c300fd571d4213227830ab459634722feac957cc2c2af8faec8dcaa",
+      "coordinate": "org.jetbrains.kotlin:kotlin-stdlib:1.9.10"
+    },
+    "META-INF/maven/org.jetbrains/annotations/pom.properties": {
+      "sha256": "965c897ac1473ff848649acae0eb9409c6b9fcc87941f68ed13924947573629b",
+      "coordinate": "org.jetbrains:annotations:13.0"
+    },
+    "META-INF/maven/org.jetbrains/annotations/pom.xml": {
+      "sha256": "965aeb2bedff369819bdde1bf7a0b3b89b8247dd69c88b86375d76163bb8c397",
+      "coordinate": "org.jetbrains:annotations:13.0"
+    },
+    "META-INF/okhttp.kotlin_module": {
+      "sha256": "059b490eba343227e31a39dabaa337757b3531bce1715f6c04ccf6eb66940cda",
+      "coordinate": "com.squareup.okhttp3:okhttp:4.12.1"
+    },
+    "META-INF/okio.kotlin_module": {
+      "sha256": "59a7acbdeb8a7ac63398de6ce0f7d260352005a1625b164a9c12788d7666f866",
+      "coordinate": "com.squareup.okio:okio-jvm:3.6.0"
+    },
+    "META-INF/proguard/okhttp3.pro": {
+      "sha256": "2349c191813f4f0251fa6cb6253bb0c44c0ed2453e8f9ae6d6d7286a4dba65b8",
+      "coordinate": "com.squareup.okhttp3:okhttp:4.12.1"
+    },
+    "kotlin/annotation/annotation.kotlin_builtins": {
+      "sha256": "e5eeca63f4c5635660d306577a4e30926833513cb47e20ecea9ae6bbc3125995",
+      "coordinate": "org.jetbrains.kotlin:kotlin-stdlib:1.9.10"
+    },
+    "kotlin/collections/collections.kotlin_builtins": {
+      "sha256": "539b85c2403f6ef0638161ad99df7b11256412e9411335ed2ea3931a3efd7c76",
+      "coordinate": "org.jetbrains.kotlin:kotlin-stdlib:1.9.10"
+    },
+    "kotlin/coroutines/coroutines.kotlin_builtins": {
+      "sha256": "59a6d632b8a9f5dba26f2a689c3865e195351df7c3c08aa1669fe0df9f9eb883",
+      "coordinate": "org.jetbrains.kotlin:kotlin-stdlib:1.9.10"
+    },
+    "kotlin/internal/internal.kotlin_builtins": {
+      "sha256": "c76b70a3db1eccbe42ea91a53667d7661edfc615409d3d6e574b5843b1e2a05e",
+      "coordinate": "org.jetbrains.kotlin:kotlin-stdlib:1.9.10"
+    },
+    "kotlin/kotlin.kotlin_builtins": {
+      "sha256": "7f25e682d9f83277112b3db9adfc1d577dc1d01cbf076477f416180f6794533c",
+      "coordinate": "org.jetbrains.kotlin:kotlin-stdlib:1.9.10"
+    },
+    "kotlin/ranges/ranges.kotlin_builtins": {
+      "sha256": "2b8775e1aabd4a95dbfc4cd9c0cc9ff03058202dfd9cd7ee5875ba3e9720f228",
+      "coordinate": "org.jetbrains.kotlin:kotlin-stdlib:1.9.10"
+    },
+    "kotlin/reflect/reflect.kotlin_builtins": {
+      "sha256": "6a8605ce63a38974ac595536c75b385e4e62ca2f61d755fecb53fccd83847af7",
+      "coordinate": "org.jetbrains.kotlin:kotlin-stdlib:1.9.10"
+    },
+    "okhttp3/internal/publicsuffix/NOTICE": {
+      "sha256": "8a9c58fbded5ea3474315e4a9824ca8b1486098a1a03e897e0b19419d5e1876a",
+      "coordinate": "com.squareup.okhttp3:okhttp:4.12.1"
+    },
+    "okhttp3/internal/publicsuffix/publicsuffixes.gz": {
+      "sha256": "9af43e9995ec749e7a30eec4e5a87770d7e2027847084a07cca82060eff0c791",
+      "coordinate": "com.squareup.okhttp3:okhttp:4.12.1"
+    }
+  }
+}

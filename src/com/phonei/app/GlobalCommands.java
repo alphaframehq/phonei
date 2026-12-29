@@ -10,7 +10,7 @@ import java.util.regex.Pattern;
 /** Built-in locale modules produce the same typed actions used by the review flow. */
 final class GlobalCommands {
     private static final String SEP = Command.SEP;
-    // Fixed, grammatical singular/plural timer phrases; one through ten only.
+    // Fixed, grammatical number-word timer phrases; one through ten only.
     private static final class SpokenTimer {
         private final Pattern one;
         private final Pattern plural;
@@ -112,7 +112,10 @@ final class GlobalCommands {
                 "deux","trois","quatre","cinq","six","sept","huit","neuf","dix")),
         new Module("de", "öffne den taschenrechner", "öffne die kamera",
             "öffne die einstellungen", "öffne die wlan-einstellungen|wlan-einstellungen", "wetter|öffne das wetter", "abbrechen",
-            "timer (?:für )?([0-9]{1,3}) minuten?", "suche" + SEP + "(?:nach(?:" + SEP + "|$))?+(.{1,400})", "karte" + SEP + "von" + SEP + "(.{1,300})"),
+            "timer (?:für )?([0-9]{1,3}) minuten?", "suche" + SEP + "(?:nach(?:" + SEP + "|$))?+(.{1,400})", "karte" + SEP + "von" + SEP + "(.{1,300})",
+            new SpokenTimer("(?:timer (?:für )?|stelle einen timer für )eine minute",
+                "(?:timer (?:für )?|stelle einen timer für )"," minuten",
+                "zwei","drei","vier","fünf","sechs","sieben","acht","neun","zehn")),
         new Module("pt", "abra a calculadora|abrir a calculadora", "abra a câmera|abra a câmara",
             "abra as configurações|abra as definições", "abra as configurações de wi-fi|configurações de wi-fi", "previsão do tempo", "cancele",
             "temporizador (?:de )?([0-9]{1,3}) minutos?", "(?:pesquise" + SEP + "(?:por(?:" + SEP + "|$))?+|busque" + SEP + ")(.{1,400})", "mapa" + SEP + "para" + SEP + "(.{1,300})",
@@ -123,7 +126,10 @@ final class GlobalCommands {
             "مؤقت (?:لمدة )?([0-9]{1,3}) (?:دقائق|دقيقة)", "ابحث" + SEP + "عن" + SEP + "(.{1,400})", "خريطة" + SEP + "(.{1,300})"),
         new Module("id", "buka kalkulator", "buka kamera",
             "buka pengaturan", "buka pengaturan wifi|buka pengaturan wi-fi", "cuaca|lihat cuaca", "batalkan",
-            "timer ([0-9]{1,3}) menit", "cari" + SEP + "(.{1,400})", "peta" + SEP + "(.{1,300})"),
+            "timer ([0-9]{1,3}) menit", "cari" + SEP + "(.{1,400})", "peta" + SEP + "(.{1,300})",
+            new SpokenTimer("(?:timer (?:selama )?|setel timer selama )satu menit",
+                "(?:timer (?:selama )?|setel timer selama )"," menit",
+                "dua","tiga","empat","lima","enam","tujuh","delapan","sembilan","sepuluh")),
         new Module("ja", "電卓を開いて|電卓を開く", "カメラを開いて|カメラを開く",
             "設定を開いて|設定を開く", "wi-fi設定を開いて|wi-fi設定を開く", "天気を見せて|天気", "キャンセル",
             "([0-9]{1,3})分(?:の)?タイマー(?:をセット)?", "(.{1,400})を検索[。！.!]*", "(.{1,300})の地図[。！.!]*"),

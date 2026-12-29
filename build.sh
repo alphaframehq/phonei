@@ -43,3 +43,4 @@ for variant in play direct; do
  fi
  "$tools/aapt" dump badging "build/$variant.apk" | grep -E "package:|launchable-activity|uses-permission:"
 done
+python3 tests/reader/verify_reader_packaging.py --apk build/play.apk --apk build/direct.apk --deps "$out/reader-deps/jars"
