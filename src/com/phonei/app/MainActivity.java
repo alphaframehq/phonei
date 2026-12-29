@@ -98,8 +98,27 @@ public class MainActivity extends Activity {
         bg=design.background;panel=design.elevated;line=design.border;fg=design.text;
         muted=design.secondary;accent=design.primary;onAccent=design.onPrimary;
         getWindow().setStatusBarColor(bg);getWindow().setNavigationBarColor(bg);
-        int flags=dark?0:View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
-        getWindow().getDecorView().setSystemUiVisibility(flags);
+        applySystemBarAppearance();
+    }
+    private void applySystemBarAppearance(){
+        if(design==null)return;
+        boolean darkIcons=InputPresentationPolicy.darkSystemIcons(design.dark);
+        if(Build.VERSION.SDK_INT>=30){
+            WindowInsetsController controller=getWindow().getInsetsController();
+            if(controller!=null){
+                int mask=WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                    |WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+                controller.setSystemBarsAppearance(darkIcons?mask:0,mask);
+                return;
+            }
+        }
+        View decor=getWindow().getDecorView();
+        int mask=View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+        decor.setSystemUiVisibility((decor.getSystemUiVisibility()&~mask)|(darkIcons?mask:0));
+    }
+    @Override public void onWindowFocusChanged(boolean hasFocus){
+        super.onWindowFocusChanged(hasFocus);
+        if(hasFocus)applySystemBarAppearance();
     }
     GradientDrawable round(int color,int radius){
         GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;
@@ -149,7 +168,10 @@ public class MainActivity extends Activity {
             return i;
         });
         shell.addView(root,new LinearLayout.LayoutParams(availableWidth()>1100?dp(1000):-1,-1));
-        setContentView(shell);shell.requestApplyInsets();header(title,home);
+        setContentView(shell);applySystemBarAppearance();
+        // The platform may reapply initial Window theme flags at attachment/first focus.
+        shell.post(()->{if(shell.isAttachedToWindow())applySystemBarAppearance();});
+        shell.requestApplyInsets();header(title,home);
         scroll=new ScrollView(this);scroll.setFillViewport(home);scroll.setClipToPadding(false);
         content=vertical();scroll.addView(content,new ScrollView.LayoutParams(-1,-2));
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
