@@ -52,7 +52,7 @@ jobs:
           node --check admin/static/app.js
           node --check admin/static/agent.js
           node --check admin/static/i18n.js
-          node --test admin/test_agent_ui.cjs admin/test_i18n.cjs
+          node --test admin/test_agent_ui.cjs admin/test_i18n.cjs admin/test_read_navigation.cjs
       - name: Validate inert infrastructure and reproducible runtime bundle only
         run: |
           python -m unittest discover -s infra -p 'test_staging.py' -v
@@ -90,4 +90,5 @@ jobs:
         working-directory: backend
         run: |
           python -m unittest admin.browser_acceptance -v
+          python -m unittest admin.browser_read_navigation -v
           python -m admin.agent_browser_acceptance

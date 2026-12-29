@@ -5,9 +5,11 @@
   const byId = id => document.getElementById(id);
   const t = (key, params) => I.t(key, params);
   const state = { session: null, view: "overview", overview: null, items: [], events: [],
-    cursor: null, history: [], next: null, notice: null, target: null, reauthNeeded: false, reauthError:null };
+    cursor: null, history: [], next: null, notice: null, target: null, reauthNeeded: false, reauthError:null,
+    installationsLoaded:false, auditLoaded:false, loadingView:null, failedView:null };
   const apiRoot = "/admin/api/v1";
-  let generation=0;
+  let generation=0, readGeneration=0;
+  let revokeReturn=null;
   let agent;
   const knownErrors = new Set(["session_expired","bad_login","forbidden","invalid_request","busy",
     "generic_error","network_error","revoke_not_found","audit_pending","reauth_required","reauth_failed",
@@ -67,15 +69,17 @@
     return data;
   }
   function clearSession() {
-    generation++;
+    generation++; readGeneration++;
+    revokeReturn=null;
     if (agent) agent.clear();
     Object.assign(state, { session: null, overview: null, items: [], events: [],
-      cursor: null, history: [], next: null, view: "overview", target: null, reauthNeeded:false, reauthError:null });
+      cursor: null, history: [], next: null, view: "overview", target: null, reauthNeeded:false, reauthError:null,
+      installationsLoaded:false, auditLoaded:false, loadingView:null, failedView:null });
     if (byId("revoke-dialog").open) byId("revoke-dialog").close();
     byId("overview-content").replaceChildren();
     byId("installation-list").replaceChildren();
     byId("audit-list").replaceChildren();
-    render();
+    renderReadControls(); render();
   }
   function handle(error) {
     const key = error instanceof ApiError ? error.code : "generic_error";
@@ -100,7 +104,7 @@
     const target = byId("overview-content");
     target.replaceChildren();
     const v = state.overview;
-    if (!v) { target.append(node("p", t("loading"), "muted")); return; }
+    if (!v) { target.append(node("p", t(state.failedView==="overview"?"unavailable":"loading"), "muted")); return; }
     target.append(
       card("installations", [["active",number(v.sessions.active)],["expired",number(v.sessions.expired)],
         ["total",number(v.sessions.total)],["revoked_console",number(v.sessions.revoked_by_console)]]),
@@ -122,11 +126,21 @@
     target.append(panel);
   }
 
+  function focusInstallation(installation) {
+    const candidate=Array.from(byId("installation-list").querySelectorAll("button[data-installation-id]"))
+      .find(button=>button.dataset.installationId===installation&&!button.disabled);
+    if (candidate && state.session && state.view==="installations") candidate.focus();
+    else if (state.session && state.view==="installations") byId("dashboard-heading").focus();
+  }
   function renderInstallations() {
     const list = byId("installation-list");
+    const focused=document.activeElement;
+    const restore=list.contains(focused)&&focused?.dataset?.installationId;
     list.replaceChildren();
     byId("install-guidance").textContent = allowed("revoke") ? t("revoke_warning") : t("read_only_list");
-    if (!state.items.length) list.append(node("li", t("no_installations"), "card"));
+    if (!state.installationsLoaded)
+      list.append(node("li",t(state.failedView==="installations"?"unavailable":"loading"),"card"));
+    else if (!state.items.length) list.append(node("li", t("no_installations"), "card"));
     state.items.forEach(item => {
       const record = node("li", null, "record");
       record.append(node("h2", item.installation_id, "identifier"), pairs([
@@ -137,20 +151,22 @@
       if (allowed("revoke")) {
         const revoke = node("button", t("revoke"), "secondary");
         revoke.type = "button";
+        revoke.dataset.installationId=item.installation_id;
         revoke.setAttribute("aria-label",t("revoke_confirm", {installation:item.installation_id}));
         revoke.addEventListener("click", () => openRevoke(item.installation_id));
         record.append(revoke);
       }
       list.append(record);
     });
-    byId("prev-button").disabled = state.history.length === 0;
-    byId("next-button").disabled = !state.next;
+    if (restore) focusInstallation(restore);
+    renderReadControls();
   }
 
   function renderAudit() {
     const list = byId("audit-list");
     list.replaceChildren();
-    if (!state.events.length) list.append(node("li", t("no_events"), "card"));
+    if (!state.auditLoaded) list.append(node("li",t(state.failedView==="audit"?"unavailable":"loading"),"card"));
+    else if (!state.events.length) list.append(node("li", t("no_events"), "card"));
     const results = {requested:"audit_requested",revoked:"audit_revoked",not_found:"audit_missing",failed:"audit_failed"};
     state.events.forEach(event => {
       const record = node("li", null, "record");
@@ -166,6 +182,7 @@
     byId("login-panel").hidden = !!state.session;
     byId("dashboard").hidden = !state.session;
     renderNotice();
+    renderReadControls();
     if (!state.session) return;
     byId("actor").textContent = t("signed_in_as", {operator:state.session.operator.id,
       role:t("role_"+state.session.operator.role)});
@@ -190,26 +207,64 @@
     byId("revoke-auth-error").textContent = state.reauthError ? t(state.reauthError) : "";
   }
 
-  async function refresh(view=state.view) {
-    if (!state.session) return;
-    const button = byId("refresh-button");
-    button.disabled = true;
-    try {
-      if (view === "overview") state.overview = await api("/overview");
-      else if (view === "installations" && allowed("installations")) {
-        const result = await api("/installations" + (state.cursor ? "?cursor=" + encodeURIComponent(state.cursor) : ""));
-        state.items = result.items;
-        state.next = result.next_cursor;
-      } else if (view === "audit" && allowed("audit")) state.events = (await api("/audit")).events;
-      render();
-    } catch (error) { handle(error); }
-    finally { button.disabled = false; }
+  function renderReadControls() {
+    const busy=!!state.session&&state.loadingView!==null;
+    byId("refresh-button").disabled=busy;
+    const paging=busy&&state.loadingView==="installations";
+    byId("prev-button").disabled=paging||state.history.length===0;
+    byId("next-button").disabled=paging||!state.next;
+    for(const view of ["overview","installations","audit","agent"])
+      byId("view-"+view).setAttribute("aria-busy",String(busy&&state.loadingView===view));
   }
-
+  function restoreReadControl(id) {
+    if (!id||!state.session) return;
+    const control=byId(id), active=document.activeElement;
+    // An intentional move while the request was pending wins.
+    if (active!==document.body&&active!==control) return;
+    if (!control.disabled) control.focus();
+    else if (state.view==="installations") byId("dashboard-heading").focus();
+  }
+  async function refresh(view=state.view, pageRequest=null) {
+    if (!state.session||view!==state.view) return;
+    const current=generation, read=++readGeneration;
+    const stillCurrent=()=>!!state.session&&generation===current&&readGeneration===read&&state.view===view;
+    const activeId=document.activeElement?.id;
+    const focusId=["refresh-button","prev-button","next-button"].includes(activeId)?activeId:null;
+    const cursor=pageRequest?pageRequest.cursor:state.cursor;
+    state.loadingView=view;state.failedView=null;
+    renderReadControls();
+    try {
+      if (view === "overview") {
+        const result=await api("/overview");
+        if (!stillCurrent())return;
+        state.overview=result;
+      } else if (view === "installations" && allowed("installations")) {
+        const result=await api("/installations" + (cursor ? "?cursor=" + encodeURIComponent(cursor) : ""));
+        if (!stillCurrent())return;
+        state.items=result.items;state.next=result.next_cursor;state.installationsLoaded=true;
+        // Pagination becomes visible/committed only with its matching result.
+        if (pageRequest){state.cursor=cursor;state.history=pageRequest.history;}
+      } else if (view === "audit" && allowed("audit")) {
+        const result=await api("/audit");
+        if(!stillCurrent())return;
+        state.events=result.events;state.auditLoaded=true;
+      }
+      if(stillCurrent()){state.loadingView=null;render();}
+    } catch (error) {
+      if(!stillCurrent())return;
+      state.loadingView=null;state.failedView=view;handle(error);
+      if(stillCurrent())render();
+    } finally {
+      if(stillCurrent()){state.loadingView=null;renderReadControls();restoreReadControl(focusId);}
+    }
+  }
   async function setView(view) {
     if (!["overview","installations","audit","agent"].includes(view) ||
         (view === "agent" ? !agent.available() : (view !== "overview" && !allowed(view)))) return;
-    if (view === "installations") { state.cursor=null; state.history=[]; state.next=null; state.items=[]; }
+    readGeneration++;state.loadingView=null;state.failedView=null;
+    if (view === "installations") {
+      state.cursor=null; state.history=[]; state.next=null; state.items=[]; state.installationsLoaded=false;
+    }
     state.view = view;
     clearNotice();
     render();
@@ -251,6 +306,7 @@
   function openRevoke(installation) {
     if (!allowed("revoke")) return;
     state.target = installation;
+    revokeReturn={installation,generation,heading:false};
     state.reauthNeeded=false;
     state.reauthError=null;
     byId("revoke-auth-error").textContent="";
@@ -281,6 +337,7 @@
         byId("reauth-fields").hidden=true;
       }
       await api("/installations/revoke",{installation_id:installation,confirm:true});
+      if(revokeReturn)revokeReturn.heading=true;
       byId("revoke-dialog").close();
       notify("revoke_success");
       await refresh("installations");
@@ -294,6 +351,7 @@
         byId("revoke-password").focus();
         return;
       }
+      if(revokeReturn)revokeReturn.heading=true;
       if (byId("revoke-dialog").open) byId("revoke-dialog").close();
       handle(error);
       // The request may have completed even if an audit or network response failed.
@@ -307,17 +365,24 @@
   byId("refresh-button").addEventListener("click",() => {clearNotice(); refresh();});
   document.querySelectorAll("[data-view]").forEach(button => button.addEventListener("click",() => setView(button.dataset.view)));
   byId("next-button").addEventListener("click",() => {
-    if (!state.next) return;
-    state.history.push(state.cursor); state.cursor=state.next; refresh("installations");
+    if (!state.next||state.loadingView) return;
+    refresh("installations",{cursor:state.next,history:[...state.history,state.cursor]});
   });
   byId("prev-button").addEventListener("click",() => {
-    if (!state.history.length) return;
-    state.cursor=state.history.pop(); refresh("installations");
+    if (!state.history.length||state.loadingView) return;
+    refresh("installations",{cursor:state.history[state.history.length-1],history:state.history.slice(0,-1)});
   });
   byId("revoke-cancel").addEventListener("click",() => byId("revoke-dialog").close());
   byId("revoke-confirm").addEventListener("click",confirmRevoke);
   byId("revoke-dialog").addEventListener("cancel",event => { if(byId("revoke-confirm").disabled)event.preventDefault(); });
-  byId("revoke-dialog").addEventListener("close",() => { state.target=null; state.reauthNeeded=false; state.reauthError=null; byId("revoke-password").value=""; });
+  byId("revoke-dialog").addEventListener("close",() => {
+    const origin=revokeReturn;revokeReturn=null;
+    state.target=null; state.reauthNeeded=false; state.reauthError=null; byId("revoke-password").value="";
+    if(origin&&origin.generation===generation&&state.session&&state.view==="installations"){
+      if(origin.heading)byId("dashboard-heading").focus();
+      else focusInstallation(origin.installation);
+    }
+  });
   byId("admin-language").addEventListener("change",event => I.setLanguage(event.target.value));
   byId("admin-theme").addEventListener("change",event => I.setTheme(event.target.value));
   byId("admin-density").addEventListener("change",event => I.setDensity(event.target.value));

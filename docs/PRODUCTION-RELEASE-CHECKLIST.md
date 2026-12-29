@@ -182,3 +182,18 @@ boundary stays visible during cramped editing, and actual 48dp action/visible
 message-body tests remain unchanged. Policy and SDK compilation pass; the
 shared-text and cancellation visibility regression requires exact new installed
 baseline, responsive and keyboard evidence before a main update.
+
+## Verified installed TLS streaming and admin read navigation
+Exact run 52615334918 installed stream job passed its synthetic loopback fixture:
+real TLS, first visible prefix before upstream release, cancellation observed
+upstream, exact final commit and fresh request after slot release (three gateway
+calls, instrumentation -1). TTS was explicitly NOT_TESTED, and live commercial
+provider access remains unverified. Separate native stability/IME gates must
+still pass on the exact release candidate.
+
+Admin frontend protects session/view ownership against delayed successful or
+unauthorized reads, commits pagination only on success, and restores keyboard
+focus after refresh, locale rerender and revoke modal closure. Twelve local Node
+contract/DOM tests pass. Actual local-only Chromium acceptance for the new
+read/navigation fixture remains a required CI gate. No real admin user records
+or operations were accessed.
