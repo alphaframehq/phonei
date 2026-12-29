@@ -1104,6 +1104,7 @@ public class MainActivity extends Activity {
     private String backgroundWakeReason(BackgroundWakePolicy.Reason reason){
         switch(reason){
             case MIC_PERMISSION:return tr("Microphone permission unavailable.","माइक्रोफ़ोन अनुमति उपलब्ध नहीं।");
+            case MIC_BUSY:return tr("Wait for the current microphone session to finish, then try again.","मौजूदा माइक्रोफ़ोन सत्र पूरा होने दें, फिर कोशिश करें।");
             case NOTIFICATIONS:return tr("Enable Phonei wake notification channels in Android settings.","Android सेटिंग्स में Phonei वेक सूचना चैनल चालू करें।");
             case TRAINING:return tr("Train three consistent wake samples first.","पहले वेक वर्ड के तीन मिलते-जुलते नमूने सिखाएँ।");
             case INPUT_SILENCED:return tr("Microphone input is silent or silenced. Start again when ready.","माइक्रोफ़ोन इनपुट मौन है या बंद है। तैयार होने पर फिर शुरू करें।");
@@ -1136,14 +1137,15 @@ public class MainActivity extends Activity {
         activeDialog=builder.create();activeDialog.show();
     }
     private void chooseBackgroundDuration(){
-        if(!foreground||!page.equals("voice"))return;
+        if(!foreground||!page.equals("voice")){BackgroundWakeService.noteRejected(BackgroundWakePolicy.Reason.NOT_VISIBLE);return;}
         activeDialog=dialogBuilder().setTitle(safety("Start hands-free wake listening?","हैंड्स-फ़्री वेक सुनना शुरू करें?"))
             .setItems(new String[]{tr("15 minutes","15 मिनट"),tr("1 hour","1 घंटा"),tr("Until I stop it · uses battery","जब तक मैं बंद न करूँ · बैटरी लगेगी")},
                 (d,w)->beginBackgroundWake(new long[]{BackgroundWakePolicy.FIFTEEN_MIN,BackgroundWakePolicy.ONE_HOUR,BackgroundWakePolicy.UNTIL_STOPPED}[w]))
             .setNegativeButton(tr("Cancel","रद्द"),null).create();activeDialog.show();
     }
     private void beginBackgroundWake(long duration){
-        if(!foreground||!page.equals("voice")||backgroundMicBusy())return;
+        if(!foreground||!page.equals("voice")){BackgroundWakeService.noteRejected(BackgroundWakePolicy.Reason.NOT_VISIBLE);return;}
+        if(backgroundMicBusy())return;
         // Each runtime grant returns to idle. Only a new, explicit duration selection arms.
         if(!wakeMicrophoneGranted()){requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO},38);return;}
         if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED){
@@ -1151,6 +1153,7 @@ public class MainActivity extends Activity {
         }
         // Never overlap Activity recognition/enrollment with the service's recorder.
         if(speech!=null||speechSession.handoffPending()||capturingWake||personalWake.busy()){
+            BackgroundWakeService.noteRejected(BackgroundWakePolicy.Reason.MIC_BUSY);
             Toast.makeText(this,tr("Wait for the current microphone session to finish, then try again.","मौजूदा माइक्रोफ़ोन सत्र पूरा होने दें, फिर कोशिश करें।"),Toast.LENGTH_LONG).show();return;
         }
         BackgroundWakePolicy.Reason result=BackgroundWakeService.start(this,foreground&&page.equals("voice"),duration);

@@ -36,6 +36,10 @@ run_profile() {
     if [ "$status" -ne 0 ] || grep -Fq 'shortMsg=Process crashed' "$log"; then
         bash scripts/print-emulator-crash.sh || true
     fi
+    if [[ "$profile" = background-wake ]]; then
+        # Fixed app-emitted lifecycle/reason booleans only; never dump general logcat/audio.
+        adb logcat -d -v brief -s PhoneiWake:I '*:S' | grep -E 'PhoneiWake.*: (state=(IDLE|STARTING|LISTENING|STOPPING) reason=[A-Z_]+|preflight rejected=[A-Z_]+|preflight visible=(true|false) unlocked=(true|false) mic=(true|false) notifications=(true|false) trained=(true|false)|service start rejected: stale token)$' | tail -30 || true
+    fi
     # Collect only fixed checkpoint files and validated JSON, including partial evidence on failure.
     python3 scripts/collect-ux-evidence.py "$profile" "$sdk" "$log" qa-artifacts
     test "$status" -eq 0

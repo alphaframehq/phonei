@@ -5,7 +5,7 @@ final class BackgroundWakePolicy {
     static final long FIFTEEN_MIN=15*60_000L, ONE_HOUR=60*60_000L, UNTIL_STOPPED=0L;
     static final long MATCH_COOLDOWN=30_000L;
     enum State { IDLE, STARTING, LISTENING, STOPPING }
-    enum Reason { NONE, USER_STOPPED, NOT_VISIBLE, LOCKED, MIC_PERMISSION, NOTIFICATIONS, TRAINING, INPUT_FAILED, INPUT_SILENCED, EXPIRED, WAKE_HANDOFF, SYSTEM_REJECTED }
+    enum Reason { NONE, USER_STOPPED, NOT_VISIBLE, LOCKED, MIC_PERMISSION, MIC_BUSY, NOTIFICATIONS, TRAINING, INPUT_FAILED, INPUT_SILENCED, EXPIRED, WAKE_HANDOFF, SYSTEM_REJECTED }
     static boolean durationAllowed(long ms){return ms==FIFTEEN_MIN||ms==ONE_HOUR||ms==UNTIL_STOPPED;}
     static boolean active(State s){return s!=State.IDLE;}
     static Reason startBlock(boolean visible,boolean unlocked,boolean mic,boolean notifications,boolean trained,long duration){

@@ -264,12 +264,33 @@ public final class PhoneiUxSmoke extends Instrumentation {
         while(SystemClock.uptimeMillis()<until){if(wakeForegroundService())throw new AssertionError("Runtime grant auto-started wake");SystemClock.sleep(100);}
     }
     private void selectBackgroundDuration(){
-        tapReachable(BG_TITLE);tap("Choose listening duration");tap("15 minutes");
+        tapReachable(BG_TITLE);await("Choose listening duration");tap("Choose listening duration");await("15 minutes");tap("15 minutes");
+    }
+    private void closeWakeDialog(){
+        tap("Close");long until=SystemClock.uptimeMillis()+WAIT;
+        while(SystemClock.uptimeMillis()<until){if(find(root(),"Close")==null)return;SystemClock.sleep(100);}
+        throw new AssertionError("Wake dialog did not close");
+    }
+    private String observedWakeStatus(AccessibilityNodeInfo n){
+        if(contains(n,"Listening locally.")||contains(n,"Listening locally · a wake phrase was detected."))return "LISTENING";
+        if(contains(n,"Starting microphone listener…"))return "STARTING";
+        if(contains(n,"Stopping microphone listener…"))return "STOPPING";
+        if(contains(n,"Microphone input unavailable."))return "INPUT_FAILED";
+        if(contains(n,"Microphone input is silent or silenced."))return "INPUT_SILENCED";
+        if(contains(n,"Android did not start the listener."))return "SYSTEM_REJECTED";
+        if(contains(n,"Enable Phonei wake notification channels"))return "NOTIFICATIONS";
+        if(contains(n,"Microphone permission unavailable."))return "MIC_PERMISSION";
+        if(contains(n,"Train three consistent wake samples first."))return "TRAINING";
+        if(contains(n,"Open and unlock Phonei before starting."))return "NOT_VISIBLE_OR_LOCKED";
+        if(contains(n,"Wait for the current microphone session to finish"))return "MIC_BUSY";
+        if(contains(n,"Listener stopped."))return "STOPPED";
+        if(contains(n,"Listener is off."))return "IDLE";
+        return "UNRECOGNIZED";
     }
     private void verifyBackgroundWake() throws Exception{
         if(micGranted()||wakeForegroundService())throw new AssertionError("Fresh wake fixture not idle/ungranted");
         tap("Menu");tap("Settings");tapReachable("Voice & wake word");
-        tapReachable(BG_TITLE);checkpoint("background-consent","Choose listening duration",false);tap("Close");
+        tapReachable(BG_TITLE);checkpoint("background-consent","Choose listening duration",false);closeWakeDialog();
         selectBackgroundDuration();waitPermissionController();permissionButton("permission_deny_button","Don't allow");
         waitPackage(APP);noArmAfterGrant();if(micGranted())throw new AssertionError("Microphone granted after denial");
         selectBackgroundDuration();waitPermissionController();permissionButton("permission_allow_foreground_only_button","While using the app");
@@ -277,23 +298,28 @@ public final class PhoneiUxSmoke extends Instrumentation {
         if(Build.VERSION.SDK_INT>=33&&getTargetContext().checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=PackageManager.PERMISSION_GRANTED){
             selectBackgroundDuration();waitPermissionController();permissionButton("permission_allow_button","Allow");
             waitPackage(APP);noArmAfterGrant();
+            if(getTargetContext().checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=PackageManager.PERMISSION_GRANTED)
+                throw new AssertionError("Explicit notification grant not observed");
         }
         selectBackgroundDuration();
         // Real service state, not merely the settings control or a permission result.
-        long until=SystemClock.uptimeMillis()+13000;String outcome="";
+        long until=SystemClock.uptimeMillis()+16000;String outcome="",previous="";
         while(SystemClock.uptimeMillis()<until){
-            tapReachable(BG_TITLE);AccessibilityNodeInfo n=root();
-            if(contains(n,"Listening locally.")||contains(n,"Listening locally · a wake phrase was detected.")){
-                requireWakeService(true,3000);outcome="LISTENING";break;
-            }
-            if(contains(n,"Microphone input unavailable.")||contains(n,"Microphone input is silent or silenced.")
-                ||contains(n,"Android did not start the listener.")||contains(n,"Enable Phonei wake notification channels")){
+            tapReachable(BG_TITLE);await("Close"); // click result is asynchronous; read the actual dialog, not the previous Settings tree.
+            String state=observedWakeStatus(root());
+            if(!state.equals(previous)){evidence("PHONEI_QA_WAKE_STATE "+state+" fgService="+wakeForegroundService());previous=state;}
+            if("LISTENING".equals(state)){requireWakeService(true,3000);outcome="LISTENING";break;}
+            if("INPUT_FAILED".equals(state)||"INPUT_SILENCED".equals(state)){
                 requireWakeService(false,3000);outcome="RUNTIME_UNAVAILABLE";break;
             }
-            tap("Close");SystemClock.sleep(350);
+            if("SYSTEM_REJECTED".equals(state)||"NOTIFICATIONS".equals(state)||"MIC_PERMISSION".equals(state)||"TRAINING".equals(state)||"NOT_VISIBLE_OR_LOCKED".equals(state)||"MIC_BUSY".equals(state)){
+                checkpoint("background-start-result","Close",false);
+                throw new AssertionError("Wake start blocked: "+state);
+            }
+            closeWakeDialog();SystemClock.sleep(350);
         }
-        if(outcome.isEmpty())throw new AssertionError("Wake listener never reached a truthful terminal/running state");
-        checkpoint("background-start-result","Close",false);tap("Close");
+        if(outcome.isEmpty()){tapReachable(BG_TITLE);await("Close");checkpoint("background-start-result","Close",false);throw new AssertionError("Wake listener did not settle: "+observedWakeStatus(root()));}
+        checkpoint("background-start-result","Close",false);closeWakeDialog();
         String persisted="UNAVAILABLE",stop="NOT_RUNNING";
         if("LISTENING".equals(outcome)){
             if(!ui.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME))throw new AssertionError("Could not background app");
