@@ -384,6 +384,41 @@ public class CommandTest {
         if(votes.contains("private"))throw new AssertionError("preference whitelist");
         for(int i=0;i<12;i++)votes=PreferenceProfile.add(votes,"ta",PreferenceProfile.LANGUAGES);
         if(!PreferenceProfile.winner(votes,PreferenceProfile.LANGUAGES).equals("ta")||votes.split(",").length!=12)throw new AssertionError("preference recency");
+        String correction="";
+        for(int i=0;i<12;i++)correction=PreferenceProfile.add(correction,"Hinglish",PreferenceProfile.LANGUAGES);
+        for(int i=0;i<2;i++)correction=PreferenceProfile.add(correction,"English",PreferenceProfile.LANGUAGES);
+        if(!PreferenceProfile.winner(correction,PreferenceProfile.LANGUAGES).equals("Hinglish"))
+            throw new AssertionError("two contrary observations must not discard established preference");
+        String mixedCorrection=PreferenceProfile.add(correction,"ta",PreferenceProfile.LANGUAGES);
+        if(!PreferenceProfile.winner(mixedCorrection,PreferenceProfile.LANGUAGES).equals("Hinglish"))
+            throw new AssertionError("mixed recent language usage does not establish a correction");
+        correction=PreferenceProfile.add(correction,"English",PreferenceProfile.LANGUAGES);
+        if(!PreferenceProfile.winner(correction,PreferenceProfile.LANGUAGES).isEmpty())
+            throw new AssertionError("three repeated contrary votes must withdraw stale preference");
+        if(!PreferenceProfile.winner(PreferenceProfile.add(correction,"ta",PreferenceProfile.LANGUAGES),PreferenceProfile.LANGUAGES).isEmpty())
+            throw new AssertionError("new mixed usage must not revive a stale withdrawn preference");
+        if(!PreferenceProfile.winner(PreferenceProfile.add(correction,"Hinglish",PreferenceProfile.LANGUAGES),PreferenceProfile.LANGUAGES).equals("Hinglish"))
+            throw new AssertionError("fresh confirming evidence may restore a still-confident old preference");
+        String unchangedCorrection=PreferenceProfile.add(correction,"Auto",PreferenceProfile.LANGUAGES);
+        if(!unchangedCorrection.equals(correction)
+            ||!PreferenceProfile.add(correction,"synthetic non-label",PreferenceProfile.LANGUAGES).equals(correction))
+            throw new AssertionError("ambiguous/unaccepted text must not affect correction votes");
+        correction=PreferenceProfile.add(correction,"English",PreferenceProfile.LANGUAGES);
+        if(!PreferenceProfile.winner(correction,PreferenceProfile.LANGUAGES).isEmpty())
+            throw new AssertionError("do not prematurely promote alternative preference");
+        for(int i=0;i<4;i++)correction=PreferenceProfile.add(correction,"English",PreferenceProfile.LANGUAGES);
+        if(!PreferenceProfile.winner(correction,PreferenceProfile.LANGUAGES).equals("English"))
+            throw new AssertionError("alternative language becomes learned only at normal confidence");
+        if(!PreferenceProfile.winner("",PreferenceProfile.LANGUAGES).isEmpty()
+            ||!PreferenceProfile.winner(null,PreferenceProfile.LANGUAGES).isEmpty()
+            ||!PreferenceProfile.winner(PreferenceProfile.add("","English",PreferenceProfile.LANGUAGES),PreferenceProfile.LANGUAGES).isEmpty())
+            throw new AssertionError("empty/forgotten profile must not revive old preference");
+        java.util.Set<String> shortcutLabels=PreferenceProfile.SHORTCUTS.keySet();
+        String shortcutCorrection="";
+        for(int i=0;i<12;i++)shortcutCorrection=PreferenceProfile.add(shortcutCorrection,"WIFI",shortcutLabels);
+        for(int i=0;i<3;i++)shortcutCorrection=PreferenceProfile.add(shortcutCorrection,"CALCULATOR",shortcutLabels);
+        if(!PreferenceProfile.winner(shortcutCorrection,shortcutLabels).isEmpty())
+            throw new AssertionError("stale action shortcut withdrawn after recent correction");
         float[] acousticA=WakeFeatures.encode(tone(450),16000),acousticB=WakeFeatures.encode(tone(1550),16000);
         if(acousticA==null||acousticB==null||!WakeFeatures.matches(acousticA,new float[][]{acousticA,acousticA,acousticB})
             ||WakeFeatures.matches(acousticB,new float[][]{acousticA,acousticA,acousticA})
