@@ -4,10 +4,13 @@ import json
 import select
 import socket
 import threading
+import time
 from urllib.parse import urlsplit
 
 from stream_protocol import (MAX_READ_CHUNK, MAX_UPSTREAM_BYTES, PROFILES,
                              StreamFault)
+
+ACTIVE_ACCESS_INTERVAL_SECONDS = 1
 
 
 def validate_stream_target(base, target, profile):
@@ -175,12 +178,29 @@ class DisconnectWatch:
     the upstream; no request content is consumed or stored. Proxy propagation
     of an external client disconnect still needs real edge acceptance.
     """
-    def __init__(self, downstream, upstream, control, cancelled):
+    def __init__(self, downstream, upstream, control, cancelled, *, access_check=None, access_lost=None):
+        if (access_check is None) != (access_lost is None):
+            raise ValueError("Complete stream access guard required")
         self._stop=threading.Event()
         def watch():
+            # Initial access check happens before the upstream opens; this
+            # watcher performs at most one bounded refresh per second, never
+            # a catch-up loop or per-frame database query.
+            next_access=time.monotonic()+ACTIVE_ACCESS_INTERVAL_SECONDS
             while not self._stop.is_set():
                 try:
                     control.check()
+                    now=time.monotonic()
+                    if access_check is not None and now>=next_access:
+                        next_access=now+ACTIVE_ACCESS_INTERVAL_SECONDS
+                        try:
+                            allowed=access_check()
+                        except Exception:
+                            allowed=False  # no raw storage error or credential leakage
+                        if not allowed:
+                            access_lost.set()
+                            upstream.abort()
+                            return
                     ready,_,_=select.select([downstream],[],[],0.1)
                     if ready and not self._stop.is_set():
                         cancelled.set()

@@ -408,17 +408,35 @@ def handler_for(access_token, provider, budget, *, sessions=None,
             else:
                 self.reply(401, {"error": "Activation denied"})
 
-        def stream_reply(self, selection, text, language, request_id, release_stream):
+        def stream_reply(self, selection, text, language, request_id, release_stream, supplied):
             cancelled = threading.Event()
+            access_lost = threading.Event()
+            access_unavailable = threading.Event()
             self.close_connection = True
+            def check_access():
+                try:
+                    return sessions.authorized_active_stream(supplied)
+                except Exception:
+                    access_unavailable.set()
+                    return False
+            def access_failure():
+                if access_unavailable.is_set():
+                    self.reply(503,{"error":"Session storage unavailable"})
+                else:
+                    self.reply(401,{"error":"Access denied"})
+            if not check_access():
+                release_stream()
+                access_failure()
+                return
             try:
-                control = stream_control_factory(cancelled=cancelled.is_set)
+                control = stream_control_factory(cancelled=lambda: cancelled.is_set() or access_lost.is_set())
                 upstream = provider.prepare_stream(selection,text,language,control)
             except (ValueError,TypeError):
                 release_stream()
                 self.reply(503,{"error":"AI provider streaming unavailable"})
                 return
-            watch = DisconnectWatch(self.connection,upstream,control,cancelled)
+            watch = DisconnectWatch(self.connection,upstream,control,cancelled,
+                                    access_check=check_access,access_lost=access_lost)
             finished = False
             def finish_upstream():
                 nonlocal finished
@@ -438,9 +456,12 @@ def handler_for(access_token, provider, budget, *, sessions=None,
                     # No valid SSE response: close the attempted upstream and
                     # release capacity before exposing the completed HTTP error.
                     finish_upstream()
-                    if exc.code != "cancelled" and not cancelled.is_set():
-                        status = 504 if exc.code=="timeout" else 503 if exc.code=="rate_limit" else 502
-                        self.reply(status,{"error":"AI provider streaming unavailable"})
+                    if not cancelled.is_set():
+                        if access_lost.is_set():
+                            access_failure()
+                        elif exc.code != "cancelled":
+                            status = 504 if exc.code=="timeout" else 503 if exc.code=="rate_limit" else 502
+                            self.reply(status,{"error":"AI provider streaming unavailable"})
                     return
                 frames = gateway_frames(request_id,upstream,selection[1],control=control)
                 try:
@@ -456,8 +477,15 @@ def handler_for(access_token, provider, budget, *, sessions=None,
                         # The pure framing generator has closed the upstream
                         # before yielding its validated terminal. Do not retain
                         # a provider slot while writing that completed record.
-                        if json.loads(frame)["type"] in ("done","error"):
+                        kind=json.loads(frame)["type"]
+                        if access_lost.is_set() and kind!="error":
+                            # An already-framed delta/done raced detected revocation.
+                            # Close instead of delivering it or inventing a sequence.
+                            break
+                        if kind in ("done","error"):
                             finish_upstream()
+                            if kind=="done" and access_lost.is_set():
+                                break
                         # Bound a stalled consumer; terminal error gets at most a short grace.
                         self.connection.settimeout(max(0.05,min(2,control.deadline-control.clock())))
                         self.wfile.write(frame)
@@ -559,7 +587,7 @@ def handler_for(access_token, provider, budget, *, sessions=None,
                         leased = False
                         sessions.release_stream(lease)
                 try:
-                    self.stream_reply(selection,text,language,request_id,release_stream)
+                    self.stream_reply(selection,text,language,request_id,release_stream,supplied)
                 except ProviderError as exc:
                     release_stream()
                     status, message = public_error(exc)

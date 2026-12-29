@@ -1,5 +1,6 @@
 """Actual private loopback gateway + synthetic TLS SSE upstream (no external calls)."""
 from contextlib import closing
+from datetime import datetime, timedelta, timezone
 from http.client import HTTPConnection, HTTPSConnection
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -12,6 +13,7 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest.mock import patch
 from uuid import uuid4
 
 from admin.test_admin_transport import _ca, _leaf
@@ -490,6 +492,167 @@ class StreamRuntimeTest(unittest.TestCase):
         self.assertEqual(status,200)
         self.store.release_stream(lease)
         self.assertEqual(self.store.status("Bearer "+self.token)["remaining_calls"],9)
+
+    def test_active_revocation_closes_stalled_upstream_without_rebill(self):
+        self.scenario.mode="stall"
+        conn,reply=self.live()
+        with closing(conn),closing(reply):
+            self.assertEqual(json.loads(reply.readline())["type"],"start")
+            self.assertEqual(json.loads(reply.readline())["type"],"delta")
+            self.store.revoke(self.install)
+            records=self.records(reply)
+            self.assertEqual([r["type"] for r in records],["error"])
+            self.assertEqual(records[-1]["code"],"cancelled")
+        self.assertTrue(self.scenario.closed.wait(2))
+        self.assertFalse(self.scenario.completed.is_set())
+        self.assertFalse(self.store._stream_leases)
+        self.error(401)
+        self.assertEqual(self.scenario.calls,1)
+        # Reissuing the same installation cannot refund the admitted request.
+        _,replacement=self.store.issue(self.install)
+        self.assertEqual(self.store.status("Bearer "+replacement)["remaining_calls"],9)
+
+    def test_revocation_isolated_to_its_installation_and_other_stream_completes(self):
+        self.scenario.mode="stall"
+        first,one=self.live()
+        second,two=self.live(token=self.token2)
+        with closing(first),closing(one),closing(second),closing(two):
+            for response in (one,two):
+                self.assertEqual(json.loads(response.readline())["type"],"start")
+                self.assertEqual(json.loads(response.readline())["type"],"delta")
+            self.store.revoke(self.install)
+            self.assertEqual(self.records(one)[-1]["code"],"cancelled")
+            self.assertTrue(self.scenario.closed.wait(2))
+            self.assertFalse(self.scenario.completed.is_set())
+            self.assertNotIn(self.install,self.store._stream_leases)
+            self.assertIn(self.install2,self.store._stream_leases)
+            self.scenario.gate.set()
+            self.assertEqual([r["type"] for r in self.records(two)],["delta","done"])
+        self.assertFalse(self.store._stream_leases)
+        self.assertEqual(self.scenario.calls,2)
+        self.assertEqual(self.store.status("Bearer "+self.token2)["remaining_calls"],9)
+        _,replacement=self.store.issue(self.install)
+        self.assertEqual(self.store.status("Bearer "+replacement)["remaining_calls"],9)
+
+    def test_active_rotation_cancels_old_bearer_and_releases_capacity(self):
+        self.scenario.mode="stall"
+        conn,reply=self.live()
+        with closing(conn),closing(reply):
+            self.assertEqual(json.loads(reply.readline())["type"],"start")
+            self.assertEqual(json.loads(reply.readline())["type"],"delta")
+            _,replacement=self.store.issue(self.install)
+            self.assertEqual(self.records(reply)[-1]["code"],"cancelled")
+        self.assertTrue(self.scenario.closed.wait(2))
+        self.assertFalse(self.store._stream_leases)
+        self.error(401)
+        self.assertEqual(self.store.status("Bearer "+replacement)["remaining_calls"],9)
+        self.scenario.mode="normal"
+        conn,reply=self.live(token=replacement)
+        with closing(conn),closing(reply):
+            self.assertEqual(self.records(reply)[-1]["type"],"done")
+        self.assertEqual(self.scenario.calls,2)
+        self.assertEqual(self.store.status("Bearer "+replacement)["remaining_calls"],8)
+
+    def test_active_expiry_cancels_stalled_stream_and_denies_new_work(self):
+        self.scenario.mode="stall"
+        conn,reply=self.live()
+        with closing(conn),closing(reply):
+            self.assertEqual(json.loads(reply.readline())["type"],"start")
+            self.assertEqual(json.loads(reply.readline())["type"],"delta")
+            self.store.now=lambda: datetime.now(timezone.utc)+timedelta(hours=48)
+            self.assertEqual(self.records(reply)[-1]["code"],"cancelled")
+        self.assertTrue(self.scenario.closed.wait(2))
+        self.assertFalse(self.store._stream_leases)
+        self.error(401)
+        self.assertEqual(self.scenario.calls,1)
+
+    def test_active_storage_lock_fails_closed_with_safe_terminal(self):
+        self.scenario.mode="stall"
+        conn,reply=self.live()
+        with closing(conn),closing(reply),closing(sqlite3.connect(self.store.path)) as db:
+            self.assertEqual(json.loads(reply.readline())["type"],"start")
+            self.assertEqual(json.loads(reply.readline())["type"],"delta")
+            db.execute("BEGIN EXCLUSIVE")
+            try:
+                records=self.records(reply)
+                self.assertEqual([r["type"] for r in records],["error"])
+                self.assertEqual(records[-1]["code"],"cancelled")
+            finally:
+                db.rollback()
+        self.assertTrue(self.scenario.closed.wait(2))
+        self.assertFalse(self.store._stream_leases)
+        self.assertEqual(self.scenario.calls,1)
+        self.assertEqual(self.store.status("Bearer "+self.token)["remaining_calls"],9)
+
+    def test_active_refresh_connection_is_read_only(self):
+        def attempt_write(db,digest,now):
+            db.execute("DELETE FROM sessions")
+        with patch.object(self.store,"_active_session",side_effect=attempt_write):
+            with self.assertRaises(sqlite3.OperationalError):
+                self.store.authorized_active_stream("Bearer "+self.token)
+        self.assertTrue(self.store.authorized("Bearer "+self.token))
+        self.assertEqual(self.store.status("Bearer "+self.token)["remaining_calls"],10)
+
+    def test_active_access_refresh_is_at_most_once_per_second(self):
+        self.scenario.mode="stall"
+        original=self.store.authorized_active_stream
+        times=[]
+        refreshed=threading.Event()
+        lock=threading.Lock()
+        def checked(authorization):
+            with lock:
+                times.append(time.monotonic())
+                if len(times)==2:
+                    refreshed.set()
+            return original(authorization)
+        self.store.authorized_active_stream=checked
+        conn,reply=self.live()
+        with closing(conn),closing(reply):
+            self.assertEqual(json.loads(reply.readline())["type"],"start")
+            self.assertEqual(json.loads(reply.readline())["type"],"delta")
+            self.assertTrue(refreshed.wait(3))
+            self.scenario.gate.set()
+            self.assertEqual(self.records(reply)[-1]["type"],"done")
+        self.assertGreaterEqual(len(times),2)
+        self.assertTrue(all(later-earlier>=0.95 for earlier,later in zip(times,times[1:])))
+        self.assertEqual(self.scenario.calls,1)
+        self.assertEqual(self.store.status("Bearer "+self.token)["remaining_calls"],9)
+
+    def test_preopen_access_recheck_never_transmits_revoked_or_unavailable(self):
+        self.store.authorized_active_stream=lambda _:False
+        self.error(401)
+        def fail(_):
+            raise sqlite3.OperationalError("SYNTHETIC_STORAGE_DETAIL")
+        self.store.authorized_active_stream=fail
+        self.error(503)
+        self.assertEqual(self.scenario.calls,0)
+        self.assertFalse(self.store._stream_leases)
+        self.assertEqual(self.store.status("Bearer "+self.token)["remaining_calls"],8)
+
+    def test_revoked_during_upstream_header_stall_returns_generic_denial(self):
+        self.scenario.mode="preheader_stall"
+        result=[]
+        errors=[]
+        def request():
+            try:
+                conn,reply=self.request()
+                with closing(conn),closing(reply):
+                    result.append((reply.status,json.loads(reply.read())))
+            except Exception as exc:
+                errors.append(exc)
+        thread=threading.Thread(target=request,daemon=True)
+        thread.start()
+        try:
+            self.assertTrue(self.scenario.started.wait(2))
+            self.store.revoke(self.install)
+            self.assertTrue(self.scenario.closed.wait(3))
+        finally:
+            thread.join(5)
+        self.assertFalse(thread.is_alive())
+        self.assertFalse(errors)
+        self.assertEqual(result,[(401,{"error":"Access denied"})])
+        self.assertFalse(self.store._stream_leases)
+        self.assertEqual(self.scenario.calls,1)
 
     def test_nonstream_route_unchanged_and_shared_dedupe(self):
         self.provider.complete=lambda role,text,language:"completed nonstream"

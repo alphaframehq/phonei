@@ -200,6 +200,20 @@ class SessionStore:
         with closing(self._connect()) as db:
             return self._active_session(db, digest, self.now()) is not None
 
+    def authorized_active_stream(self, authorization):
+        """Bounded read-only recheck; no reservation, quota update or raw token storage.
+
+        The short SQLite busy timeout fails closed on lock contention rather
+        than letting periodic rechecks delay cancellation indefinitely. OS
+        filesystem I/O latency is still a separate deployment limit.
+        """
+        digest = digest_header(authorization)
+        if digest is None:
+            return False
+        with closing(sqlite3.connect(self.path.absolute().as_uri()+"?mode=ro",
+                                     uri=True,timeout=0.1)) as db:
+            return self._active_session(db,digest,self.now()) is not None
+
     def status(self, authorization):
         """Authorized, read-only snapshot of effective daily allowance; no reservation."""
         digest = digest_header(authorization)
