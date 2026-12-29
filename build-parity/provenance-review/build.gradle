@@ -1,0 +1,53 @@
+plugins { id 'java' } // built-in Java ecosystem attribute schema, no external plugin
+// Resolve artifacts only. Never apply the Android/Kotlin/Compose plugin or load
+// classes from these artifacts. This is candidate evidence, not trust approval.
+repositories {
+    // Explicit origin policy for every coordinate in the exact candidate graph.
+    exclusiveContent {
+        forRepository { google() }
+        filter {
+            includeGroupByRegex('com\\.android(\\..*)?')
+            includeGroupByRegex('androidx(\\..*)?')
+            includeGroup('com.google.testing.platform')
+        }
+    }
+    mavenCentral()
+}
+configurations {
+    toolchain {
+        canBeConsumed = false
+        canBeResolved = true
+        attributes {
+            attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage, Usage.JAVA_RUNTIME))
+            attribute(Category.CATEGORY_ATTRIBUTE, objects.named(Category, Category.LIBRARY))
+            attribute(LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE, objects.named(LibraryElements, LibraryElements.JAR))
+            attribute(Bundling.BUNDLING_ATTRIBUTE, objects.named(Bundling, Bundling.EXTERNAL))
+            attribute(TargetJvmVersion.TARGET_JVM_VERSION_ATTRIBUTE, 17)
+            attribute(GradlePluginApiVersion.GRADLE_PLUGIN_API_VERSION_ATTRIBUTE, objects.named(GradlePluginApiVersion, "9.6.1"))
+        }
+        resolutionStrategy {
+            // Gradle's built-in failOnDynamicVersions conflicts with dependency
+            // locking. Explicitly reject dynamic/range/snapshot selectors while
+            // retaining the exact candidate lock of resolved coordinates.
+            eachDependency { details ->
+                String version = details.requested.version ?: ''
+                if (version.contains('+') || version.contains('[') || version.contains(']')
+                        || version.contains('(') || version.contains(')')
+                        || version.startsWith('latest.') || version.endsWith('-SNAPSHOT')) {
+                    throw new GradleException("Non-fixed requested dependency version")
+                }
+            }
+        }
+    }
+}
+dependencyLocking { lockMode = LockMode.STRICT; lockAllConfigurations() }
+dependencies {
+    toolchain('com.android.tools.build:gradle:9.5.3')
+    toolchain('com.android.tools.build:aapt2:9.5.3-16666295:linux@jar') { transitive = false }
+}
+tasks.register('resolveToolchain') {
+    doLast {
+        def files = configurations.toolchain.resolve()
+        println "Strict locked official graph resolved "+files.size()+" files (none executed)"
+    }
+}

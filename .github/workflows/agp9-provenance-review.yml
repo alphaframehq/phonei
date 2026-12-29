@@ -1,0 +1,73 @@
+name: Research branch AGP9 strict official provenance recheck
+on:
+  push:
+    branches: [phonei/research-reader-format]
+    paths:
+      - 'build-parity/provenance-review/**'
+      - '.github/workflows/agp9-provenance-review.yml'
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - name: Verify distribution and exact candidate metadata (no arbitrary inputs)
+        shell: bash
+        run: |
+          set -euo pipefail
+          temp="$RUNNER_TEMP/phonei-agp9-provenance"
+          mkdir -p "$temp/home" "$temp/evidence"
+          curl --fail --silent --show-error --location --max-redirs 3 --max-time 180 \
+            https://downloads.gradle.org/distributions/gradle-9.6.1-bin.zip -o "$temp/gradle.zip"
+          (cd "$temp"; echo '9c0f7faeeb306cb14e4279a3e084ca6b596894089a0638e68a07c945a32c9e14  gradle.zip' | sha256sum -c -)
+          unzip -q "$temp/gradle.zip" -d "$temp"
+          graph=build-parity/graph-evidence/agp-9.5.3
+          (cd "$graph"; echo '472cc3de98d15de60e882c236b3a9341141638ac1c5e5f330fde58e0618bd1fc  CANDIDATE-verification-metadata.xml' | sha256sum -c -
+          echo 'dda5a066a295351bcee77bbcac63c1326cc205f30fe6fe46733976aaede83a90  CANDIDATE-gradle.lockfile' | sha256sum -c -
+          echo 'dee29ade82bed203dd7f111adf611cf5f4748df1bf7d26738bb4ddc6a017770c  official-agp.pom' | sha256sum -c -)
+          cp -R build-parity/provenance-review "$temp/resolver"
+          mkdir -p "$temp/resolver/gradle"
+          cp "$graph/CANDIDATE-verification-metadata.xml" "$temp/resolver/gradle/verification-metadata.xml"
+          cp "$graph/CANDIDATE-gradle.lockfile" "$temp/resolver/gradle.lockfile"
+      - name: Strict locked official resolution only (never apply AGP)
+        shell: bash
+        run: |
+          set -euo pipefail
+          temp="$RUNNER_TEMP/phonei-agp9-provenance"
+          test -n "${JAVA_HOME_17_X64:-}"
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          export GRADLE_USER_HOME="$temp/home"
+          unset GRADLE_OPTS JAVA_TOOL_OPTIONS JDK_JAVA_OPTIONS _JAVA_OPTIONS || true
+          resolve() {
+            "$temp/gradle-9.6.1/bin/gradle" -p "$temp/resolver" --no-daemon --no-scan --console plain \
+              --max-workers 2 --dependency-verification strict resolveToolchain > "$temp/resolution.log" 2>&1
+          }
+          if ! resolve; then
+            # A strictly transient known official read failure may have one retry;
+            # never retry verification failures, changed locks or other errors.
+            if grep -Eqi 'read timed out|connect timed out|connection reset|HTTP (429|502|503|504)' "$temp/resolution.log" &&
+              ! grep -Eqi 'dependency verification failed|checksum mismatch|lock state|not part of the dependency lock' "$temp/resolution.log"; then
+              tail -40 "$temp/resolution.log"
+              sleep 5
+              resolve || { tail -55 "$temp/resolution.log"; exit 1; }
+            else
+              tail -55 "$temp/resolution.log"; exit 1
+            fi
+          fi
+          tail -12 "$temp/resolution.log"
+          (cd "$temp/resolver"; echo '472cc3de98d15de60e882c236b3a9341141638ac1c5e5f330fde58e0618bd1fc  gradle/verification-metadata.xml' | sha256sum -c -
+          echo 'dda5a066a295351bcee77bbcac63c1326cc205f30fe6fe46733976aaede83a90  gradle.lockfile' | sha256sum -c -)
+          python3 "$temp/resolver/inspect_verified_cache.py" build-parity/graph-evidence/agp-9.5.3 "$GRADLE_USER_HOME/caches/modules-2/files-2.1" "$temp/evidence"
+      - name: Preserve only small public audit metadata
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: agp9-independent-official-byte-recheck-not-execution-approval
+          path: |
+            ${{ runner.temp }}/phonei-agp9-provenance/evidence/provenance-summary.json
+            ${{ runner.temp }}/phonei-agp9-provenance/evidence/artifact-hash-license-evidence.json
+          if-no-files-found: error
+          retention-days: 7
