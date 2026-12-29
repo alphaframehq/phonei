@@ -1,6 +1,6 @@
 # Hey Phonei custom keyword spotting training
 
-**Status: research only; do not package or enable either model.** Both actual trained artifacts failed held-out synthetic and streaming quality gates. Portable Java runtime is separate and must reject any model that has `synthetic_gate_passed:false`. No real-person recording, custom voice clone, copyrighted music, hosted model API, paid credit, user data or live deployment was used.
+**Status: research only; do not package or enable any of the three models.** All three actual trained artifacts failed held-out synthetic and streaming quality gates. Portable Java runtime is separate and must reject any model that has `synthetic_gate_passed:false`. No real-person recording, custom voice clone, copyrighted music, hosted model API, paid credit, user data or live deployment was used.
 
 ## First reproducible local baseline
 
@@ -92,3 +92,50 @@ Evidence:
 - [V2 model](artifacts/mixed-temporal/hey-phonei-v2.json), 49,576 bytes, SHA256 `53393064617fc85e3db30c3f6bd4e8e42a6b769239952d328698173b20bd410a`.
 - [Full measured evaluation](artifacts/mixed-temporal/evaluation.json), [stream measurements](artifacts/mixed-temporal/stream-evaluation.json), [Java parity fixture](artifacts/mixed-temporal/golden.json), [neural synthesis provenance](artifacts/mixed-temporal/neural-synthesis-manifest.json).
 - Model `synthetic_gate_passed:false`, `default_enabled:false`. Never package/activate this artifact as an available always-on detector. Keep both consumed held-out benchmarks separate from subsequent train/validation tuning; a further candidate needs completely fresh test voices and phrases before any new acceptance claim.
+
+## Third and final bounded synthetic round: fresh Piper speaker split
+
+To address the failure on unseen voices rather than tune the consumed v2 test, a separate verified local neural [Piper LibriTTS-high model](https://huggingface.co/rhasspy/piper-voices/blob/v1.0.0/en/en_US/libritts/high/MODEL_CARD) was selected. It was trained from scratch on CC BY 4.0 LibriTTS, unlike research-only Lessac-derived candidates (excluded). The official Piper v1.2.0 Linux runtime bundles ONNX Runtime 1.14.1; its [version-matched privacy document](https://github.com/microsoft/onnxruntime/blob/v1.14.1/docs/Privacy.md) states telemetry was implemented only for Windows builds. Local ELF dependency inspection confirmed version and no newer 1DS/network telemetry provider; opt-out variable also set. A local smoke generated two PCM WAVs. No retry of the blocked optional Kokoro neural probe, no hosted inference, no user data, no paid compute and no app deployment. See [third-party license, source and hash provenance](THIRD_PARTY_NOTICES.md).
+
+The model offers 904 stock preset speaker IDs; the experiment presealed a deterministic seed171017 split of 16 Piper training IDs, 4 validation IDs and 6 completely fresh test IDs before synthesizing examples. The bounded reduced prompt plan produced **294 verified selected local neural waveform files**, with three canonical wake pronunciations per preset, "Hey phone"/"Hey pony"/"Hey phone call" for every training/validation speaker, rotated bare and near neighbors, and additional unseen phrase probes reserved for test speakers. Local generation duration 653.78 seconds for the reduced resumed run. Earlier extra unused waveform files are not training evidence. The actual [split](artifacts/piper-refinement/split.json), [sealed train/validation-only manifest](artifacts/piper-refinement/train-validation-manifest.json) and [final synthesis manifest](artifacts/piper-refinement/piper-synthesis-manifest.json) are included with per-waveform hashes; large WAVs and voice model checkpoint remain excluded.
+
+Combined with only the prior training/validation voice groups, v3 used 22 training voices and 5 distinct validation voices; **all consumed v2 test voices AWB, AF Sarah and HM Psi were excluded and their waveform cache entries were not opened** by the new trainer. The fresh evaluation uses the 6 presealed Piper test presets only; train/validation WAVs were sealed first and the final test manifest opened only after selected epoch and threshold froze. The initial startup caught and corrected an isolated cached-key bug before any training. No split or threshold was changed in response to any fresh test result.
+
+V3 retains the same small dilated temporal CNN portable runtime schema. Improvements: more distinct neural presets, train-only intelligible clean anchors + time/level/spectrum/noise perturbation; rotating hard-negative families and TV-like synthetic speech mixtures; auxiliary six-family training head discarded completely from portable inference. Threshold calibration on distinct validation speakers required **zero raw two-window false detection events during a 300-second synthetic validation stream** and clip FAR≤0.5%, while minimizing false reject. No runtime cooldown used in calibration. New fresh gate predeclared FRR≤10%, FAR≤0.1%, zero raw false events per 600 seconds, positive event recall≥90%, and even a pass would not authorize production/default-on. 99%-target status separately evaluates ≥99% positive event recall, ≤1% clip FRR/FAR and zero raw synthetic-stream events.
+
+### Local reproducibility (no additional TTS inference after cache preparation)
+
+Acquire exact official assets, verify them against the hashes in [notices](THIRD_PARTY_NOTICES.md), and keep the binary sandboxed to local synthesis. Do not install the archived Piper runtime into the user app. The following commands assume the generated baseline/Kokoro caches from the above reproducibility steps; past v2 test waveforms are not read in v3. The optional seal script lets two-thread training start once independent train/validation files are complete while the test synthesis is still finishing. A full-cache run without this flag uses the same split and does not select on the held-out test.
+
+```sh
+cd training/wake
+ORT_DISABLE_TELEMETRY=1 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=2 \
+  python synthesize_piper.py --model /local/libritts.onnx \
+  --config /local/libritts.onnx.json --runtime /local/piper --out piper-cache
+# Optional independent train/val-only seal (reads no test waveforms):
+python seal_piper_train_validation.py --cache piper-cache --timeout 1200
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=2 MKL_NUM_THREADS=2 \
+  python train_piper_refinement.py --flite-cache run-v1/tts_cache \
+  --neural-cache neural-cache --piper-cache piper-cache --out run-v3 \
+  --epochs 25 --threads 2 --train-validation-manifest
+```
+
+### Final measured result
+
+| Split | Actual count and metrics |
+|---|---|
+| Training | 9,600 augmented clips: 2,400 wake, 6,000 unknown, 1,200 silence; 22 preset voices |
+| Validation | 1,600 clips; 5 distinct voices; selected epoch14, threshold 0.679705024; FRR 17% (68/400), FAR 0.33% (4/1,200), **0** raw false events over 300 simulated seconds |
+| Fresh test | 2,400 clips: 600 wake, 1,500 speech negatives, 300 silence; 6 previously unused Piper presets |
+| Fresh clip result | **FRR 27.17% (163/600), FAR 11.06% (199/1,800)**; 84.0% argmax accuracy (not keyword recall or production accuracy) |
+| Fresh streaming negatives | 600 simulated seconds, 5,986 windows, **96 raw false detects = 576/simulated hour**; 15 after 30-second cooldown = 90/simulated hour |
+| Fresh positive events | 126/180 detected = **70% recall**, independently reset synthetic events |
+| Outcome | **FAILED always-on safety gate; 99% target not met.** `synthetic_gate_passed:false`, `default_enabled:false`. |
+
+The biggest false accepts were the independently reserved acoustically similar novel phrases **"Hey phone on" (106)** and **"Hey phone please" (58)**; this exposes significant near-phrase generalization failure despite zero false triggers on calibration stream. "Hey phony" exact/homophonic probes were measured separately; 56/240 synthetic probe samples triggered. Social intention and quoted/television playback of an acoustically identical wake phrase are not solvable by a text label or an always-on KWS alone. The previous v1/v2 results remain available and neither model was retroactively recalibrated against its test corpus.
+
+- [V3 model](artifacts/piper-refinement/hey-phonei-v3.json), **49,583 bytes**, SHA256 `66bbc82dc799b54bcdddcb5b4dde6709627bb3a574c2b710a8ad651286c69bac`; schema `phonei-kws-temporal-v2` (same decoder/runtime format, new research weights).
+- [Measured evaluation](artifacts/piper-refinement/evaluation.json), [raw/30s-cooldown stream measurements](artifacts/piper-refinement/stream-evaluation.json), [synthetic Java parity fixture](artifacts/piper-refinement/golden.json).
+- Actual PyTorch training/evaluation duration 282.22 s; CPU only, no GPU or Colab runtime used.
+
+**Stop condition:** The third bounded synthetic attempt improved event recall from 14% (v1) to 67.2% (v2) to 70% (v3), but independent false-trigger rates remain far too high; test sets must not be mined for another threshold or random seed. A better next research direction is substantially different, appropriately licensed and representative acoustic training and more independently collected validation (with user's explicit opt-in/consent for any human/device speech), or a user-chosen longer phrase/personalized confirmation strategy. No automatic personalization or longer phrase is introduced. Keep the custom classifier unshipped/disabled until genuinely independent evidence and physical microphone/device safety tests pass. The existing app's safe wake/manual workflow remains separate from this failed research engine.
