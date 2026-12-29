@@ -1,4 +1,4 @@
-"""Render an inert, explicitly opt-in exact streaming ingress review fixture.
+"""Render an inert, explicitly opt-in streaming/capabilities ingress review fixture.
 
 Never starts/reloads nginx, changes a deployed service, obtains a cert or
 opens a port. The checked-in default template remains deny-by-default.
@@ -47,19 +47,39 @@ STREAM_LOCATION = """    # Opt-in, private exact streaming fixture; not a produc
     }
 """
 
+CAPABILITIES_LOCATION = """    # Separately opted-in, bodyless metadata; authentication stays in the gateway.
+    location = /v1/capabilities {
+        # Exact URI (including empty query markers) and GET only; NGINX
+        # limit_except GET also permits HEAD, so explicitly reject it here.
+        if ($request_uri != "/v1/capabilities") { return 404; }
+        if ($request_method != GET) { return 405; }
+        proxy_http_version 1.1;
+        proxy_request_buffering on;
+        proxy_cache off;
+        proxy_next_upstream off;
+        proxy_pass http://127.0.0.1:8080;
+    }
+"""
 
-def render_streaming(source):
+
+def render_streaming(source, *, include_capabilities=False):
     """Fail closed on any changed default template; review and pin changes first."""
+    if type(include_capabilities) is not bool:
+        raise ValueError("Explicit boolean capabilities opt-in required")
     if (not isinstance(source, bytes) or
             hashlib.sha256(source).hexdigest() != REVIEWED_BASE_SHA256):
         raise ValueError("Default ingress template changed; review required")
     text = source.decode("utf-8")
     if (text.count(ZONE_ANCHOR) != 1 or text.count(ROUTE_ANCHOR) != 1
-            or "location = /v1/ai/respond/stream" in text):
+            or "location = /v1/ai/respond/stream" in text
+            or "location = /v1/capabilities" in text):
         raise ValueError("Unexpected ingress template structure")
-    return ("# REVIEW FIXTURE ONLY: optional exact stream route; no deployment.\n"
-            + text.replace(ZONE_ANCHOR, ZONE_ANCHOR + STREAM_ZONES, 1)
-                  .replace(ROUTE_ANCHOR, STREAM_LOCATION + ROUTE_ANCHOR, 1))
+    routes = STREAM_LOCATION + (CAPABILITIES_LOCATION if include_capabilities else "")
+    marker = ("# REVIEW FIXTURE ONLY: optional exact stream and GET capabilities; no deployment.\n"
+              if include_capabilities else
+              "# REVIEW FIXTURE ONLY: optional exact stream route; no deployment.\n")
+    return (marker + text.replace(ZONE_ANCHOR, ZONE_ANCHOR + STREAM_ZONES, 1)
+                         .replace(ROUTE_ANCHOR, routes + ROUTE_ANCHOR, 1))
 
 
 def write_local_fixture(path, content):
@@ -87,10 +107,13 @@ def main():
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--enable-local-stream-fixture", action="store_true",
                         help="Explicit review-only configuration output; not activation")
+    parser.add_argument("--enable-local-capabilities-fixture", action="store_true",
+                        help="Separately include exact authenticated GET metadata; not activation")
     args = parser.parse_args()
     if not args.enable_local_stream_fixture:
         parser.error("Explicit local fixture opt-in is required")
-    value = render_streaming(BASE.read_bytes()).encode("utf-8")
+    value = render_streaming(BASE.read_bytes(),
+                             include_capabilities=args.enable_local_capabilities_fixture).encode("utf-8")
     try:
         write_local_fixture(args.output,value)
     except (OSError, ValueError):

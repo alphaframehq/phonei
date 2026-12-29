@@ -15,7 +15,8 @@ import unittest
 from unittest.mock import patch
 from uuid import uuid4
 
-from render_stream_ingress import BASE, STREAM_LOCATION, render_streaming, write_local_fixture
+from render_stream_ingress import (BASE, STREAM_LOCATION, CAPABILITIES_LOCATION,
+                                   render_streaming, write_local_fixture)
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "backend"))
@@ -25,6 +26,7 @@ from session_store import SessionStore
 from test_stream_transport import Scenario, upstream_handler, start_server
 
 ROUTE = "/v1/ai/respond/stream"
+CAPABILITIES = "/v1/capabilities"
 
 
 class RendererTest(unittest.TestCase):
@@ -48,6 +50,39 @@ class RendererTest(unittest.TestCase):
             self.assertIn(invariant, result)
         self.assertNotIn("listen 0.0.0.0", result)
         self.assertEqual(original, BASE.read_bytes())
+
+    def test_capabilities_requires_second_explicit_opt_in_and_keeps_default_unchanged(self):
+        original=BASE.read_bytes()
+        stream_only=render_streaming(original)
+        combined=render_streaming(original,include_capabilities=True)
+        self.assertEqual(combined,render_streaming(original,include_capabilities=True))
+        self.assertNotIn("location = "+CAPABILITIES,original.decode())
+        self.assertNotIn("location = "+CAPABILITIES,stream_only)
+        self.assertEqual(combined.count("location = "+CAPABILITIES),1)
+        self.assertIn(CAPABILITIES_LOCATION,combined)
+        self.assertIn(STREAM_LOCATION,combined)
+        self.assertIn('if ($request_method != GET) { return 405; }',combined)
+        self.assertIn('if ($request_uri != "/v1/capabilities") { return 404; }',combined)
+        self.assertIn("location ^~ /admin { return 404; }",combined)
+        self.assertIn("location = /v1/session/activate { return 404; }",combined)
+        self.assertIn("location = /healthz { return 404; }",combined)
+        self.assertIn("listen 127.0.0.1:8443 ssl;",combined)
+        self.assertNotIn("listen 0.0.0.0",combined)
+        self.assertEqual(original,BASE.read_bytes())
+        with self.assertRaises(ValueError):
+            render_streaming(original,include_capabilities=1)
+        # The local renderer CLI does not accept capabilities-only activation.
+        with tempfile.TemporaryDirectory(prefix="phonei-cap-optin-",dir="/tmp") as directory:
+            output=Path(directory)/"combined.conf"
+            args=[sys.executable,str(ROOT/"infra"/"render_stream_ingress.py"),
+                  "--output",str(output),"--enable-local-capabilities-fixture"]
+            denied=subprocess.run(args,capture_output=True,timeout=10)
+            self.assertNotEqual(denied.returncode,0)
+            self.assertFalse(output.exists())
+            accepted=subprocess.run(args+["--enable-local-stream-fixture"],capture_output=True,timeout=10)
+            self.assertEqual(accepted.returncode,0)
+            self.assertEqual(output.read_text(),combined)
+            self.assertEqual(output.stat().st_mode & 0o777,0o600)
 
     def test_review_output_private_temp_only_and_no_overwrite(self):
         with tempfile.TemporaryDirectory(prefix="phonei-render-fixture-",dir="/tmp") as directory:
@@ -111,22 +146,25 @@ class ActualIngressTest(unittest.TestCase):
         upstream = start_server(upstream_handler(self.scenario), self.addCleanup, tls)
         self.store = SessionStore(self.root/"synthetic.sqlite", daily_calls=10,
                                   install_daily_calls=5, parallel=2)
-        _, self.token = self.store.issue()
-        _, self.token2 = self.store.issue()
+        self.install, self.token = self.store.issue()
+        self.install2, self.token2 = self.store.issue()
         provider = CompatibleProvider(
             f"https://127.0.0.1:{upstream.server_port}/v1",
             "fixture-provider-key", "fixture-model",
             main_stream_profile="openai_chat", fast_stream_profile="openai_chat",
-            stream_tls_context=upstream_trust)
+            analysis_stream_profile="openai_chat", stream_tls_context=upstream_trust)
         handler = handler_for(None, provider, None, sessions=self.store, stream_enabled=True)
         self.gateway = start_server(handler, self.addCleanup)
 
-    def edge(self, opt_in):
-        config = render_streaming(BASE.read_bytes()) if opt_in else BASE.read_text()
+    def edge(self, opt_in, *, include_capabilities=False):
+        self.assertTrue(opt_in or not include_capabilities)
+        config = (render_streaming(BASE.read_bytes(),include_capabilities=include_capabilities)
+                  if opt_in else BASE.read_text())
         with socket.socket() as free:
             free.bind(("127.0.0.1",0))
             port = free.getsockname()[1]
-        base = self.root/("opt-in" if opt_in else "default")
+        base = self.root/("combined-opt-in" if include_capabilities else
+                          "opt-in" if opt_in else "default")
         base.mkdir(mode=0o700)
         # Only synthetic fixture placeholders are changed, never deployed config.
         config = config.replace("127.0.0.1:8443", f"127.0.0.1:{port}")
@@ -204,8 +242,90 @@ class ActualIngressTest(unittest.TestCase):
         self.assertEqual(self.scenario.calls,0)
         self.assertEqual(self.store.status("Bearer "+self.token)["remaining_calls"],5)
 
+    def capability_request(self, port, expected, *, token=None, path=CAPABILITIES,
+                           method="GET", body=None, headers=None, duplicate=False):
+        values={"Connection":"close"}
+        if token is not None:
+            values["Authorization"]="Bearer "+token
+        if headers:
+            values.update(headers)
+        with closing(HTTPSConnection("127.0.0.1",port,context=self.edge_trust,timeout=4)) as con:
+            if duplicate:
+                con.putrequest(method,path)
+                for key,value in values.items():
+                    con.putheader(key,value)
+                con.putheader("Authorization","Bearer "+self.token2)
+                con.endheaders()
+            else:
+                con.request(method,path,body,values)
+            with closing(con.getresponse()) as response:
+                raw=response.read()
+                if isinstance(expected,tuple):
+                    self.assertIn(response.status,expected,(method,path))
+                else:
+                    self.assertEqual(response.status,expected,(method,path))
+                if response.status in (200,401,400) and response.headers.get_content_type()=="application/json":
+                    self.assertIn("no-store",response.getheader("Cache-Control",""))
+                    self.assertLessEqual(len(raw),4096)
+                    for forbidden in (self.token.encode(),self.token2.encode(),b"fixture-provider-key",
+                                      b"fixture-model",b"synthetic.sqlite"):
+                        self.assertNotIn(forbidden,raw)
+                    return json.loads(raw)
+                return raw
+
+    def test_capability_default_and_stream_only_deny_then_combined_valid_auth(self):
+        default=self.edge(False)
+        self.capability_request(default,404,token=self.token)
+        stream_only=self.edge(True)
+        self.capability_request(stream_only,404,token=self.token)
+        edge=self.edge(True,include_capabilities=True)
+        payload=self.capability_request(edge,200,token=self.token)
+        self.assertEqual(payload["version"],1)
+        self.assertEqual(payload["provider_verification"],"not_checked")
+        self.assertIn("Auto",payload["languages"])
+        self.assertEqual(payload["streaming"]["state"],"configured")
+        self.assertEqual(payload["streaming"]["eligible_target_slots"],["analysis","fast","main"])
+        self.assertEqual(payload["streaming"]["protocol"],"ndjson-v1")
+        self.assertEqual(self.capability_request(edge,401),{"error":"Access denied"})
+        self.assertEqual(self.capability_request(edge,401,token="synthetic-invalid"),{"error":"Access denied"})
+        self.capability_request(edge,(400,401),token=self.token,duplicate=True)
+        _,rotated=self.store.issue(self.install)
+        self.capability_request(edge,401,token=self.token)
+        replaced=self.capability_request(edge,200,token=rotated)
+        self.assertEqual(replaced,payload)
+        self.assertTrue(self.store.revoke(self.install2))
+        self.capability_request(edge,401,token=self.token2)
+        self.assertEqual(self.store.status("Bearer "+rotated)["remaining_calls"],5)
+        self.assertEqual(self.scenario.calls,0)
+
+    def test_capability_exact_method_query_host_and_private_routes_no_provider(self):
+        edge=self.edge(True,include_capabilities=True)
+        for method in ("HEAD","POST","OPTIONS","PUT","DELETE"):
+            with self.subTest(method=method):
+                self.capability_request(edge,405,method=method,token=self.token)
+        for alias in (CAPABILITIES+"/",CAPABILITIES+"?x=1",CAPABILITIES+"?",
+                      "/v1/%63apabilities","/v1//capabilities","/admin/api/v1/overview",
+                      "/v1/session/activate","/healthz"):
+            with self.subTest(path=alias):
+                self.capability_request(edge,404,path=alias,token=self.token)
+        # A reviewed capability GET is bodyless. Do not strip a supplied body
+        # at the proxy to make a malformed request look legitimate.
+        self.assertEqual(self.capability_request(edge,400,token=self.token,body=b"x"),
+                         {"error":"Invalid capability request"})
+        self.assertEqual(self.capability_request(edge,400,token=self.token,
+                                                headers={"Content-Encoding":"identity"}),
+                         {"error":"Invalid capability request"})
+        with self.assertRaises((RemoteDisconnected,BrokenPipeError,ConnectionResetError,ssl.SSLEOFError)):
+            self.capability_request(edge,200,token=self.token,
+                                    headers={"Host":"not-the-approved-host.invalid"})
+        self.assertEqual(self.scenario.calls,0)
+        self.assertEqual(self.store.status("Bearer "+self.token)["remaining_calls"],5)
+
     def test_real_first_delta_and_edge_connection_limit(self):
-        edge = self.edge(True)
+        edge = self.edge(True,include_capabilities=True)
+        self.capability_request(edge,200,token=self.token)
+        self.assertEqual(self.scenario.calls,0)
+        self.assertEqual(self.store.status("Bearer "+self.token)["remaining_calls"],5)
         self.scenario.mode="stall"
         conn,reply,payload = self.request(edge)
         with closing(conn), closing(reply):

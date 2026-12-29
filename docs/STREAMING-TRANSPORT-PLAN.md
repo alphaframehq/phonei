@@ -304,8 +304,16 @@ active caps with opaque mode-bound leases (rotation/revocation), active stream r
 expiry, SQLite exclusive-lock failure, bounded recheck cadence and cross-installation
 isolation, strict auth/privacy/default-off/
 unsupported profile/header/error handling, no provider retry, and unchanged
-nonstream route. The proxy template still denies the streaming path, no host
-or real provider has been touched. Active stream rechecks close an upstream
+nonstream route. The default proxy template still denies both the streaming
+and capability paths; no host or real provider has been touched. The
+review-only stream renderer accepts a separate explicit capability opt-in for
+exact GET /v1/capabilities, not HEAD/aliases/query, using the unchanged gateway
+bearer validation and existing edge limits. Actual temporary loopback TLS/NGINX
+tests prove zero provider work/quota for metadata, default and stream-only deny,
+combined metadata plus actual incremental streaming, and private route
+isolation. This inert output is not an approved deployment configuration or
+production rollout. See [backend ingress fixture instructions](../backend/README.md#review-only-combined-streaming-and-capability-ingress).
+Active stream rechecks close an upstream
 after detected rotation/revocation/expiry or authorization storage failure;
 new access is denied and the durable reservation remains counted. Already
 admitted nonstream requests and already-delivered stream bytes are not recalled.

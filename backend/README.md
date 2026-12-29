@@ -497,3 +497,42 @@ Unknown/query paths do not match. The existing proxy template still denies
 this route; no public endpoint, actual provider configuration or deployment is
 added. `test_capabilities` and the OpenAPI regression use disposable local
 HTTP and assert no provider work or quota reservation.
+
+### Review-only combined streaming and capability ingress
+
+The checked-in default ingress remains byte-for-byte deny-by-default for both
+new routes. The existing explicit stream-only renderer still denies capability
+metadata. A separate second opt-in emits an inert combined review fixture:
+
+```sh
+review_dir=$(mktemp -d /tmp/phonei-ingress-review-XXXXXX)
+python3 infra/render_stream_ingress.py \
+  --enable-local-stream-fixture \
+  --enable-local-capabilities-fixture \
+  --output "$review_dir/review.conf"
+```
+
+This is a repository-root command to prepare a private, new 0600 file only.
+It does not install/reload NGINX, provision certificates, publish a listener or
+change the gateway/Android production rollout flags. The renderer refuses an
+unreviewed change to the pinned source template. The added exact location
+permits only GET (not HEAD), rejects aliases and query markers, and preserves
+the existing loopback host check, connection/rate limits, no cache/retry policy
+and private admin/activation/health denies. The gateway authenticates the
+revocable installation bearer and validates the body/framing received from the
+edge; the fixture keeps body forwarding and verifies that a nonempty GET body
+and Content-Encoding are denied, not silently converted into a valid request.
+Other production HTTP parser/framing behavior remains a separate edge review.
+Capability
+metadata still has zero provider calls/quota spend and is not health evidence.
+
+`PHONEI_TEST_NGINX=/path/to/local/nginx python3 -m unittest discover -s infra
+-p test_stream_ingress.py -v` uses actual disposable loopback HTTPS/NGINX and a
+synthetic upstream. Tests cover default/stream-only deny, combined explicit
+opt-in and configured metadata, missing/invalid/duplicate/rotated/revoked
+credentials, exact methods/aliases/query/host/private route rejection, invalid
+body/encoding, no usage and actual incremental streaming/cancellation.
+The test config's temporary port and certificate substitutions are not a
+deployment artifact. Real signed versioned ingress configuration, hostname/TLS,
+network policy, production traffic and operator rollout approval remain
+separate release gates.
