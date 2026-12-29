@@ -1,4 +1,4 @@
-"""Independent local-only admin web service. Never expose this HTTP listener publicly."""
+"""Independent loopback Admin service; optional authenticated private TLS upstream."""
 import argparse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -12,10 +12,13 @@ from urllib.parse import parse_qs, urlsplit
 
 from .security import AuthError, AuthState, CHALLENGE_TTL, ABSOLUTE_TTL, Operators
 from .service import AdminService, ServiceError
+from .transport import ProtectedTransport
 
 MAX_BODY = 4096
 LOGIN_COOKIE = "phonei_admin_challenge"
 SESSION_COOKIE = "phonei_admin_session"
+SECURE_LOGIN_COOKIE = "__Host-phonei_admin_challenge"
+SECURE_SESSION_COOKIE = "__Host-phonei_admin_session"
 API = "/admin/api/v1"
 STATIC = Path(__file__).resolve().parent / "static"
 FILES = {
@@ -40,23 +43,28 @@ SECURITY_HEADERS = {
 }
 
 
-def cookie(name, value, ttl):
-    # Loopback HTTP development only. Production TLS and Secure cookies are a release gate.
-    return f"{name}={value}; Max-Age={ttl}; Path=/admin; HttpOnly; SameSite=Strict"
+def cookie(name, value, ttl, protected=False):
+    scope = "Path=/; Secure" if protected else "Path=/admin"
+    return f"{name}={value}; Max-Age={ttl}; {scope}; HttpOnly; SameSite=Strict"
 
 
 class AdminServer(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = False
 
-    def __init__(self, port, auth, service, agent=None):
+    def __init__(self, port, auth, service, agent=None, *, transport=None):
         self.auth, self.service = auth, service
         self.agent = agent
         self.slots = threading.BoundedSemaphore(16)
-        # No configurable public bind address or proxy mode.
+        if transport is not None and not isinstance(transport, ProtectedTransport):
+            raise ValueError("Invalid Admin transport")
+        self.transport = transport
+        # Always private loopback. Protected mode admits only a pinned mTLS proxy.
         super().__init__(("127.0.0.1", port), AdminHandler)
-        self.expected_host = f"127.0.0.1:{self.server_port}"
-        self.origin = "http://" + self.expected_host
+        self.expected_host = transport.expected_host if transport else f"127.0.0.1:{self.server_port}"
+        self.origin = transport.origin if transport else "http://" + self.expected_host
+        self.login_cookie = SECURE_LOGIN_COOKIE if transport else LOGIN_COOKIE
+        self.session_cookie = SECURE_SESSION_COOKIE if transport else SESSION_COOKIE
 
     def process_request(self, request, client_address):
         if not self.slots.acquire(blocking=False):
@@ -70,6 +78,12 @@ class AdminServer(ThreadingHTTPServer):
 
     def process_request_thread(self, request, client_address):
         try:
+            if self.transport is not None:
+                try:
+                    request = self.transport.accept(request)
+                except (OSError, ValueError):
+                    self.shutdown_request(request)
+                    return
             super().process_request_thread(request, client_address)
         finally:
             self.slots.release()
@@ -105,6 +119,8 @@ class AdminHandler(BaseHTTPRequestHandler):
         self.send_response(status)
         for key, value in SECURITY_HEADERS.items():
             self.send_header(key, value)
+        if self.server.transport is not None:
+            self.send_header("Strict-Transport-Security", "max-age=31536000")
         self.send_header("Connection", "close")
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(data)))
@@ -124,8 +140,15 @@ class AdminHandler(BaseHTTPRequestHandler):
     def _check_boundary(self, write):
         if self.client_address[0] != "127.0.0.1" or self._values("Host") != [self.server.expected_host]:
             raise ServiceError(403, "forbidden")
-        # No reverse-proxy or forwarded identity support in this staging service.
+        # Host/Origin are fixed configuration, never inferred from proxy headers.
+        # Even a mutually authenticated upstream must strip forwarded metadata.
         if any(self._values(k) for k in ("Forwarded", "X-Forwarded-Host", "X-Forwarded-Proto", "X-Forwarded-For")):
+            raise ServiceError(403, "forbidden")
+        if self.server.transport is not None and any(
+                name.lower().startswith(("x-forwarded-", "x-original-", "x-rewrite-", "x-authenticated-",
+                                         "x-ssl-", "proxy-"))
+                or name.lower() in ("x-real-ip", "remote-user", "x-remote-user", "x-client-cert")
+                for name in self.headers.keys()):
             raise ServiceError(403, "forbidden")
         origin = self._header("Origin")
         if (write and origin != self.server.origin) or (origin is not None and origin != self.server.origin):
@@ -158,8 +181,11 @@ class AdminHandler(BaseHTTPRequestHandler):
             raise ServiceError(400, "invalid_request")
         return results[0] if results else None
 
+    def _set_cookie(self, name, value, ttl):
+        return cookie(name, value, ttl, self.server.transport is not None)
+
     def _session(self, csrf=False):
-        handle = self._cookie(SESSION_COOKIE)
+        handle = self._cookie(self.server.session_cookie)
         auth = self.server.auth
         session = auth.session(handle)
         if csrf:
@@ -203,7 +229,7 @@ class AdminHandler(BaseHTTPRequestHandler):
             return
         if path == API+"/auth/challenge" and not query:
             handle, csrf = self.server.auth.challenge()
-            self._json(200, {"csrf": csrf}, (cookie(LOGIN_COOKIE, handle, CHALLENGE_TTL),))
+            self._json(200, {"csrf": csrf}, (self._set_cookie(self.server.login_cookie, handle, CHALLENGE_TTL),))
             return
         _, session = self._session()
         principal = session.principal
@@ -232,20 +258,21 @@ class AdminHandler(BaseHTTPRequestHandler):
             if set(data)!={"operator","password"} or not all(isinstance(v,str) for v in data.values()):
                 raise ServiceError(400, "invalid_request")
             handle, session = self.server.auth.login(
-                self._cookie(LOGIN_COOKIE), self._header("X-CSRF-Token"),
-                data["operator"], data["password"], self._cookie(SESSION_COOKIE))
+                self._cookie(self.server.login_cookie), self._header("X-CSRF-Token"),
+                data["operator"], data["password"], self._cookie(self.server.session_cookie))
             self._json(200, self._public_session(session), (
-                cookie(SESSION_COOKIE, handle, ABSOLUTE_TTL), cookie(LOGIN_COOKIE, "", 0)))
+                self._set_cookie(self.server.session_cookie, handle, ABSOLUTE_TTL),
+                self._set_cookie(self.server.login_cookie, "", 0)))
             return
         handle, session = self._session(csrf=True)
         data = self._body()
         if path == API+"/auth/logout" and not data:
             self.server.auth.logout(handle)
-            self._json(200, {"ok": True}, (cookie(SESSION_COOKIE, "", 0),))
+            self._json(200, {"ok": True}, (self._set_cookie(self.server.session_cookie, "", 0),))
         elif path == API+"/auth/reauth" and set(data)=={"password"} and isinstance(data["password"],str):
             rotated, replacement = self.server.auth.reauthenticate(handle, self._header("X-CSRF-Token"), data["password"])
             remaining = max(1, int(replacement.expires-self.server.auth.clock()))
-            self._json(200, self._public_session(replacement), (cookie(SESSION_COOKIE,rotated,remaining),))
+            self._json(200, self._public_session(replacement), (self._set_cookie(self.server.session_cookie,rotated,remaining),))
         elif path.startswith(API+"/agent/"):
             if self._values("Authorization"):
                 raise ServiceError(400, "invalid_request")
@@ -291,12 +318,21 @@ def main():
     parser.add_argument("--agent-demo-pool-file", help="Optional private data-only demo pool manifest, no provider")
     parser.add_argument("--agent-tenant", default="staging", help="Configured tenant for the entire private session/admin DB (and Agent if enabled)")
     parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--https-origin", help="Dedicated canonical HTTPS admin DNS origin")
+    parser.add_argument("--tls-cert", help="Private upstream server certificate PEM file")
+    parser.add_argument("--tls-key", help="Private upstream server key PEM file")
+    parser.add_argument("--proxy-client-ca", help="Dedicated upstream proxy client CA PEM file")
+    parser.add_argument("--proxy-client-sha256", help="Exact SHA256 of authorized proxy client leaf DER")
     parser.add_argument("--daily-calls", type=int, default=int(os.getenv("PHONEI_DAILY_CALLS", "100")))
     parser.add_argument("--install-daily-calls", type=int, default=int(os.getenv("PHONEI_INSTALL_DAILY_CALLS", "20")))
     args = parser.parse_args()
     if not 1024 <= args.port <= 65535:
         parser.error("Choose a non-privileged loopback port")
+    tls = (args.https_origin, args.tls_cert, args.tls_key, args.proxy_client_ca, args.proxy_client_sha256)
+    if any(v is not None for v in tls) and not all(tls):
+        parser.error("Protected Admin transport requires all five TLS options")
     try:
+        transport = ProtectedTransport(*tls) if all(tls) else None
         operators = Operators.load(args.operators_file)
         service = AdminService(args.session_db, args.audit_db, args.daily_calls,
                                args.install_daily_calls, args.provider_status_file, tenant_id=args.agent_tenant)
@@ -307,8 +343,9 @@ def main():
                                 args.agent_demo_pool_file)
         elif args.agent_demo_pool_file:
             raise ValueError("Agent preview requires explicit operator grants")
-        with AdminServer(args.port, AuthState(operators), service, agent) as server:
-            print(f"Private staging Admin: {server.origin}/admin/", flush=True)
+        with AdminServer(args.port, AuthState(operators), service, agent, transport=transport) as server:
+            mode = "Private mTLS Admin upstream (not an ingress)" if transport else "Private staging Admin"
+            print(f"{mode}: {server.origin}/admin/", flush=True)
             server.serve_forever()
     except KeyboardInterrupt:
         return
