@@ -11,10 +11,25 @@ final class WorkflowSession {
         for(Command c:commands)if(!Command.reusable(c))throw new IllegalArgumentException("Unsafe routine action");
         title=name;steps=new ArrayList<>(commands);
     }
+    static WorkflowSession recover(String name,List<Command> commands,Checkpoint checkpoint){
+        if(checkpoint==null||checkpoint.ordinal>commands.size())throw new IllegalArgumentException("Invalid recovery");
+        WorkflowSession run=new WorkflowSession(name,commands);
+        run.index=checkpoint.ordinal-1;
+        run.waiting=checkpoint.phase==Checkpoint.Phase.OUTCOME_UNKNOWN;
+        return run;
+    }
     Command next(){return done()||waiting?null:steps.get(index);}
     int ordinal(){return index+1;}
     int count(){return steps.size();}
     boolean awaiting(){return !done()&&waiting;}
+    boolean markUncertain(Command command){
+        if(next()!=command||command==null)return false;
+        waiting=true;return true;
+    }
+    boolean retryKnownFailure(Command command){
+        if(!awaiting()||steps.get(index)!=command)return false;
+        waiting=false;return true;
+    }
     boolean done(){return cancelled||index>=steps.size();}
     boolean complete(){return !cancelled&&index>=steps.size();}
     boolean recordHandoff(Command reviewedStep, DeviceHandoff.Outcome outcome) {
@@ -65,6 +80,22 @@ final class WorkflowSession {
         Checkpoint outcomeUnknown() {
             if (phase != Phase.REVIEW_REQUIRED) return null;
             return new Checkpoint(runId, routeId, routeRevision, ordinal, Phase.OUTCOME_UNKNOWN);
+        }
+
+        Checkpoint afterConfirmedResult(int count) {
+            if(phase!=Phase.OUTCOME_UNKNOWN||ordinal>=count||count>5)return null;
+            return awaitingReview(runId,routeId,routeRevision,ordinal+1);
+        }
+        Checkpoint afterKnownFailure(){
+            return phase==Phase.OUTCOME_UNKNOWN?awaitingReview(runId,routeId,routeRevision,ordinal):null;
+        }
+        /** Storage may replace only the exact prior marker with the matching run/route revision. */
+        static boolean validReplacement(Checkpoint before,Checkpoint after){
+            if(before==null)return after!=null&&after.phase==Phase.REVIEW_REQUIRED&&after.ordinal==1;
+            if(after==null)return true;
+            if(!before.runId.equals(after.runId)||!before.routeId.equals(after.routeId)||before.routeRevision!=after.routeRevision)return false;
+            if(before.phase==Phase.REVIEW_REQUIRED)return after.phase==Phase.OUTCOME_UNKNOWN&&after.ordinal==before.ordinal;
+            return after.phase==Phase.REVIEW_REQUIRED&&(after.ordinal==before.ordinal||after.ordinal==before.ordinal+1);
         }
 
         String encode() {

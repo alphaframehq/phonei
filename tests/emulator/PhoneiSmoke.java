@@ -141,6 +141,16 @@ public final class PhoneiSmoke extends Instrumentation {
         expect("Open system settings");
         tap("Allow once");
         returnFromSettings();
+        // Recreate the Activity after a native handoff. The new card must wait for result,
+        // not redispatch the handoff or skip to the next step.
+        try {
+            if(!ui.setRotation(UiAutomation.ROTATION_FREEZE_90))throw new AssertionError("Rotation rejected");
+            waitOrientation(true);
+            if(!ui.setRotation(UiAutomation.ROTATION_FREEZE_0))throw new AssertionError("Portrait rejected");
+            waitOrientation(false);
+        } finally { ui.setRotation(UiAutomation.ROTATION_UNFREEZE); }
+        waitPackage(PHONEI);
+        expectContainingWithBackScroll("Recovered routine.");
         tapWithScroll("Step succeeded · continue");
         expectContaining("Result confirmed.");
         tapWithScroll("Review next step");
@@ -149,6 +159,31 @@ public final class PhoneiSmoke extends Instrumentation {
         tapWithScroll("Cancel routine");
         expectContaining("Routine stopped.");
         pass("Device-local Hindi routine, validated English/Spanish step edits and result confirmation");
+    }
+
+    private void waitOrientation(boolean landscape){
+        long end=SystemClock.uptimeMillis()+UI_TIMEOUT_MS;
+        while(SystemClock.uptimeMillis()<end){
+            AccessibilityNodeInfo root=ui.getRootInActiveWindow();
+            if(root!=null&&PHONEI.contentEquals(root.getPackageName())){
+                android.graphics.Rect rect=new android.graphics.Rect();
+                root.getBoundsInScreen(rect);
+                if((rect.width()>rect.height())==landscape&&rect.width()>0&&rect.height()>0)return;
+            }
+            SystemClock.sleep(180);
+        }
+        throw new AssertionError("Phonei did not rotate");
+    }
+
+    private void expectContainingWithBackScroll(String label){
+        for(int i=0;i<6;i++){
+            AccessibilityNodeInfo root=ui.getRootInActiveWindow();
+            if(find(root,label,true)!=null)return;
+            AccessibilityNodeInfo scroll=findScrollable(root);
+            if(scroll!=null)scroll.performAction(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD);
+            SystemClock.sleep(400);
+        }
+        expectContaining(label);
     }
 
     private void verifyReview(String phrase, String title) {

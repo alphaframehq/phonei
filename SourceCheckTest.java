@@ -216,6 +216,36 @@ public final class SourceCheckTest {
         boolean invalid=false;
         try{WorkflowSession.Checkpoint.awaitingReview(nil,route,9,2);}catch(IllegalArgumentException expected){invalid=true;}
         check(invalid,"checkpoint creation rejects an unset run identifier");
+        List<Command> steps=Arrays.asList(Command.parse("Open Wi-Fi settings"),Command.parse("Set an alarm for 7 AM"),Command.parse("Open camera"));
+        WorkflowSession recoveredReview=WorkflowSession.recover("Focus",steps,restored);
+        check(recoveredReview.ordinal()==2&&!recoveredReview.awaiting()&&recoveredReview.next().kind==Command.Kind.ALARM,
+            "recovered ready step still needs a new action review");
+        WorkflowSession recoveredUnknown=WorkflowSession.recover("Focus",steps,uncertain);
+        check(recoveredUnknown.ordinal()==2&&recoveredUnknown.awaiting()&&recoveredUnknown.next()==null
+            &&!recoveredUnknown.markUncertain(steps.get(1)),"uncertain alarm cannot be dispatched again after recreation");
+        WorkflowSession.Checkpoint after=uncertain.afterConfirmedResult(3);
+        check(after!=null&&after.ordinal==3&&after.phase==WorkflowSession.Checkpoint.Phase.REVIEW_REQUIRED
+            &&WorkflowSession.Checkpoint.validReplacement(uncertain,after),"explicit result schedules only next review marker");
+        check(recoveredUnknown.confirmResult(true)&&recoveredUnknown.next().kind==Command.Kind.CAMERA,
+            "confirmed restored step advances only after explicit result");
+        check(WorkflowSession.Checkpoint.validReplacement(review,unknown)
+            &&!WorkflowSession.Checkpoint.validReplacement(review,after)
+            &&!WorkflowSession.Checkpoint.validReplacement(unknown,unknown),
+            "marker transitions reject duplicate, skip and unapproved advance");
+        check(WorkflowSession.Checkpoint.validReplacement(unknown,unknown.afterKnownFailure())
+            &&unknown.afterKnownFailure().ordinal==2&&review.afterKnownFailure()==null,
+            "definitive native failure returns to review at the same ordinal");
+        check(!WorkflowSession.Checkpoint.validReplacement(unknown,WorkflowSession.Checkpoint.awaitingReview(different,route,9,2))
+            &&!WorkflowSession.Checkpoint.validReplacement(unknown,WorkflowSession.Checkpoint.awaitingReview(run,route,10,2)),
+            "stale callback from another run or revision cannot replace marker");
+        check(WorkflowSession.Checkpoint.validReplacement(unknown,null)&&!WorkflowSession.Checkpoint.validReplacement(null,review)
+            &&WorkflowSession.Checkpoint.validReplacement(null,WorkflowSession.Checkpoint.awaitingReview(run,route,9,1)),
+            "stop can clear the current marker; new run always begins at first review");
+        recoveredReview.cancel();
+        check(recoveredReview.next()==null&&!recoveredReview.markUncertain(steps.get(1)),
+            "stopping restored session prevents later execution");
+        check(after.outcomeUnknown().afterConfirmedResult(3)==null,
+            "after final explicit result, no further checkpoint is created");
     }
     static double contrast(int a,int b){double x=lum(a),y=lum(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05);}
     static double lum(int value){return .2126*linear((value>>16)&255)+.7152*linear((value>>8)&255)+.0722*linear(value&255);}

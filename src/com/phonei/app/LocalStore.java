@@ -60,17 +60,102 @@ final class LocalStore {
         }catch(JSONException ignored){}
         return result;
     }
+    private boolean routineStorageFailed;
+    private JSONObject routineMeta(){
+        try{return new JSONObject(str("routineMeta","{}"));}catch(JSONException e){return new JSONObject();}
+    }
+    private static UUID routeId(JSONObject metadata){
+        try{return metadata==null?null:UUID.fromString(metadata.getString("id"));}catch(JSONException|IllegalArgumentException e){return null;}
+    }
+    private static JSONObject newRouteMeta(JSONObject previous){
+        UUID id=routeId(previous);long revision=previous==null?0:previous.optLong("revision",0);
+        if(id==null||revision<1||revision==Long.MAX_VALUE){id=UUID.randomUUID();revision=0;}
+        try{return new JSONObject().put("id",id.toString()).put("revision",revision+1);}
+        catch(JSONException e){throw new IllegalStateException(e);}
+    }
+    private boolean routineCommit(SharedPreferences.Editor editor){
+        if(!editor.commit()){routineStorageFailed=true;return false;}
+        return true;
+    }
+    private void invalidateMarker(SharedPreferences.Editor editor,JSONObject oldMetadata,String oldTarget){
+        UUID id=routeId(oldMetadata);
+        if(id!=null&&WorkflowSession.Checkpoint.restore(str("routineCheckpoint",""),id,
+                oldMetadata.optLong("revision",0),RouteBook.steps(oldTarget).size())!=null)
+            editor.remove("routineCheckpoint");
+    }
     RouteBook.WriteResult saveRoute(String name,String expected,String target){
+        if(routineStorageFailed)return RouteBook.WriteResult.STORAGE_ERROR;
         Map<String,String> records=routes();
+        String key=Command.normalize(name),oldTarget=records.get(key);
         RouteBook.WriteResult result=RouteBook.write(records,name,expected,target);
         if(result==RouteBook.WriteResult.SAVED){
-            JSONObject stats=feedback();stats.remove(Command.normalize(name));
-            prefs.edit().putString("routes",new JSONObject(records).toString())
-                .putString("routineFeedback",stats.toString()).apply();
+            JSONObject stats=feedback();stats.remove(key);
+            JSONObject meta=routineMeta(),previous=meta.optJSONObject(key);
+            try{meta.put(key,newRouteMeta(previous));}catch(JSONException e){return RouteBook.WriteResult.STORAGE_ERROR;}
+            SharedPreferences.Editor editor=prefs.edit().putString("routes",new JSONObject(records).toString())
+                .putString("routineFeedback",stats.toString()).putString("routineMeta",meta.toString());
+            invalidateMarker(editor,previous,oldTarget);
+            if(!routineCommit(editor))return RouteBook.WriteResult.STORAGE_ERROR;
         }
         return result;
     }
-    void removeRoute(String name){Map<String,String> r=routes();r.remove(name);set("routes",new JSONObject(r).toString());JSONObject feedback=feedback();feedback.remove(name);set("routineFeedback",feedback.toString());}
+    boolean removeRoute(String name){
+        if(routineStorageFailed)return false;
+        Map<String,String> records=routes();String oldTarget=records.remove(name);
+        JSONObject stats=feedback();stats.remove(name);
+        JSONObject metadata=routineMeta();JSONObject previous=metadata.optJSONObject(name);metadata.remove(name);
+        SharedPreferences.Editor editor=prefs.edit().putString("routes",new JSONObject(records).toString())
+            .putString("routineFeedback",stats.toString()).putString("routineMeta",metadata.toString());
+        invalidateMarker(editor,previous,oldTarget);
+        return routineCommit(editor);
+    }
+    static final class Recovery {
+        final String name;final List<Command> steps;final WorkflowSession.Checkpoint checkpoint;
+        Recovery(String name,List<Command> steps,WorkflowSession.Checkpoint checkpoint){
+            this.name=name;this.steps=steps;this.checkpoint=checkpoint;
+        }
+    }
+    Recovery recoverRoutine(){
+        if(routineStorageFailed)return null;
+        String wire=str("routineCheckpoint","");
+        if(wire.isEmpty())return null;
+        JSONObject meta=routineMeta();
+        for(Map.Entry<String,String> record:routes().entrySet()){
+            JSONObject data=meta.optJSONObject(record.getKey());UUID id=routeId(data);
+            if(id==null)continue;
+            List<Command> steps=RouteBook.steps(record.getValue());
+            WorkflowSession.Checkpoint marker=WorkflowSession.Checkpoint.restore(wire,id,data.optLong("revision",0),steps.size());
+            if(marker!=null)return new Recovery(record.getKey(),steps,marker);
+        }
+        // Invalid, removed, or revised definition: never replay an orphaned marker.
+        routineCommit(prefs.edit().remove("routineCheckpoint"));
+        return null;
+    }
+    Recovery startRoutine(String name){
+        if(routineStorageFailed||recoverRoutine()!=null||routineStorageFailed)return null;
+        List<Command> steps=RouteBook.learned(name,routes());if(steps.size()<2)return null;
+        String key=Command.normalize(name);
+        JSONObject meta=routineMeta(),info=meta.optJSONObject(key);UUID id=routeId(info);
+        if(id==null||info.optLong("revision",0)<1){
+            info=newRouteMeta(null);id=routeId(info);
+            try{meta.put(key,info);}catch(JSONException e){return null;}
+        }
+        WorkflowSession.Checkpoint marker=WorkflowSession.Checkpoint.awaitingReview(UUID.randomUUID(),id,info.optLong("revision"),1);
+        if(!routineCommit(prefs.edit().putString("routineMeta",meta.toString()).putString("routineCheckpoint",marker.encode())))return null;
+        return new Recovery(key,steps,marker);
+    }
+    boolean replaceCheckpoint(WorkflowSession.Checkpoint before,WorkflowSession.Checkpoint after){
+        if(before==null||!WorkflowSession.Checkpoint.validReplacement(before,after))return false;
+        if(!before.encode().equals(str("routineCheckpoint","")))return false;
+        if(after!=null){
+            if(routineStorageFailed)return false;
+            Recovery current=recoverRoutine();
+            if(current==null||!current.checkpoint.encode().equals(before.encode())||after.ordinal>current.steps.size())return false;
+        }
+        SharedPreferences.Editor editor=prefs.edit();
+        if(after==null)editor.remove("routineCheckpoint");else editor.putString("routineCheckpoint",after.encode());
+        return routineCommit(editor);
+    }
     JSONArray history(){try{return new JSONArray(str("history","[]"));}catch(JSONException ex){return new JSONArray();}}
     void saveChat(JSONArray messages){
         if(!bool("historyEnabled",false)||messages.length()==0)return;
