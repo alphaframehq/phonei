@@ -11,6 +11,8 @@ UX = {"compact-light", "compact-dark-large-font", "expanded-light", "expanded-da
 VOICE = {"voice-deny", "voice-once"}
 CAPABILITY = {"voice-capability"}
 ASSISTANT = {"assistant-entry"}
+BACKGROUND = {"background-wake"}
+BACKGROUND_SHOTS = {"background-consent", "background-start-result", "background-stopped"}
 ASSISTANT_SHOTS = {"assistant-cold", "assistant-onboarding", "assistant-warm", "assistant-approval-dismissed"}
 EXPANDED_SHOTS = {"expanded-composer-draft", "expanded-settings-voice"}
 CAPABILITY_SHOTS = {"capability-settings", "capability-result", "capability-dismissed"}
@@ -56,12 +58,12 @@ def validate_png(path):
 
 
 def main(profile, sdk, log, destination):
-    if profile not in UX | VOICE | CAPABILITY | ASSISTANT or sdk not in {"30", "36"}:
+    if profile not in UX | VOICE | CAPABILITY | ASSISTANT | BACKGROUND or sdk not in {"30", "36"}:
         raise ValueError("unexpected profile / API")
     destination = pathlib.Path(destination) / profile
     destination.mkdir(parents=True, exist_ok=False)
-    allowed = (UX_SHOTS | EXPANDED_SHOTS if profile.startswith("expanded-") else UX_SHOTS) if profile in UX else (CAPABILITY_SHOTS if profile in CAPABILITY else ASSISTANT_SHOTS if profile in ASSISTANT else VOICE_SHOTS)
-    shots, config, targets, passed, capability, assistant = set(), None, [], None, None, None
+    allowed = (UX_SHOTS | EXPANDED_SHOTS if profile.startswith("expanded-") else UX_SHOTS) if profile in UX else (CAPABILITY_SHOTS if profile in CAPABILITY else ASSISTANT_SHOTS if profile in ASSISTANT else BACKGROUND_SHOTS if profile in BACKGROUND else VOICE_SHOTS)
+    shots, config, targets, passed, capability, assistant, background = set(), None, [], None, None, None, None
     for line in pathlib.Path(log).read_text(encoding="utf-8", errors="replace").splitlines():
         if line.startswith("PHONEI_QA_SCREEN "):
             name = line.removeprefix("PHONEI_QA_SCREEN ").strip()
@@ -104,6 +106,15 @@ def main(profile, sdk, log, destination):
             if obj.get("settings") not in {"ROLE_UNAVAILABLE", "SETTINGS_UNAVAILABLE", "SYSTEM_SETTINGS_OPENED"} or obj.get("microphoneOp") not in {"INACTIVE", "UNAVAILABLE"}:
                 raise ValueError("unexpected assistant evidence")
             assistant = {k: obj[k] for k in ("profile", "sdk", "membershipBefore", "membershipAfter", "settings", "microphoneOp")}
+        if line.startswith("PHONEI_QA_BACKGROUND_WAKE "):
+            obj = json.loads(line.removeprefix("PHONEI_QA_BACKGROUND_WAKE "))
+            if profile not in BACKGROUND or obj.get("profile") != profile or obj.get("sdk") != int(sdk):
+                raise ValueError("incorrect background wake provenance")
+            outcomes = {"LISTENING": ("FOREGROUND_SERVICE_PRESENT", "NOTIFICATION_STOP"),
+                        "RUNTIME_UNAVAILABLE": ("UNAVAILABLE", "NOT_RUNNING")}
+            if obj.get("startOutcome") not in outcomes or (obj.get("backgroundService"), obj.get("stop")) != outcomes[obj["startOutcome"]] or obj.get("physicalWakeAccuracy") != "NOT_TESTED":
+                raise ValueError("unexpected background evidence")
+            background = {k: obj[k] for k in ("profile", "sdk", "startOutcome", "backgroundService", "stop", "physicalWakeAccuracy")}
         if line.startswith("PHONEI_QA_PASS "):
             match = re.fullmatch(r"PHONEI_QA_PASS profile=([a-z-]+) screenshots=(\d+) voice=([A-Z_]+)", line)
             if not match or match[1] != profile or match[3] not in OUTCOMES:
@@ -119,7 +130,7 @@ def main(profile, sdk, log, destination):
             temporary.unlink(missing_ok=True)
     metadata = {"profile": profile, "sdk": int(sdk), "configuration": config,
                 "targets": targets, "screenshots": sorted(shots), "outcome": passed,
-                "capability": capability, "assistant": assistant}
+                "capability": capability, "assistant": assistant, "backgroundWake": background}
     (destination / "metadata.json").write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
     if passed:
         if len(shots) != passed["screenshots"]:
@@ -130,6 +141,10 @@ def main(profile, sdk, log, destination):
             raise ValueError("incomplete capability profile")
         if profile in ASSISTANT and (len(shots) != len(ASSISTANT_SHOTS) or assistant is None or passed["voice"] != "NOT_REQUESTED"):
             raise ValueError("incomplete assistant profile")
+        if profile in BACKGROUND:
+            required = BACKGROUND_SHOTS if background and background["startOutcome"] == "LISTENING" else BACKGROUND_SHOTS - {"background-stopped"}
+            if background is None or passed["voice"] != "NOT_REQUESTED" or shots != {profile + "-" + slug + ".png" for slug in required}:
+                raise ValueError("incomplete background wake profile")
         if profile in VOICE and (not shots or passed["voice"] == "NOT_REQUESTED" or passed["voice"] in CAPABILITY_OUTCOMES):
             raise ValueError("missing voice outcome")
         if profile == "voice-deny" and passed["voice"] not in {"NO_ON_DEVICE_SERVICE", "DENIAL_VERIFIED"}:

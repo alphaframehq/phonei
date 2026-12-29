@@ -11,7 +11,7 @@ compile(){
 }
 base=src/com/phonei/app
 reader_cp=$(python3 scripts/reader-deps.py prepare "$out/reader-deps")
-compile -encoding UTF-8 -classpath "$reader_cp" -d "$out/tests" "$base"/{Command,LanguageEngine,PreferenceProfile,WakeFeatures,WakeLaunchPolicy,SpeechSession,OfflineSpeechCapabilities,SpeechCapabilityQuery,AssistantEntryPolicy,InputPresentationPolicy,LocalLexicon,GlobalCommands,RouteBook,WorkflowSession,RoutineReminder,RoutineReminderBook,RoutineReminderLedger,DeviceHandoff,ResearchPage,ResearchResponse,ResearchAddressPolicy,ResearchTransport,GatewaySession,GatewayOnboarding,GatewayStatusClient,ActionApproval,RequestRouter,UiDesign,PageTrail}.java CommandTest.java SourceCheckTest.java GatewaySessionTest.java GatewayOnboardingTest.java GatewayStatusClientTest.java tests/routines/RoutineReminderBookTest.java tests/routines/RoutineReminderLedgerTest.java tests/wake/WakeStreamTest.java tests/wake/SpeechSessionTest.java tests/wake/OfflineSpeechCapabilitiesTest.java tests/wake/SpeechCapabilityQueryTest.java tests/wake/AssistantEntryTest.java tests/ux/ResearchAccessibilityTest.java tests/reader/ResearchResponseTest.java tests/reader/ResearchAddressPolicyTest.java tests/reader/ResearchTransportTest.java
+compile -encoding UTF-8 -classpath "$reader_cp" -d "$out/tests" "$base"/{Command,LanguageEngine,PreferenceProfile,WakeFeatures,WakeLaunchPolicy,SpeechSession,OfflineSpeechCapabilities,SpeechCapabilityQuery,AssistantEntryPolicy,BackgroundWakePolicy,InputPresentationPolicy,LocalLexicon,GlobalCommands,RouteBook,TeachSession,WorkflowSession,RoutineReminder,RoutineReminderBook,RoutineReminderLedger,DeviceHandoff,ResearchPage,ResearchResponse,ResearchAddressPolicy,ResearchTransport,GatewaySession,GatewayOnboarding,GatewayStatusClient,ActionApproval,RequestRouter,UiDesign,PageTrail}.java CommandTest.java SourceCheckTest.java GatewaySessionTest.java GatewayOnboardingTest.java GatewayStatusClientTest.java tests/routines/RoutineReminderBookTest.java tests/routines/TeachSessionTest.java tests/routines/RoutineReminderLedgerTest.java tests/wake/WakeStreamTest.java tests/wake/SpeechSessionTest.java tests/wake/OfflineSpeechCapabilitiesTest.java tests/wake/SpeechCapabilityQueryTest.java tests/wake/AssistantEntryTest.java tests/wake/BackgroundWakeTest.java tests/ux/ResearchAccessibilityTest.java tests/reader/ResearchResponseTest.java tests/reader/ResearchAddressPolicyTest.java tests/reader/ResearchTransportTest.java
 java -cp "$out/tests" com.phonei.app.CommandTest
 java -cp "$out/tests" com.phonei.app.SourceCheckTest
 java -cp "$out/tests" com.phonei.app.WakeStreamTest
@@ -20,12 +20,14 @@ java -cp "$out/tests" com.phonei.app.ResearchAddressPolicyTest
 java -cp "$out/tests" com.phonei.app.GatewaySessionTest
 java -cp "$out/tests" com.phonei.app.GatewayOnboardingTest
 java -cp "$out/tests" com.phonei.app.RoutineReminderBookTest
+java -cp "$out/tests" com.phonei.app.TeachSessionTest
 java -cp "$out/tests" com.phonei.app.GatewayStatusClientTest
 java -cp "$out/tests" com.phonei.app.RoutineReminderLedgerTest
 java -cp "$out/tests" com.phonei.app.SpeechSessionTest
 java -cp "$out/tests" com.phonei.app.OfflineSpeechCapabilitiesTest
 java -cp "$out/tests" com.phonei.app.SpeechCapabilityQueryTest
 java -cp "$out/tests" com.phonei.app.AssistantEntryTest
+java -cp "$out/tests" com.phonei.app.BackgroundWakeTest
 java -cp "$out/tests" com.phonei.app.ResearchAccessibilityTest
 java -cp "$out/tests:$reader_cp" com.phonei.app.ResearchTransportTest
 if [ -n "${ANDROID_HOME:-}" ]; then
