@@ -396,10 +396,7 @@ public final class PhoneiUxSmoke extends Instrumentation {
         if(find(root(),"Actions")!=null)throw new AssertionError("Welcome duplicates contextual entries");
         for(String title:HOME_ENTRY_LABELS){
             AccessibilityNodeInfo target=requireReadableTarget(title);
-            AccessibilityNodeInfo ancestor=target.getParent(),surface=null;
-            for(int depth=0;ancestor!=null&&depth<16;depth++,ancestor=ancestor.getParent()){
-                if(ancestor.isScrollable()||"android.widget.ScrollView".contentEquals(ancestor.getClassName())){surface=ancestor;break;}
-            }
+            AccessibilityNodeInfo surface=enclosingScroll(target);
             Rect viewport=new Rect(),bounds=new Rect(),window=new Rect();root().getBoundsInScreen(window);
             (surface==null?root():surface).getBoundsInScreen(viewport);target.getBoundsInScreen(bounds);
             float density=getTargetContext().getResources().getDisplayMetrics().density;
@@ -1220,6 +1217,14 @@ public final class PhoneiUxSmoke extends Instrumentation {
         }
         return null;
     }
+    /** A fixed native dialog footer is not a child of its independently scrollable body. */
+    private static AccessibilityNodeInfo enclosingScroll(AccessibilityNodeInfo target){
+        AccessibilityNodeInfo ancestor=target==null?null:target.getParent();
+        for(int depth=0;ancestor!=null&&depth<24;depth++,ancestor=ancestor.getParent()){
+            if(ancestor.isScrollable()||"android.widget.ScrollView".equals(String.valueOf(ancestor.getClassName())))return ancestor;
+        }
+        return null;
+    }
     private AccessibilityNodeInfo requireReadableTarget(String label){
         long until=SystemClock.uptimeMillis()+24000;
         boolean forward=true,showRequested=false;
@@ -1227,19 +1232,41 @@ public final class PhoneiUxSmoke extends Instrumentation {
         Rect lastViewport=new Rect(),lastBounds=new Rect();
         while(SystemClock.uptimeMillis()<until){
             waitPackage(APP);
-            AccessibilityNodeInfo current=root(),container=scrollable(current);
+            AccessibilityNodeInfo current=root();
             if(current==null){SystemClock.sleep(150);continue;}
             AccessibilityNodeInfo target=clickableAncestor(findIncludingClipped(current,label));
-            Rect viewport=new Rect(),bounds=new Rect();
-            (container==null?current:container).getBoundsInScreen(viewport);
+            AccessibilityNodeInfo firstScroll=scrollable(current),container=target==null?firstScroll:enclosingScroll(target);
+            Rect viewport=new Rect(),bounds=new Rect(),otherBody=new Rect();
             if(target!=null)target.getBoundsInScreen(bounds);
+            // Footer buttons and headers outside a native ScrollView must be
+            // tested against their real window bounds, not an unrelated scroll
+            // body. Conservative fallback for a missing/clipped accessibility
+            // ancestry that still intersects the first scrollable body.
+            boolean fixedOutsideBody=false;
+            if(target!=null&&container==null&&firstScroll!=null){
+                firstScroll.getBoundsInScreen(otherBody);
+                if(bounds.isEmpty()||otherBody.isEmpty()||Rect.intersects(bounds,otherBody))container=firstScroll;
+                else fixedOutsideBody=true;
+            }
+            (container==null?current:container).getBoundsInScreen(viewport);
             lastViewport.set(viewport);lastBounds.set(bounds);
             float density=getTargetContext().getResources().getDisplayMetrics().density;
             int margin=Math.max(2,Math.round(2*density)),min=Math.round(48*density);
             if(target!=null&&target.isVisibleToUser()&&bounds.width()>=min&&bounds.height()>=min
                 &&bounds.left>=viewport.left&&bounds.right<=viewport.right
-                &&bounds.top>=viewport.top+margin&&bounds.bottom<=viewport.bottom-margin)return target;
-            if(container==null||viewport.height()<min)break;
+                &&bounds.top>=viewport.top+margin&&bounds.bottom<=viewport.bottom-margin){
+                if(fixedOutsideBody&&"Close".equals(label)){
+                    if(Rect.intersects(bounds,otherBody))throw new AssertionError("Fixed Close overlaps scroll body");
+                    evidence("PHONEI_QA_FIXED_CLOSE profile="+profile+" widthPx="+bounds.width()+" heightPx="+bounds.height()
+                        +" requiredPx="+min+" windowHeightPx="+viewport.height()+" bodyHeightPx="+otherBody.height()+" bodyOverlap=false");
+                }
+                return target;
+            }
+            // A visible fixed target may be waiting for a native dialog layout;
+            // retry its real window geometry for the same bounded deadline,
+            // never scroll a body that does not contain it to force a pass.
+            if(container==null){SystemClock.sleep(150);continue;}
+            if(viewport.height()<min)break;
             if(target!=null&&!showRequested){
                 showRequested=true;
                 // Native requestRectangleOnScreen where supported; the result is re-queried.
