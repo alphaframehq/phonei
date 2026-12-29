@@ -10,6 +10,7 @@ from urllib.parse import urlsplit
 
 from playwright.sync_api import sync_playwright, expect
 from admin.test_admin import synthetic_console
+from admin.server import SESSION_COOKIE
 
 
 PREF_KEY = "phonei.admin.preferences.v1"
@@ -231,11 +232,29 @@ class AdminBrowserTest(unittest.TestCase):
             self.assertIsNone(page.evaluate("(key) => localStorage.getItem(key)", PREF_KEY))
             revoke = page.get_by_role("button", name=message(page, "revoke_confirm", installation=fixture.installation_id), exact=True)
             expect(revoke).to_be_visible()
+            # Synthetic fixture only: simulate recent-auth having elapsed without
+            # waiting five minutes. Never print cookies, CSRF, passwords or tokens.
+            old_handle = next(c["value"] for c in context.cookies() if c["name"] == SESSION_COOKIE)
+            row = fixture.server.auth.session(old_handle)
+            row.authenticated -= 301
             revoke.click()
             expect(page.locator("#revoke-dialog")).to_be_visible()
             page.locator("#revoke-confirm").click()
+            expect(page.locator("#reauth-fields")).to_be_visible()
+            expect(page.locator("#revoke-auth-error")).to_have_text(message(page, "reauth_required"))
+            expect(page.locator("#revoke-password")).to_be_focused()
+            self.assertTrue(fixture.store.authorized("Bearer " + fixture.token))
+            page.locator("#revoke-password").fill("synthetic-invalid-operator-secret")
+            page.locator("#revoke-confirm").click()
+            expect(page.locator("#revoke-auth-error")).to_have_text(message(page, "reauth_failed"))
+            self.assertTrue(fixture.store.authorized("Bearer " + fixture.token))
+            page.locator("#revoke-password").fill(fixture.owner_secret)
+            page.locator("#revoke-confirm").click()
             expect(page.locator("#revoke-dialog")).not_to_be_visible()
             expect(page.get_by_text(message(page, "revoke_success"), exact=True)).to_be_visible()
+            new_handle = next(c["value"] for c in context.cookies() if c["name"] == SESSION_COOKIE)
+            self.assertTrue(new_handle != old_handle, "recent authentication must rotate session handle")
+            self.assertFalse(fixture.store.authorized("Bearer " + fixture.token))
             page.locator("#nav-audit").click()
             expect(page.get_by_text(message(page, "audit_revoked"), exact=True)).to_be_visible()
             # Ensure no credentials/tokens in web storage after authenticated actions.
