@@ -25,6 +25,13 @@
             </intent-filter>
         </activity>
         <receiver android:name="com.phonei.app.RoutineReminderReceiver" android:exported="false"/>
+        <service android:name="com.phonei.app.PhoneiVoiceService" android:enabled="@bool/phonei_voice_session_supported" android:exported="true" android:permission="android.permission.BIND_VOICE_INTERACTION">
+            <intent-filter><action android:name="android.service.voice.VoiceInteractionService"/></intent-filter>
+            <meta-data android:name="android.voice_interaction" android:resource="@xml/phonei_voice_interaction"/>
+        </service>
+        <service android:name="com.phonei.app.PhoneiVoiceSessionService" android:enabled="@bool/phonei_voice_session_supported" android:exported="true" android:permission="android.permission.BIND_VOICE_INTERACTION"/>
+        <!-- Android 12+ ignores the required recognitionService metadata field. No recognition provider is exposed. -->
+        <service android:name="com.phonei.app.PhoneiRecognitionCompatibilityService" android:enabled="false" android:exported="false"/>
         <service android:name="com.phonei.app.BackgroundWakeService" android:exported="false" android:foregroundServiceType="microphone" android:stopWithTask="true"/>
     </application>
 </manifest>

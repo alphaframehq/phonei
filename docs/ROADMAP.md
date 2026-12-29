@@ -42,6 +42,8 @@ The earlier implementation-prompt document remains historical research. Privileg
 
 - Ninth app feature group adds the public, explicitly started microphone foreground wake listener with visible stop notification, and local teach-by-doing steps that record only successful reviewed handoffs. Installed QA checks permission re-tap, service state and Stop (or an honest recorder-unavailable result) and reviewed teaching steps. Physical phrase accuracy, screen-off/lock behavior, actual system assistant session speech and optional offline AI/model runtime are distinct remaining acceptance gates; no hidden always-on DSP or automatic execution.
 
+- App beta wave adds actual bounded offline local skills and intent proposals, a separately gated development-only model/API tester with dynamic supported model catalog and memory-only credential, plus public API31+ Android-managed assistant voice session. Real provider requests need the user's own trusted restricted test key and per-request approval; mock and installed no-network tests are not live interoperability. Actual selected-role speech, physical speaker/noise accuracy, trained keyword artifact, timed reminders and general local chat model remain distinct acceptance gates.
+
 ## Upcoming delivery sequence
 
 | Batch | Work and acceptance criteria |

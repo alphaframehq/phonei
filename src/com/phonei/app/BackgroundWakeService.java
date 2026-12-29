@@ -81,10 +81,16 @@ public final class BackgroundWakeService extends Service {
             return BackgroundWakePolicy.Reason.SYSTEM_REJECTED;
         }
     }
-    static void stop(Context context){stopRequest(context,BackgroundWakePolicy.Reason.USER_STOPPED);}
+    static void stop(Context context){PhoneiVoiceService.cancelPendingWake();stopRequest(context,BackgroundWakePolicy.Reason.USER_STOPPED);}
     private static synchronized void stopRequest(Context context,BackgroundWakePolicy.Reason reason){
         Snapshot current=snapshot;
-        if(!active()||current.state==BackgroundWakePolicy.State.STOPPING)return;
+        if(!active())return;
+        if(current.state==BackgroundWakePolicy.State.STOPPING){
+            // User stop during a wake-to-session handoff cancels that pending session too.
+            if(current.reason==BackgroundWakePolicy.Reason.WAKE_HANDOFF&&reason==BackgroundWakePolicy.Reason.USER_STOPPED)
+                publish(current.generation,BackgroundWakePolicy.State.STOPPING,reason,current.lastMatch);
+            return;
+        }
         boolean unconsumed=pending==current.generation;
         pending=-1;publish(current.generation,BackgroundWakePolicy.State.STOPPING,reason,current.lastMatch);
         try{
@@ -104,12 +110,13 @@ public final class BackgroundWakeService extends Service {
     private volatile AudioRecord recorder;
     private volatile boolean closing,silenced,workerStarted;
     private long generation=-1,duration,startTime;
-    private boolean destroyed,workerDone;
+    private boolean destroyed,workerDone,handoffSent;
     private volatile BackgroundWakePolicy.Reason terminal=BackgroundWakePolicy.Reason.USER_STOPPED;
 
     @Override public IBinder onBind(Intent intent){return null;}
     @Override public int onStartCommand(Intent intent,int flags,int startId){
         if(intent!=null&&STOP.equals(intent.getAction())){
+            PhoneiVoiceService.cancelPendingWake();
             finishOnMain(BackgroundWakePolicy.Reason.USER_STOPPED);return START_NOT_STICKY;
         }
         if(intent==null||!START.equals(intent.getAction())||workerStarted){if(!workerStarted)stopSelf();return START_NOT_STICKY;}
@@ -157,6 +164,9 @@ public final class BackgroundWakeService extends Service {
                 .setVisibility(Notification.VISIBILITY_PUBLIC).setAutoCancel(true).setContentIntent(openIntent())
                 .addAction(new Notification.Action.Builder(0,"Stop listening",stopIntent()).build()).build();
             getSystemService(NotificationManager.class).notify(EVENT_ID,event);
+            // Only the selected, opted-in public assistant, and only while unlocked, may
+            // attempt the OS-managed session. Release the FGS recorder before any STT.
+            if(PhoneiVoiceService.canOfferWake(this))finishOnMain(BackgroundWakePolicy.Reason.WAKE_HANDOFF);
         }catch(RuntimeException unavailable){finishOnMain(BackgroundWakePolicy.Reason.NOTIFICATIONS);}
     }
     private void listen(){
@@ -253,18 +263,24 @@ public final class BackgroundWakeService extends Service {
         closing=true;workerDone=true;terminal=reason;
         if(generation>=0)publish(generation,BackgroundWakePolicy.State.STOPPING,reason,snapshot.lastMatch);
         try{stopForeground(STOP_FOREGROUND_REMOVE);}catch(RuntimeException ignored){}
-        if(destroyed)publish(generation,BackgroundWakePolicy.State.IDLE,reason,snapshot.lastMatch);else stopSelf();
+        if(destroyed)released(reason);else stopSelf();
+    }
+    private void released(BackgroundWakePolicy.Reason reason){
+        if(snapshot.generation!=generation)return;
+        if(snapshot.state==BackgroundWakePolicy.State.STOPPING&&snapshot.reason==BackgroundWakePolicy.Reason.USER_STOPPED)reason=snapshot.reason;
+        publish(generation,BackgroundWakePolicy.State.IDLE,reason,snapshot.lastMatch);
+        if(reason==BackgroundWakePolicy.Reason.WAKE_HANDOFF&&!handoffSent){handoffSent=true;PhoneiVoiceService.offerWake(this);}
     }
     @Override public void onDestroy(){
         destroyed=true;
         BackgroundWakePolicy.Reason reason=snapshot.generation==generation&&snapshot.state==BackgroundWakePolicy.State.STOPPING
             ?snapshot.reason:BackgroundWakePolicy.Reason.USER_STOPPED;
         if(snapshot.generation==generation&&snapshot.state!=BackgroundWakePolicy.State.IDLE&&!workerDone)finishOnMain(reason);
-        if(workerDone)publish(generation,BackgroundWakePolicy.State.IDLE,terminal,snapshot.lastMatch);
+        if(workerDone)released(terminal);
         closing=true;worker.shutdown();
         try{
             stopForeground(STOP_FOREGROUND_REMOVE);
-            getSystemService(NotificationManager.class).cancel(EVENT_ID);
+            if(terminal!=BackgroundWakePolicy.Reason.WAKE_HANDOFF)getSystemService(NotificationManager.class).cancel(EVENT_ID);
         }catch(RuntimeException ignored){}
         super.onDestroy();
     }

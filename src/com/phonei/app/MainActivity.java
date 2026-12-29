@@ -65,6 +65,14 @@ public class MainActivity extends Activity {
     final GatewaySession gatewaySession=new GatewaySession();
     final GatewayStatusClient gatewayStatusClient=new GatewayStatusClient(run -> runOnUiThread(run));
     AlertDialog gatewayStatusDialog;
+    final DevProviderSession devProviderSession=new DevProviderSession(run -> runOnUiThread(run));
+    DevProviderDialog devProviderDialog;
+    boolean devProviderEnabled(){return DevProviderDialog.allowed(this)&&devProviderSession.enabled();}
+    void closeDevProviderDialog(){if(devProviderDialog!=null){devProviderDialog.close();devProviderDialog=null;}}
+    void openDevProviderDialog(){
+        if(!DevProviderDialog.allowed(this)||!foreground)return;
+        closeDevProviderDialog();devProviderDialog=new DevProviderDialog(this,devProviderSession);devProviderDialog.show();
+    }
     final PageTrail navigation=new PageTrail();
     JSONArray messages=new JSONArray();
     AlertDialog activeDialog;
@@ -196,7 +204,7 @@ public class MainActivity extends Activity {
     }
 
     @Override public void onCreate(Bundle stateBundle){
-        super.onCreate(stateBundle);store=new LocalStore(this);uiPack=new UiPack(this,store);
+        super.onCreate(stateBundle);store=new LocalStore(this);uiPack=new UiPack(this,store);PhoneiVoiceService.attachActivity(this);
         if(store.bool("historyEnabled",false)){
             try{ messages=new JSONArray(store.str("currentChat","[]")); }catch(JSONException ignored){}
         }
@@ -214,6 +222,7 @@ public class MainActivity extends Activity {
         if(stateBundle==null)go("home");else displayPage(navigation.restore(stateBundle.getString("page","home"),stateBundle.getStringArrayList("pageTrail")));
         if(stateBundle==null)readEntryIntent(getIntent());
         else if(AssistantEntry.isAssist(getIntent()))setIntent(new Intent(Intent.ACTION_MAIN));
+        else if(getIntent()!=null&&AssistantSessionGate.DRAFT_ACTION.equals(getIntent().getAction()))setIntent(new Intent(Intent.ACTION_MAIN));
         if(recovered!=null)append("assistant",tr("Recovered routine. Review or check the previous result before continuing; nothing was replayed.","रूटीन फिर मिली। आगे बढ़ने से पहले चरण या पिछला परिणाम देखें; कुछ दोबारा नहीं चला।"));
         if(stateBundle!=null&&stateBundle.getBoolean("teachingStopped",false))
             append("assistant",tr("Teaching stopped when Phonei reopened. Unsaved teaching steps were discarded; nothing was replayed.","Phonei फिर खुलने पर सिखाना बंद हुआ। बिना सहेजे चरण हट गए; कुछ दोबारा नहीं चला।"));
@@ -222,6 +231,7 @@ public class MainActivity extends Activity {
         super.onNewIntent(incoming);setIntent(incoming);readEntryIntent(incoming);
     }
     private void readEntryIntent(Intent incoming){
+        if(incoming!=null&&AssistantSessionGate.DRAFT_ACTION.equals(incoming.getAction())){readAssistantDraft(incoming);return;}
         if(!AssistantEntry.isAssist(incoming)){readShare(incoming);return;}
         // ACTION_ASSIST is exported: the action is not proof of system caller or permission.
         // Do not inspect, copy, log or retain optional context, extras, data, URI or ClipData.
@@ -245,6 +255,12 @@ public class MainActivity extends Activity {
         go("home");
         updateState(tr("Shared text · review before analysis (max 2,000 characters)","साझा टेक्स्ट · विश्लेषण से पहले देखें (अधिकतम 2,000 अक्षर)"));
     }
+    private void readAssistantDraft(Intent incoming){
+        setIntent(new Intent(Intent.ACTION_MAIN));String token=null;
+        try{token=incoming.getStringExtra(AssistantSessionGate.DRAFT_KEY);}catch(RuntimeException ignored){}
+        String review=PhoneiVoiceService.GATE.takeDraft(token,SystemClock.elapsedRealtime());
+        if(review!=null&&PhoneiVoiceService.selected(this)&&PhoneiVoiceService.unlocked(this))prepareDraft(review);
+    }
     @Override protected void onSaveInstanceState(Bundle stateBundle){
         super.onSaveInstanceState(stateBundle);
         stateBundle.putString("draft",teaching==null?(page.equals("home")&&input!=null?input.getText().toString():draft):"");
@@ -257,14 +273,14 @@ public class MainActivity extends Activity {
         if(page.equals("home"))updateState(sharedDraft ? analysisStatus() : modeStatus());
     }
     @Override protected void onPause(){
-        cancelGatewayStatus();
+        cancelGatewayStatus();closeDevProviderDialog();devProviderSession.disable();
         foreground=false;stopSpeech();stopReading();stopWake();cancelPack();cancelReader();unregisterSpeechScreenOff();cancelSpeechCapabilityCheck();
         if(activeDialog!=null){activeDialog.dismiss();activeDialog=null;}
         if(menuDrawer!=null){menuDrawer.dismiss();menuDrawer=null;}
         // A cloud response may finish after leaving the screen. Cancel and ignore it.
         cancelCloud();persist();super.onPause();
     }
-    @Override protected void onDestroy(){gatewayStatusClient.close();unregisterSpeechScreenOff();cancelSpeechCapabilityCheck();cloud.close();reader.close();personalWake.close();stopSpeech();if(tts!=null)tts.shutdown();super.onDestroy();}
+    @Override protected void onDestroy(){closeDevProviderDialog();devProviderSession.close();gatewayStatusClient.close();unregisterSpeechScreenOff();cancelSpeechCapabilityCheck();cloud.close();reader.close();personalWake.close();stopSpeech();if(tts!=null)tts.shutdown();super.onDestroy();}
     @Override public void onBackPressed(){
         if(!page.equals("home"))backPage();
         else if(capturingWake){stopWake();updateState(tr("Stopped","रोक दिया"));}
@@ -322,6 +338,7 @@ public class MainActivity extends Activity {
     void go(String target){displayPage(navigation.go(target));}
     void displayPage(String target){
         cancelGatewayStatus();
+        closeDevProviderDialog();
         if(!target.equals("home")&&page.equals("home")&&input!=null)draft=input.getText().toString();
         stopSpeech();stopReading();stopWake();cancelCloud();cancelPack();cancelReader();cancelSpeechCapabilityCheck();page=target;
         if(target.equals("home"))home();
@@ -361,6 +378,7 @@ public class MainActivity extends Activity {
     void home(){HomeScreen.render(this);}
     String modeStatus(){
         if(store.str("mode","Cloud").equals("Offline"))return tr("Offline commands","ऑफ़लाइन कमांड");
+        if(devProviderEnabled())return safety("Development AI session · confirm every request","डेवलपमेंट AI सेशन · हर अनुरोध की पुष्टि");
         if(CloudClient.validEndpoint(store.str("server","")))return tr("Cloud configured · confirm before sending","क्लाउड सेटअप · भेजने से पहले पुष्टि");
         return tr("Local commands ready · cloud needs setup","लोकल कमांड तैयार · क्लाउड सेटअप बाकी");
     }
@@ -566,6 +584,9 @@ public class MainActivity extends Activity {
         stopWake();
         String raw=input.getText().toString().trim();
         if(raw.isEmpty())return;
+        if(devProviderSession.containsSecret(raw)){
+            input.setText("");append("assistant",safety("Private request blocked. Do not put the provider key in chat.","निजी अनुरोध रोका गया। प्रदाता कुंजी चैट में न डालें।"));return;
+        }
         if(teaching!=null){submitTeaching(raw);return;}
         if(workflow!=null&&!workflow.done()&&!sharedDraft){
             if(Command.parse(raw).kind==Command.Kind.CANCEL){
@@ -595,7 +616,7 @@ public class MainActivity extends Activity {
             sharedDraft=false;researchSource="";go("home");
         }
         RequestRouter.Decision plan=RequestRouter.plan(raw,analysis,store.routes(),store.suggestionRoutes(),
-            store.str("mode","Cloud").equals("Offline"),CloudClient.validEndpoint(store.str("server","")));
+            store.str("mode","Cloud").equals("Offline"),devProviderEnabled()||CloudClient.validEndpoint(store.str("server","")));
         Command command=plan.command;
         if(command!=null&&(command.kind==Command.Kind.DIAL||command.kind==Command.Kind.SMS))append("user",tr("Private phone command","निजी फ़ोन कमांड"));
         else if(Command.safeCloudCandidate(raw))append("user",raw);
@@ -620,14 +641,54 @@ public class MainActivity extends Activity {
             case PRIVATE_BLOCK:
                 sessionUnknown++;append("assistant",tr("This request contains potentially sensitive information. It was not sent to AI.","इस अनुरोध में संवेदनशील जानकारी हो सकती है। इसे AI को नहीं भेजा गया।"));return;
             case OFFLINE_ONLY:
-                sessionUnknown++;append("assistant",tr("I can run local commands and your taught routes. Offline chat models are not installed in this build.","मैं लोकल कमांड और आपके सिखाए रास्ते चला सकता हूँ। इस बिल्ड में ऑफ़लाइन चैट मॉडल नहीं है।"));return;
+                sessionUnknown++;handleOfflineSkill(raw,analysis);return;
             case CLOUD_SETUP:
                 sessionUnknown++;append("assistant",tr("Cloud AI is not configured yet. Local commands work now. Configure the development server in Settings → Intelligence router.","क्लाउड AI का सेटअप बाकी है। लोकल कमांड चल रहे हैं। सेटिंग्स में सर्वर कॉन्फ़िगर करें।"));return;
             default:
                 sessionUnknown++;cloudPrompt(raw,plan.route==RequestRouter.Route.CLOUD_ANALYSIS?"analyze":"respond",sourceHost);
         }
     }
+    private void handleOfflineSkill(String raw,boolean external){
+        if(external){
+            append("assistant",tr("Shared text stays analysis-only. Built-in offline skills do not analyze shared content.","साझा टेक्स्ट केवल विश्लेषण के लिए है। बिल्ट-इन ऑफ़लाइन कौशल साझा सामग्री का विश्लेषण नहीं करते।"));return;
+        }
+        OfflineSkillRouter.Decision skill=OfflineSkillRouter.route(raw,false);
+        switch(skill.kind){
+            case ANSWER:append("assistant",skill.answer);return;
+            case DIVIDE_BY_ZERO:append("assistant",tr("Cannot divide by zero.","शून्य से भाग नहीं दे सकते।"));return;
+            case HELP:append("assistant",tr("Offline skills: supported commands, saved routines, basic arithmetic, fixed unit conversions and reviewed device suggestions. Open-ended chat needs configured cloud AI.",
+                "ऑफ़लाइन कौशल: समर्थित कमांड, सहेजी रूटीन, सामान्य गणना, निश्चित इकाई बदलना और समीक्षा वाली डिवाइस सुझाव। सामान्य चैट के लिए क्लाउड AI सेटअप चाहिए।"));return;
+            case SUGGESTION:reviewOfflineSuggestion(skill.suggestion);return;
+            default:append("assistant",tr("I can run supported local commands, routines and built-in offline skills. Open-ended chat needs configured cloud AI.",
+                "समर्थित लोकल कमांड, रूटीन और बिल्ट-इन ऑफ़लाइन कौशल चला सकता हूँ। सामान्य चैट के लिए क्लाउड AI सेटअप चाहिए।"));
+        }
+    }
+    private void reviewOfflineSuggestion(Command command){
+        if(command==null||!routineForeground()||workflow!=null||teaching!=null||sharedDraft)return;
+        DeviceActionFactory.Action action=DeviceActionFactory.create(command,getPackageName(),this::safety);
+        if(action==null)return;
+        final AlertDialog dialog=dialogBuilder().setTitle(tr("Local suggestion","लोकल सुझाव"))
+            .setMessage(action.title+"\n\n"+tr("This built-in table suggests a possible action. Review it first; no saved approval is reused.",
+                "बिल्ट-इन तालिका संभावित कार्रवाई सुझाती है। पहले समीक्षा करें; सहेजी अनुमति इस्तेमाल नहीं होगी।"))
+            .setNegativeButton(tr("Cancel","रद्द"),null).setPositiveButton(tr("Review","देखें"),(d,w)->{
+                if(routineForeground()&&workflow==null&&teaching==null&&!sharedDraft&&store.str("mode","Cloud").equals("Offline"))
+                    review(command,false);
+            }).create();
+        activeDialog=dialog;dialog.show();
+    }
     void cloudPrompt(String prompt,String role,String sourceHost){
+        if(devProviderEnabled()){
+            DevProviderSession.Review reviewed=devProviderSession.review();
+            if(reviewed==null)return;
+            String source=sourceHost.isEmpty()?"":sourceHost+"\n\n";
+            activeDialog=dialogBuilder().setTitle(safety("Send to development AI?","डेवलपमेंट AI को भेजें?"))
+                .setMessage(source+reviewed.target.provider.label+"\n"+reviewed.target.endpoint(reviewed.model)+"\n"+reviewed.model
+                    +"\n\n"+safety("This one request uses your provider key and may incur charges. The selected endpoint receives the text shown below. No tool or action execution, no automatic fallback.","यह एक अनुरोध आपकी प्रदाता कुंजी से भेजा जाएगा और शुल्क लग सकता है। नीचे दिखाया गया टेक्स्ट जाएगा। कोई टूल, कार्रवाई या स्वतः फ़ॉलबैक नहीं।")
+                    +"\n\n"+DevProviderClient.reviewedText(prompt,role))
+                .setNegativeButton(tr("Cancel","रद्द"),(d,w)->append("assistant",tr("Not sent.","नहीं भेजा गया।")))
+                .setPositiveButton(safety("Send once","एक बार भेजें"),(d,w)->askDevProvider(reviewed,prompt,role)).create();
+            activeDialog.show();return;
+        }
         String server=store.str("server","");
         String source = sourceHost.isEmpty() ? "" : tr("Source shown on this phone","इस फ़ोन पर दिखाया गया स्रोत") + " · " + sourceHost + "\n\n";
         activeDialog=dialogBuilder().setTitle(safety("Send to cloud AI?","क्लाउड AI को भेजें?"))
@@ -638,6 +699,24 @@ public class MainActivity extends Activity {
             .setNegativeButton(tr("Cancel","रद्द"),(d,w)->append("assistant",tr("Not sent.","नहीं भेजा गया।")))
             .setPositiveButton(safety("Send once","एक बार भेजें"),(d,w)->askCloud(server,prompt,role)).create();
         activeDialog.show();
+    }
+    void askDevProvider(DevProviderSession.Review review,String prompt,String role){
+        if(!foreground||getSystemService(KeyguardManager.class).isDeviceLocked()
+            ||!DevProviderDialog.allowed(this)||store.str("mode","Cloud").equals("Offline")
+            ||!devProviderSession.stillCurrent(review)||!Command.safeCloudCandidate(prompt)
+            ||devProviderSession.containsSecret(prompt)){
+            append("assistant",safety("Development request not sent. Review the current session.","डेवलपमेंट अनुरोध नहीं भेजा गया। वर्तमान सेशन की समीक्षा करें।"));return;
+        }
+        activeCloud=true;send.setText(tr("Stop","रोकें"));updateState(tr("Thinking…","सोच रहा है…"));
+        boolean started=devProviderSession.send(review,prompt,role,(pageResult,answer,error)->{
+            activeCloud=false;
+            if(!foreground||!page.equals("home")||!devProviderSession.stillCurrent(review))return;
+            send.setText(tr("Send ↑","भेजें ↑"));updateState(modeStatus());
+            if(error!=null)append("assistant",safety("Development AI request failed. No automatic retry or fallback.","डेवलपमेंट AI अनुरोध विफल। स्वतः दोबारा प्रयास या फ़ॉलबैक नहीं।")+"\n"+error);
+            else append("assistant",safety("Development AI response (untrusted):","डेवलपमेंट AI उत्तर (अविश्वसनीय):")+"\n"+answer);
+        });
+        if(!started){activeCloud=false;send.setText(tr("Send ↑","भेजें ↑"));updateState(modeStatus());
+            append("assistant",safety("Development request not sent. Check the session or shorten the text.","डेवलपमेंट अनुरोध नहीं भेजा गया। सेशन या टेक्स्ट की लंबाई जाँचें।"));}
     }
     void askCloud(String server,String prompt,String role){
         if(!foreground||getSystemService(KeyguardManager.class).isDeviceLocked())return;
@@ -654,7 +733,7 @@ public class MainActivity extends Activity {
             if(ok)readAnswer(answer);
         });
     }
-    void cancelCloud(){if(activeCloud){cloud.cancel();activeCloud=false;if(send!=null)send.setText(tr("Send ↑","भेजें ↑"));}}
+    void cancelCloud(){devProviderSession.cancel();if(activeCloud){cloud.cancel();activeCloud=false;if(send!=null)send.setText(tr("Send ↑","भेजें ↑"));}}
     void review(Command command) {
         review(command, false);
     }
@@ -920,6 +999,8 @@ public class MainActivity extends Activity {
                 base(tr("Voice & wake word","आवाज़ और वेक वर्ड"),false);gap(content,4);
                 row(tr("Android assistant shortcut","Android सहायक शॉर्टकट"),
                     tr("Choose a default assistant in Android settings, if supported.","अगर उपलब्ध हो तो Android सेटिंग्स में डिफ़ॉल्ट सहायक चुनें।"),()->assistantShortcutDialog());
+                row(tr("Assistant voice session after wake","वेक के बाद सहायक आवाज़ सत्र"),
+                    PhoneiVoiceService.optedIn(this)?tr("Opted in; Android selection and microphone are still required.","सहमति है; Android चयन और माइक्रोफ़ोन अभी भी आवश्यक हैं।"):tr("Off · optional Android-managed local speech after a wake.","बंद · वेक के बाद वैकल्पिक Android लोकल स्पीच।"),()->wakeSessionDialog());
                 row(tr("Hands-free wake listener","हैंड्स-फ़्री वेक सुनना"),
                     tr("Start or stop local background wake detection and check its status.","लोकल बैकग्राउंड वेक सुनना शुरू या बंद करें और स्थिति जाँचें।"),()->backgroundWakeDialog());
                 row(tr("Local speech","लोकल स्पीच"),hasOnDeviceSpeech()?tr("On-device recognizer available","ऑन-डिवाइस पहचान उपलब्ध"):tr("Not available on this device. Typing remains available.","इस डिवाइस पर उपलब्ध नहीं। लिखकर उपयोग करें।"),()->{
@@ -945,9 +1026,21 @@ public class MainActivity extends Activity {
             case "ai":
                 base(tr("Intelligence router","इंटेलिजेंस राउटर"),false);
                 choose(tr("Intelligence mode","बुद्धिमत्ता मोड"),"mode",new String[]{"Cloud","Offline"},"Cloud");
+                row(tr("Offline skills","ऑफ़लाइन कौशल"),OfflineSkillRouter.VERSION+" · "+tr("Built-in arithmetic, unit conversions and reviewed suggestions","बिल्ट-इन गणना, इकाई बदलना और समीक्षा वाले सुझाव"),()->{
+                    activeDialog=dialogBuilder().setTitle(tr("Offline skills","ऑफ़लाइन कौशल"))
+                        .setMessage(OfflineSkillRouter.VERSION+"\n\n"+tr("Local commands and learned routines use existing review. Try calculate 2+3*4 or convert 5 km to m. A small built-in weighted table can suggest supported device screens. It is not a chat model and never drives an action automatically.",
+                            "लोकल कमांड और सीखी रूटीन मौजूदा समीक्षा इस्तेमाल करती हैं। calculate 2+3*4 या convert 5 km to m आज़माएँ। छोटी बिल्ट-इन तालिका समर्थित डिवाइस स्क्रीन सुझा सकती है। यह चैट मॉडल नहीं है और अपने आप कार्रवाई नहीं चलाती।"))
+                        .setPositiveButton(tr("Close","बंद करें"),null).create();activeDialog.show();
+                });
                 row(tr("Development AI server","डेवलपमेंट AI सर्वर"),store.str("server","Not configured"),()->serverDialog());
                 row(tr("Use a one-time invitation","एक बार का आमंत्रण उपयोग करें"),tr("Activate an operator-issued installation token.","ऑपरेटर के दिए इंस्टॉलेशन टोकन का सक्रियण करें।"),()->activateGatewayInvitation());
                 row(tr("Check session status","सेशन की स्थिति देखें"),tr("Check expiry and remaining AI calls with your configured server.","अपने सर्वर से सेशन की अवधि और बची AI कॉल देखें।"),()->checkGatewayStatus());
+                if(DevProviderDialog.allowed(this)){
+                    DevProviderSession.Review selected=devProviderSession.review();
+                    row(safety("Development API tester","डेवलपमेंट API परीक्षक"),
+                        selected==null?safety("OpenRouter, Gemini or compatible HTTPS · session only","OpenRouter, Gemini या compatible HTTPS · केवल सेशन")
+                            :selected.target.provider.label+" · "+selected.model,()->openDevProviderDialog());
+                }
                 label(content,tr("Local commands require no model. Optional local chat models are not included. The trained wake detector can run in an explicitly started microphone service where Android permits.","लोकल कमांड को मॉडल की ज़रूरत नहीं। लोकल चैट मॉडल नहीं हैं। सीखा वेक डिटेक्टर Android की अनुमति पर खुद शुरू की गई माइक्रोफ़ोन सेवा में चल सकता है।"),14,muted);
                 break;
             case "memory":
@@ -1003,6 +1096,7 @@ public class MainActivity extends Activity {
         gap(content,12);fullButton(content,tr("All settings","सभी सेटिंग्स"),false,v->go("settings"));
     }
     private boolean backgroundMicBusy(){
+        if(PhoneiVoiceSession.busy()){Toast.makeText(this,tr("Stop the Android assistant voice session before using this microphone.","यह माइक्रोफ़ोन उपयोग से पहले Android सहायक आवाज़ सत्र बंद करें।"),Toast.LENGTH_LONG).show();return true;}
         if(!BackgroundWakeService.active())return false;
         Toast.makeText(this,tr("Stop the hands-free listener in Voice settings or its notification before using the microphone here.","यहाँ माइक्रोफ़ोन उपयोग से पहले Voice सेटिंग्स या सूचना में हैंड्स-फ़्री सुनना बंद करें।"),Toast.LENGTH_LONG).show();
         return true;
@@ -1015,6 +1109,7 @@ public class MainActivity extends Activity {
             case INPUT_SILENCED:return tr("Microphone input is silent or silenced. Start again when ready.","माइक्रोफ़ोन इनपुट मौन है या बंद है। तैयार होने पर फिर शुरू करें।");
             case INPUT_FAILED:return tr("Microphone input unavailable. Start again when ready.","माइक्रोफ़ोन इनपुट उपलब्ध नहीं। तैयार होने पर फिर शुरू करें।");
             case EXPIRED:return tr("Listening duration ended.","सुनने का समय पूरा हुआ।");
+            case WAKE_HANDOFF:return tr("Wake phrase detected. Listener stopped for the Android voice session.","वेक वर्ड मिला। Android आवाज़ सत्र के लिए सुनना बंद हुआ।");
             case LOCKED:case NOT_VISIBLE:return tr("Open and unlock Phonei before starting.","शुरू करने से पहले फ़ोन अनलॉक करें और Phonei खोलें।");
             case SYSTEM_REJECTED:return tr("Android did not start the listener. Try again from Voice settings.","Android ने सुनना शुरू नहीं किया। Voice सेटिंग्स से फिर कोशिश करें।");
             case USER_STOPPED:return tr("Listener stopped.","सुनना बंद हुआ।");
@@ -1063,6 +1158,18 @@ public class MainActivity extends Activity {
             ?tr("Starting listener. Check the Android notification or reopen this setting.","सुनना शुरू हो रहा है। Android सूचना या यह सेटिंग फिर देखें।")
             :backgroundWakeReason(result),Toast.LENGTH_LONG).show();
     }
+    private void wakeSessionDialog(){
+        boolean selected=PhoneiVoiceService.selected(this),opted=PhoneiVoiceService.optedIn(this);
+        String state=selected?tr("Phonei voice service selected in Android.","Android में Phonei आवाज़ सेवा चुनी गई है।")
+            :tr("Android voice service is unavailable or not selected.","Android आवाज़ सेवा उपलब्ध नहीं या चुनी नहीं गई है।");
+        String details=state+"\n\n"+tr("On supported Android versions, an explicitly armed wake listener can stop its microphone and ask Android to show a voice session after the trained phrase. If unlocked and the local recognizer is available, it listens briefly, then shows text for review. No command is sent or run. When locked or unavailable, only a wake notification is posted. The listener does not restart automatically.",
+            "समर्थित Android पर खुद शुरू किया गया वेक सुनना माइक्रोफ़ोन बंद करके सीखे वेक वर्ड के बाद Android आवाज़ सत्र दिखाने को कह सकता है। अनलॉक और लोकल स्पीच उपलब्ध होने पर थोड़ी देर सुनकर जाँच के लिए टेक्स्ट दिखाता है। कमांड नहीं भेजा या चलाया जाता। लॉक या अनुपलब्ध होने पर केवल वेक सूचना आती है। सुनना अपने आप फिर शुरू नहीं होता।");
+        AlertDialog.Builder b=dialogBuilder().setTitle(tr("Assistant voice session after wake","वेक के बाद सहायक आवाज़ सत्र")).setMessage(details).setNegativeButton(tr("Close","बंद करें"),null);
+        if(opted)b.setPositiveButton(tr("Turn off","बंद करें"),(d,w)->{store.set(PhoneiVoiceService.OPT_IN,false);PhoneiVoiceService.cancelPendingWake();section("voice");});
+        else if(selected)b.setPositiveButton(safety("Enable after wake","वेक के बाद चालू करें"),(d,w)->{store.set(PhoneiVoiceService.OPT_IN,true);section("voice");});
+        else b.setPositiveButton(tr("Android assistant shortcut","Android सहायक शॉर्टकट"),(d,w)->assistantShortcutDialog());
+        activeDialog=b.create();activeDialog.show();
+    }
     private void assistantShortcutDialog(){
         AssistantEntryPolicy.Status status=AssistantEntry.status(this);
         String state;
@@ -1072,8 +1179,8 @@ public class MainActivity extends Activity {
             case UNAVAILABLE:state=tr("Android does not offer the assistant role here.","इस डिवाइस पर Android सहायक भूमिका उपलब्ध नहीं है।");break;
             default:state=tr("Android selection is not verifiable on this device.","इस डिवाइस पर Android का चयन जाँचा नहीं जा सकता।");
         }
-        String details=state+"\n\n"+tr("If Android offers a digital assistant setting, choose or change Phonei there. Android controls the shortcut and may describe role privileges. Phonei opens its composer only; type or tap Speak yourself. Phonei does not use prior-app context, call logs, SMS or overlay access. This shortcut does not arm the separate hands-free listener.",
-            "अगर Android डिजिटल सहायक सेटिंग देता है, तो वहीं Phonei चुनें या बदलें। शॉर्टकट Android नियंत्रित करता है और भूमिका की अनुमतियाँ दिखा सकता है। Phonei केवल लिखने की स्क्रीन खोलेगा; खुद लिखें या Speak टैप करें। Phonei पिछले ऐप का संदर्भ, कॉल लॉग, SMS या ओवरले एक्सेस उपयोग नहीं करता। यह शॉर्टकट अलग हैंड्स-फ़्री वेक सुनना शुरू नहीं करता।");
+        String details=state+"\n\n"+tr("If Android offers a digital assistant setting, choose or change Phonei there. Android controls the shortcut and may describe role privileges. The Activity fallback opens the composer. A selected supported voice service opens an Android-managed session; tap Speak yourself unless you separately opt in to wake handoff. Phonei does not use prior-app context, call logs, SMS or overlay access. This shortcut does not arm the separate hands-free listener.",
+            "अगर Android डिजिटल सहायक सेटिंग देता है, तो वहीं Phonei चुनें या बदलें। शॉर्टकट Android नियंत्रित करता है और भूमिका की अनुमतियाँ दिखा सकता है। Activity विकल्प लिखने की स्क्रीन खोलता है। समर्थित चुनी हुई आवाज़ सेवा Android सत्र खोलती है; अलग वेक सहमति के बिना खुद Speak टैप करें। Phonei पिछले ऐप का संदर्भ, कॉल लॉग, SMS या ओवरले एक्सेस उपयोग नहीं करता। यह शॉर्टकट अलग हैंड्स-फ़्री वेक सुनना शुरू नहीं करता।");
         AlertDialog.Builder builder=dialogBuilder().setTitle(tr("Android assistant shortcut","Android सहायक शॉर्टकट")).setMessage(details)
             .setNegativeButton(tr("Close","बंद करें"),null);
         if(AssistantEntryPolicy.offerSettings(status))builder.setPositiveButton(tr("Open Android settings","Android सेटिंग्स खोलें"),(d,w)->{
