@@ -70,6 +70,7 @@ final class PersonalWake implements AutoCloseable {
             store.set("wakeTemplates",outer.toString());return true;
         }catch(JSONException e){return false;}
     }
+    boolean busy(){Future<?> current=job;return active!=null||(current!=null&&!current.isDone());}
     void cancel(){
         generation++;AudioRecord r=active;
         if(r!=null)try{r.stop();}catch(RuntimeException ignored){}

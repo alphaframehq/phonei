@@ -40,6 +40,8 @@ The earlier implementation-prompt document remains historical research. Privileg
 
 - Eighth feature group stages notification-only per-route reminders with atomic durable records and separate cancellation, plus an exported Activity-only Android assistant shortcut. The assistant action opens the composer, ignores all untrusted intent payload, does not change the role or record. Installed tests target multi-reminder UI and synthetic implicit/explicit assistant entry; actual timed delivery, physical gestures and screen-off/locked wake remain unverified. Admin console work is a distinct vertical slice, not deployed.
 
+- Ninth app feature group adds the public, explicitly started microphone foreground wake listener with visible stop notification, and local teach-by-doing steps that record only successful reviewed handoffs. Installed QA checks permission re-tap, service state and Stop (or an honest recorder-unavailable result) and reviewed teaching steps. Physical phrase accuracy, screen-off/lock behavior, actual system assistant session speech and optional offline AI/model runtime are distinct remaining acceptance gates; no hidden always-on DSP or automatic execution.
+
 ## Upcoming delivery sequence
 
 | Batch | Work and acceptance criteria |

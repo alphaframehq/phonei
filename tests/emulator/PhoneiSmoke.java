@@ -161,7 +161,8 @@ public final class PhoneiSmoke extends Instrumentation {
         tapWithScroll("Cancel routine");
         expectContaining("Routine stopped.");
         verifyCancelledRemindersAfterRecreation();
-        pass("Device-local Hindi routine, step edits, independent reminders and result confirmation");
+        verifyTeachingUi();
+        pass("Local routine edits, reminders, teaching and result confirmation");
     }
 
     /** UI only: verify explicit setup and cancellation, not timed delivery. */
@@ -262,6 +263,77 @@ public final class PhoneiSmoke extends Instrumentation {
         assertReminderNotActive("qa quiet focus","Second cancelled reminder appeared active after recreation");
         closeReminderDialog();
         waitPackage(PHONEI);
+    }
+
+    private void startTeachingUi(){
+        tapWithBackScroll("Teach by doing");
+        tap("Start teaching");
+        expectContainingWithBackScroll("Confirmed steps: 0 / 5");
+    }
+
+    /** Real Settings handoffs only; no clocks, recordings or external app inspection. */
+    private void verifyTeachingUi(){
+        tap("Back");
+        expect("Send ↑");
+        // Seed an ordinary direct approval. Teaching must still show Allow once.
+        send("Open settings","Send ↑");
+        tap("Always allow");
+        tap("Save and open");
+        returnFromSettings();
+        tap("New chat");
+        tap("Automate my tasks");
+        startTeachingUi();
+        send("Search for synthetic private query","Send ↑");
+        expectContainingWithBackScroll("This is not a supported local teaching action.");
+        send("Open settings","Send ↑");
+        expect("Allow once");
+        if(find(ui.getRootInActiveWindow(),"Always allow",false)!=null)
+            throw new AssertionError("Teaching exposed saved approval scope");
+        tap("Allow once");returnFromSettings();
+        tapWithScroll("Action worked · record step");
+        expectContainingWithBackScroll("Confirmed steps: 1 / 5");
+        send("Open settings","Send ↑");
+        tap("Allow once");returnFromSettings();
+        // Stop before confirming the second handoff; it must not enter the saved draft.
+        tapWithScroll("Stop and review");
+        expectContainingWithBackScroll("Confirmed steps: 1 / 5");
+        tapWithScroll("Review and save teaching");
+        expect("Save taught routine");
+        expect("Open settings");
+        setField(0,"qa taught settings");
+        setField(1,"Search for synthetic private query");
+        tap("Save");
+        expect("Save taught routine");
+        setField(1,"Open settings; Open calculator");
+        tap("Save");
+        expect("Your offline routines");
+        tapWithScroll("Review routine, qa taught settings");
+        send("qa taught settings","Send ↑");
+        tapWithScroll("Review next step");expect("Allow once");
+        tap("Cancel");tapWithScroll("Cancel routine");
+        expectContaining("Routine stopped.");
+
+        // Discard a second empty teaching draft, then recreate with a pending result.
+        tap("New chat");tap("Automate my tasks");startTeachingUi();
+        tapWithScroll("Discard teaching");
+        expectContaining("Teaching draft discarded.");
+        tap("New chat");tap("Automate my tasks");startTeachingUi();
+        send("Open settings","Send ↑");tap("Allow once");returnFromSettings();
+        try {
+            if(!ui.setRotation(UiAutomation.ROTATION_FREEZE_90))throw new AssertionError("Teaching rotation rejected");
+            waitOrientation(true);
+            waitPackage(PHONEI);
+            expectContainingWithBackScroll("Teaching stopped when Phonei reopened.");
+            if(find(ui.getRootInActiveWindow(),"Action worked · record step",false)!=null)
+                throw new AssertionError("Unconfirmed teaching action restored after recreation");
+            if(!ui.setRotation(UiAutomation.ROTATION_FREEZE_0))throw new AssertionError("Teaching portrait rejected");
+            waitOrientation(false);
+        }finally{ui.setRotation(UiAutomation.ROTATION_UNFREEZE);}
+        waitPackage(PHONEI);
+        expect("Send ↑");
+        if(find(ui.getRootInActiveWindow(),"Action worked · record step",false)!=null)
+            throw new AssertionError("Teaching was replayed on second recreation");
+        android.util.Log.i("PhoneiSmoke","Teach by doing assertions passed (no timer/alarm execution)");
     }
 
     /** Observe one settled dialog root: never read timing from the underlying route card. */

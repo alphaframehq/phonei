@@ -76,6 +76,8 @@ Second batch [CI](https://github.com/alphaframehq/phonei/actions/runs/5252862050
 
 API36 installed UX now also checks the Activity-only `assistant-entry` profile (synthetic cold and warm ACTION_ASSIST, payload isolation, draft preservation, settings handoff and unchanged role; no automatic recording or action). Physical gesture/default selection and screen-off/locked wake remain separate. See [assistant shortcut](ANDROID-ASSISTANT-SHORTCUT.md).
 
+The routine smoke also exercises teach-by-doing through direct real supported handoffs, each fresh approval/result confirmation, naming the learned routine and cancellation. API36 installed UX additionally invokes the background-wake profile on a fresh dev app: permission deny/grant never arms by itself, explicit duration, actual foreground service presence/background/notification Stop if audio works, or a separately reported RUNTIME_UNAVAILABLE result. Neither is physical wake accuracy or screen-off proof.
+
 ### Eighth installed-run repair gate
 
 The [original eighth run](https://github.com/alphaframehq/phonei/actions/runs/52538248604) passed six of eight jobs, including API30 routine/UX and the controlled reader. API36 baseline reported `Independent due times were not stored`; the reminder status string is also present in the underlying routine card, so reading a partial label before the correct route modal settled could select the wrong record. The repair scopes each due assertion to the exact visible route dialog, retains the independent due/cancel checks and requires settled modal/page transitions.

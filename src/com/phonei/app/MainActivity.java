@@ -72,6 +72,7 @@ public class MainActivity extends Activity {
     String draft="";
     WorkflowSession workflow;
     WorkflowSession.Checkpoint routineCheckpoint;
+    TeachSession teaching;
     int sessionCommands=0,sessionUnknown=0;
 
     int availableWidth(){return getResources().getConfiguration().screenWidthDp;}
@@ -214,6 +215,8 @@ public class MainActivity extends Activity {
         if(stateBundle==null)readEntryIntent(getIntent());
         else if(AssistantEntry.isAssist(getIntent()))setIntent(new Intent(Intent.ACTION_MAIN));
         if(recovered!=null)append("assistant",tr("Recovered routine. Review or check the previous result before continuing; nothing was replayed.","रूटीन फिर मिली। आगे बढ़ने से पहले चरण या पिछला परिणाम देखें; कुछ दोबारा नहीं चला।"));
+        if(stateBundle!=null&&stateBundle.getBoolean("teachingStopped",false))
+            append("assistant",tr("Teaching stopped when Phonei reopened. Unsaved teaching steps were discarded; nothing was replayed.","Phonei फिर खुलने पर सिखाना बंद हुआ। बिना सहेजे चरण हट गए; कुछ दोबारा नहीं चला।"));
     }
     @Override protected void onNewIntent(Intent incoming){
         super.onNewIntent(incoming);setIntent(incoming);readEntryIntent(incoming);
@@ -244,9 +247,11 @@ public class MainActivity extends Activity {
     }
     @Override protected void onSaveInstanceState(Bundle stateBundle){
         super.onSaveInstanceState(stateBundle);
-        stateBundle.putString("draft",page.equals("home")&&input!=null?input.getText().toString():draft);
-        stateBundle.putBoolean("analysis",sharedDraft);stateBundle.putString("researchSource",researchSource);stateBundle.putString("page",page);stateBundle.putStringArrayList("pageTrail",navigation.snapshot());
+        stateBundle.putString("draft",teaching==null?(page.equals("home")&&input!=null?input.getText().toString():draft):"");
+        stateBundle.putBoolean("analysis",teaching==null&&sharedDraft);stateBundle.putString("researchSource",teaching==null?researchSource:"");stateBundle.putString("page",page);stateBundle.putStringArrayList("pageTrail",navigation.snapshot());
         // Routine authorization is never saved in UI state; LocalStore keeps only the recovery marker.
+        // Teaching steps and pending handoff are memory-only until explicit save.
+        stateBundle.putBoolean("teachingStopped",teaching!=null);
     }
     @Override protected void onResume(){super.onResume();foreground=true;registerSpeechScreenOff();
         if(page.equals("home"))updateState(sharedDraft ? analysisStatus() : modeStatus());
@@ -329,6 +334,7 @@ public class MainActivity extends Activity {
         if(store.bool("historyEnabled",false))store.set("currentChat",messages.toString());
     }
     void newChat(){
+        if(teaching!=null){Toast.makeText(this,tr("Finish or discard teaching first.","पहले सिखाना पूरा करें या हटाएँ।"),Toast.LENGTH_LONG).show();return;}
         if(messages.length()>0)store.saveChat(messages);
         if(workflow!=null&&!stopRoutine())return;
         messages=new JSONArray();persist();draft="";sharedDraft=false;researchSource="";go("home");
@@ -407,6 +413,103 @@ public class MainActivity extends Activity {
             fullButton(card,tr("Cancel routine","रूटीन रद्द करें"),false,v->{if(currentRoutineCard(cardRun,cardCheckpoint))cancelWorkflow();});
             transcript.addView(card,-1,-2);
         }
+        if(teaching!=null)renderTeachingCard();
+    }
+    private boolean currentTeaching(TeachSession session,long version){
+        return teaching==session&&session!=null&&session.version()==version&&routineForeground();
+    }
+    void startTeachByDoing(){
+        if(!foreground||!page.equals("automate"))return;
+        KeyguardManager lock=getSystemService(KeyguardManager.class);
+        if(lock.isDeviceLocked()||lock.isKeyguardLocked())return;
+        if(workflow!=null||sharedDraft){
+            Toast.makeText(this,tr("Finish the active routine or shared draft first.","पहले सक्रिय रूटीन या साझा ड्राफ़्ट पूरा करें।"),Toast.LENGTH_LONG).show();return;
+        }
+        if(teaching!=null){go("home");return;}
+        activeDialog=dialogBuilder().setTitle(tr("Teach by doing","करके सिखाएँ"))
+            .setMessage(tr("Only supported local commands approved here and confirmed by you are recorded as steps. Phonei does not watch other apps or save a draft until you choose Save.",
+                "केवल यहाँ अनुमति दिए और आपके पुष्टि किए सुरक्षित लोकल कमांड चरण बनेंगे। Phonei दूसरे ऐप नहीं देखता और Save से पहले ड्राफ़्ट नहीं सहेजता।"))
+            .setNegativeButton(tr("Cancel","रद्द"),null)
+            .setPositiveButton(tr("Start teaching","सिखाना शुरू करें"),(d,w)->{
+                if(!foreground||!page.equals("automate")||workflow!=null||teaching!=null||sharedDraft||lock.isDeviceLocked()||lock.isKeyguardLocked())return;
+                teaching=new TeachSession();go("home");
+                append("assistant",tr("Teaching is visible. Send a supported local command to review it.","सिखाना चालू है। समीक्षा के लिए समर्थित लोकल कमांड भेजें।"));
+            }).create();activeDialog.show();
+    }
+    private void renderTeachingCard(){
+        TeachSession session=teaching;long version=session.version();
+        gap(transcript,12);LinearLayout card=vertical();card.setBackground(round(panel,18));
+        card.setPadding(dp(12),dp(12),dp(12),dp(8));
+        label(card,tr("Teach by doing","करके सिखाएँ"),17,fg);gap(card,4);
+        label(card,tr("Confirmed steps: ","पुष्टि किए चरण: ")+session.count()+" / 5",13,muted);
+        for(String step:session.steps())label(card,step,14,fg);
+        gap(card,8);
+        if(session.phase()==TeachSession.Phase.AWAITING_RESULT){
+            label(card,tr("Check the result yourself. Only a confirmed success is recorded.","परिणाम खुद जाँचें। केवल पुष्ट सफलता दर्ज होगी।"),14,fg);
+            if(session.pending()!=null)label(card,session.pending(),14,muted);
+            fullButton(card,safety("Action worked · record step","कार्रवाई सफल · चरण दर्ज करें"),true,v->{
+                if(currentTeaching(session,version)&&session.confirmResult(true))
+                    append("assistant",tr("Confirmed teaching step recorded locally.","पुष्ट चरण लोकल ड्राफ़्ट में दर्ज हुआ।"));
+            });
+            fullButton(card,tr("Action failed · skip step","कार्रवाई असफल · चरण छोड़ें"),false,v->{
+                if(currentTeaching(session,version)&&session.confirmResult(false))
+                    append("assistant",tr("Unsuccessful teaching step skipped.","असफल चरण दर्ज नहीं किया गया।"));
+            });
+        }else if(session.phase()==TeachSession.Phase.REVIEW){
+            label(card,tr("Review your local draft. Save only when ready; nothing is run automatically.","लोकल ड्राफ़्ट जाँचें। तैयार हों तभी सहेजें; कुछ अपने आप नहीं चलता।"),14,fg);
+            if(session.count()>0)fullButton(card,tr("Review and save teaching","सिखाए चरण जाँचें और सहेजें"),true,v->{
+                if(currentTeaching(session,version))routeEditor(null,null,session);
+            });
+            if(session.count()<5)fullButton(card,tr("Resume teaching","फिर सिखाएँ"),false,v->{
+                if(currentTeaching(session,version)&&session.resume())append("assistant",tr("Teaching resumed.","सिखाना फिर चालू है।"));
+            });
+        }else label(card,tr("Send a supported local command. Every teaching action asks for permission.","समर्थित लोकल कमांड भेजें। हर सिखाने वाली कार्रवाई अनुमति माँगती है।"),14,fg);
+        if(session.phase()!=TeachSession.Phase.REVIEW)fullButton(card,tr("Stop and review","रोकें और जाँचें"),false,v->{
+            if(currentTeaching(session,version)){session.stop();append("assistant",tr("Teaching stopped. Unconfirmed actions were not recorded.","सिखाना बंद। अपुष्ट कार्रवाई दर्ज नहीं हुई।"));}
+        });
+        fullButton(card,tr("Discard teaching","सिखाए चरण हटाएँ"),false,v->{
+            if(currentTeaching(session,version)){
+                session.discard();teaching=null;
+                if(!sharedDraft){draft="";if(input!=null)input.setText("");}
+                append("assistant",tr("Teaching draft discarded.","सिखाया ड्राफ़्ट हटा दिया।"));
+            }
+        });
+        transcript.addView(card,-1,-2);
+    }
+    private void submitTeaching(String raw){
+        TeachSession session=teaching;
+        if(session==null||!routineForeground())return;
+        if(sharedDraft){
+            append("assistant",tr("Shared text is not a teaching action. Discard teaching or clear the shared draft.","साझा टेक्स्ट सिखाने की कार्रवाई नहीं है। सिखाना हटाएँ या साझा ड्राफ़्ट साफ़ करें।"));return;
+        }
+        if(session.phase()!=TeachSession.Phase.RECORDING){
+            append("assistant",tr("Confirm the previous result or review the teaching draft first.","पहले पिछला परिणाम पुष्ट करें या ड्राफ़्ट जाँचें।"));return;
+        }
+        Command command=Command.parse(raw);
+        stopSpeech();stopReading();input.setText("");draft="";
+        ((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(input.getWindowToken(),0);
+        if(!Command.safeCloudCandidate(raw)||!session.canAccept(command)){
+            // Never append the rejected raw value to chat, logs, draft or learned preferences.
+            append("assistant",tr("This is not a supported local teaching action. Nothing was recorded or sent.","यह समर्थित लोकल सिखाने वाली कार्रवाई नहीं है। कुछ दर्ज या भेजा नहीं गया।"));return;
+        }
+        reviewTeaching(session,command);
+    }
+    private void reviewTeaching(TeachSession session,Command command){
+        if(!routineForeground()||teaching!=session||sharedDraft||!session.canAccept(command))return;
+        long version=session.version();
+        DeviceActionFactory.Action action=DeviceActionFactory.create(command,getPackageName(),this::safety);
+        if(action==null)return;
+        activeDialog=dialogBuilder().setTitle(action.title)
+            .setMessage(tr("Teaching: allow once, then check the result. Saved approvals are not reused.","सिखाना: एक बार अनुमति दें, फिर परिणाम जाँचें। सहेजी अनुमति इस्तेमाल नहीं होगी।"))
+            .setNegativeButton(tr("Cancel","रद्द"),null)
+            .setPositiveButton(safety("Allow once","एक बार अनुमति"),(d,w)->{
+                if(!currentTeaching(session,version)||sharedDraft||!session.beginHandoff(command))return;
+                DeviceHandoff.Outcome outcome=launchDeviceIntent(action.intent);
+                boolean opened=outcome==DeviceHandoff.Outcome.OPENED;
+                session.reportHandoff(opened);
+                append("assistant",opened?tr("Teaching action opened. Check and confirm the result.","सिखाने वाली कार्रवाई खुली। परिणाम जाँचें और पुष्टि करें।"):
+                    tr("Teaching action could not open. Nothing was recorded.","सिखाने वाली कार्रवाई नहीं खुली। कुछ दर्ज नहीं हुआ।"));
+            }).create();activeDialog.show();
     }
     private boolean currentRoutineCard(WorkflowSession run,WorkflowSession.Checkpoint marker){
         return workflow==run&&routineCheckpoint==marker&&marker!=null&&!run.done();
@@ -431,7 +534,7 @@ public class MainActivity extends Activity {
         if(stopRoutine())append("assistant",tr("Routine stopped. No further steps will run.","रूटीन रोकी गई। आगे के चरण नहीं चलेंगे।"));
     }
     private void startSavedRoutine(String name){
-        if(!routineForeground()||workflow!=null)return;
+        if(!routineForeground()||workflow!=null||teaching!=null)return;
         LocalStore.Recovery start=store.startRoutine(name);
         if(start==null){routineStorageError();return;}
         workflow=WorkflowSession.recover(start.name,start.steps,start.checkpoint);routineCheckpoint=start.checkpoint;
@@ -463,6 +566,7 @@ public class MainActivity extends Activity {
         stopWake();
         String raw=input.getText().toString().trim();
         if(raw.isEmpty())return;
+        if(teaching!=null){submitTeaching(raw);return;}
         if(workflow!=null&&!workflow.done()&&!sharedDraft){
             if(Command.parse(raw).kind==Command.Kind.CANCEL){
                 input.setText("");
@@ -556,7 +660,7 @@ public class MainActivity extends Activity {
     }
 
     private void review(Command command, boolean direct) {
-        if (command == null) return;
+        if (command == null || teaching != null) return;
         if (command.kind == Command.Kind.READ_URL) {
             readPage(command.arg);
             return;
@@ -614,7 +718,7 @@ public class MainActivity extends Activity {
 
     private boolean canOpenReviewedAction(Command command, WorkflowSession run) {
         return foreground && page.equals("home") && !getSystemService(KeyguardManager.class).isDeviceLocked()
-            && workflow == run && (run == null || run.next() == command);
+            && teaching == null && workflow == run && (run == null || run.next() == command);
     }
 
     private boolean prepareHandoff(Command command, WorkflowSession run){
@@ -816,6 +920,8 @@ public class MainActivity extends Activity {
                 base(tr("Voice & wake word","आवाज़ और वेक वर्ड"),false);gap(content,4);
                 row(tr("Android assistant shortcut","Android सहायक शॉर्टकट"),
                     tr("Choose a default assistant in Android settings, if supported.","अगर उपलब्ध हो तो Android सेटिंग्स में डिफ़ॉल्ट सहायक चुनें।"),()->assistantShortcutDialog());
+                row(tr("Hands-free wake listener","हैंड्स-फ़्री वेक सुनना"),
+                    tr("Start or stop local background wake detection and check its status.","लोकल बैकग्राउंड वेक सुनना शुरू या बंद करें और स्थिति जाँचें।"),()->backgroundWakeDialog());
                 row(tr("Local speech","लोकल स्पीच"),hasOnDeviceSpeech()?tr("On-device recognizer available","ऑन-डिवाइस पहचान उपलब्ध"):tr("Not available on this device. Typing remains available.","इस डिवाइस पर उपलब्ध नहीं। लिखकर उपयोग करें।"),()->{
                     go("home");if(hasOnDeviceSpeech())requestSpeech(false);
                 });
@@ -833,7 +939,7 @@ public class MainActivity extends Activity {
                         });
                 }
                 row(tr("Train personal wake word","अपना वेक वर्ड सिखाएँ"),trained?tr("Three voice feature samples saved","तीन आवाज़ फीचर सहेजे गए"):tr("Record three samples of Hey Phonei","Hey Phonei के तीन नमूने रिकॉर्ड करें"),()->enrollWake());
-                row(tr("Delete wake training","वेक प्रशिक्षण मिटाएँ"),tr("Remove voice feature samples from this device","फ़ोन से आवाज़ फीचर मिटाएँ"),()->{store.set("wakeTemplates","[]");section("voice");});
+                row(tr("Delete wake training","वेक प्रशिक्षण मिटाएँ"),tr("Remove voice feature samples from this device","फ़ोन से आवाज़ फीचर मिटाएँ"),()->{if(backgroundMicBusy())return;store.set("wakeTemplates","[]");section("voice");});
                 toggle(tr("Read replies aloud","उत्तर बोलें"),tr("Uses installed non-network TTS voices when available.","उपलब्ध ऑफ़लाइन TTS आवाज़ का उपयोग।"),"tts",false);
                 break;
             case "ai":
@@ -842,7 +948,7 @@ public class MainActivity extends Activity {
                 row(tr("Development AI server","डेवलपमेंट AI सर्वर"),store.str("server","Not configured"),()->serverDialog());
                 row(tr("Use a one-time invitation","एक बार का आमंत्रण उपयोग करें"),tr("Activate an operator-issued installation token.","ऑपरेटर के दिए इंस्टॉलेशन टोकन का सक्रियण करें।"),()->activateGatewayInvitation());
                 row(tr("Check session status","सेशन की स्थिति देखें"),tr("Check expiry and remaining AI calls with your configured server.","अपने सर्वर से सेशन की अवधि और बची AI कॉल देखें।"),()->checkGatewayStatus());
-                label(content,tr("Local commands require no model. Optional local chat models and background wake service are not included. The trained wake detector is a foreground prototype.","लोकल कमांड को मॉडल की ज़रूरत नहीं। लोकल चैट मॉडल और बैकग्राउंड वेक सेवा नहीं हैं। सीखा वेक डिटेक्टर फ़ोरग्राउंड प्रयोग है।"),14,muted);
+                label(content,tr("Local commands require no model. Optional local chat models are not included. The trained wake detector can run in an explicitly started microphone service where Android permits.","लोकल कमांड को मॉडल की ज़रूरत नहीं। लोकल चैट मॉडल नहीं हैं। सीखा वेक डिटेक्टर Android की अनुमति पर खुद शुरू की गई माइक्रोफ़ोन सेवा में चल सकता है।"),14,muted);
                 break;
             case "memory":
                 base(tr("Memory & learning","मेमोरी और सीखना"),false);
@@ -896,6 +1002,67 @@ public class MainActivity extends Activity {
         }
         gap(content,12);fullButton(content,tr("All settings","सभी सेटिंग्स"),false,v->go("settings"));
     }
+    private boolean backgroundMicBusy(){
+        if(!BackgroundWakeService.active())return false;
+        Toast.makeText(this,tr("Stop the hands-free listener in Voice settings or its notification before using the microphone here.","यहाँ माइक्रोफ़ोन उपयोग से पहले Voice सेटिंग्स या सूचना में हैंड्स-फ़्री सुनना बंद करें।"),Toast.LENGTH_LONG).show();
+        return true;
+    }
+    private String backgroundWakeReason(BackgroundWakePolicy.Reason reason){
+        switch(reason){
+            case MIC_PERMISSION:return tr("Microphone permission unavailable.","माइक्रोफ़ोन अनुमति उपलब्ध नहीं।");
+            case NOTIFICATIONS:return tr("Enable Phonei wake notification channels in Android settings.","Android सेटिंग्स में Phonei वेक सूचना चैनल चालू करें।");
+            case TRAINING:return tr("Train three consistent wake samples first.","पहले वेक वर्ड के तीन मिलते-जुलते नमूने सिखाएँ।");
+            case INPUT_SILENCED:return tr("Microphone input is silent or silenced. Start again when ready.","माइक्रोफ़ोन इनपुट मौन है या बंद है। तैयार होने पर फिर शुरू करें।");
+            case INPUT_FAILED:return tr("Microphone input unavailable. Start again when ready.","माइक्रोफ़ोन इनपुट उपलब्ध नहीं। तैयार होने पर फिर शुरू करें।");
+            case EXPIRED:return tr("Listening duration ended.","सुनने का समय पूरा हुआ।");
+            case LOCKED:case NOT_VISIBLE:return tr("Open and unlock Phonei before starting.","शुरू करने से पहले फ़ोन अनलॉक करें और Phonei खोलें।");
+            case SYSTEM_REJECTED:return tr("Android did not start the listener. Try again from Voice settings.","Android ने सुनना शुरू नहीं किया। Voice सेटिंग्स से फिर कोशिश करें।");
+            case USER_STOPPED:return tr("Listener stopped.","सुनना बंद हुआ।");
+            default:return tr("Listener is off.","सुनना बंद है।");
+        }
+    }
+    private void backgroundWakeDialog(){
+        BackgroundWakeService.Snapshot current=BackgroundWakeService.status();
+        String title=tr("Hands-free wake listener","हैंड्स-फ़्री वेक सुनना");
+        if(BackgroundWakeService.active()){
+            String state=current.state==BackgroundWakePolicy.State.LISTENING
+                ?(current.lastMatch>=0?tr("Listening locally · a wake phrase was detected.","लोकल सुनना चालू · वेक वर्ड मिला।"):tr("Listening locally.","लोकल सुनना चालू।"))
+                :current.state==BackgroundWakePolicy.State.STARTING?tr("Starting microphone listener…","माइक्रोफ़ोन सुनना शुरू हो रहा है…"):tr("Stopping microphone listener…","माइक्रोफ़ोन सुनना बंद हो रहा है…");
+            activeDialog=dialogBuilder().setTitle(title).setMessage(state+
+                "\n\n"+tr("Android notification and microphone indicator reflect the active listener. Stop here or in the notification.","Android सूचना और माइक्रोफ़ोन संकेत सक्रिय सुनना दिखाते हैं। यहाँ या सूचना में बंद करें।"))
+                .setNegativeButton(tr("Close","बंद करें"),null).setPositiveButton(tr("Stop listening","सुनना बंद करें"),(d,w)->BackgroundWakeService.stop(this)).create();
+            activeDialog.show();return;
+        }
+        String detail=backgroundWakeReason(current.reason)+"\n\n"+tr("Phonei can listen for the trained phrase while another app is open or the screen is off, if Android permits. It processes microphone audio locally and discards it, may use battery or miss/mistake a phrase, and is not speaker authentication. A wake notification does not run a command or unlock the phone. Use the visible Android notification to stop at any time. No automatic restart.",
+            "Android अनुमति दे तो Phonei दूसरे ऐप या स्क्रीन बंद होने पर सीखा वेक वर्ड सुन सकता है। आवाज़ लोकल प्रोसेस होकर मिटती है, बैटरी लग सकती है या वेक वर्ड छूट सकता है या गलत मिल सकता है। यह पहचान सत्यापन नहीं है। वेक सूचना कमांड नहीं चलाती या फ़ोन अनलॉक नहीं करती। Android सूचना से कभी भी बंद करें। अपने आप फिर शुरू नहीं होगा।");
+        AlertDialog.Builder builder=dialogBuilder().setTitle(title).setMessage(detail).setNegativeButton(tr("Close","बंद करें"),null);
+        if(BackgroundWakePolicy.trained(PersonalWake.load(store)))builder.setPositiveButton(safety("Choose listening duration","सुनने का समय चुनें"),(d,w)->chooseBackgroundDuration());
+        else builder.setPositiveButton(tr("Train personal wake word","अपना वेक वर्ड सिखाएँ"),(d,w)->enrollWake());
+        activeDialog=builder.create();activeDialog.show();
+    }
+    private void chooseBackgroundDuration(){
+        if(!foreground||!page.equals("voice"))return;
+        activeDialog=dialogBuilder().setTitle(safety("Start hands-free wake listening?","हैंड्स-फ़्री वेक सुनना शुरू करें?"))
+            .setItems(new String[]{tr("15 minutes","15 मिनट"),tr("1 hour","1 घंटा"),tr("Until I stop it · uses battery","जब तक मैं बंद न करूँ · बैटरी लगेगी")},
+                (d,w)->beginBackgroundWake(new long[]{BackgroundWakePolicy.FIFTEEN_MIN,BackgroundWakePolicy.ONE_HOUR,BackgroundWakePolicy.UNTIL_STOPPED}[w]))
+            .setNegativeButton(tr("Cancel","रद्द"),null).create();activeDialog.show();
+    }
+    private void beginBackgroundWake(long duration){
+        if(!foreground||!page.equals("voice")||backgroundMicBusy())return;
+        // Each runtime grant returns to idle. Only a new, explicit duration selection arms.
+        if(!wakeMicrophoneGranted()){requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO},38);return;}
+        if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED){
+            requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},39);return;
+        }
+        // Never overlap Activity recognition/enrollment with the service's recorder.
+        if(speech!=null||speechSession.handoffPending()||capturingWake||personalWake.busy()){
+            Toast.makeText(this,tr("Wait for the current microphone session to finish, then try again.","मौजूदा माइक्रोफ़ोन सत्र पूरा होने दें, फिर कोशिश करें।"),Toast.LENGTH_LONG).show();return;
+        }
+        BackgroundWakePolicy.Reason result=BackgroundWakeService.start(this,foreground&&page.equals("voice"),duration);
+        Toast.makeText(this,result==BackgroundWakePolicy.Reason.NONE
+            ?tr("Starting listener. Check the Android notification or reopen this setting.","सुनना शुरू हो रहा है। Android सूचना या यह सेटिंग फिर देखें।")
+            :backgroundWakeReason(result),Toast.LENGTH_LONG).show();
+    }
     private void assistantShortcutDialog(){
         AssistantEntryPolicy.Status status=AssistantEntry.status(this);
         String state;
@@ -905,8 +1072,8 @@ public class MainActivity extends Activity {
             case UNAVAILABLE:state=tr("Android does not offer the assistant role here.","इस डिवाइस पर Android सहायक भूमिका उपलब्ध नहीं है।");break;
             default:state=tr("Android selection is not verifiable on this device.","इस डिवाइस पर Android का चयन जाँचा नहीं जा सकता।");
         }
-        String details=state+"\n\n"+tr("If Android offers a digital assistant setting, choose or change Phonei there. Android controls the shortcut and may describe role privileges. Phonei opens its composer only; type or tap Speak yourself. Phonei does not use prior-app context, call logs, SMS or overlay access. No background or locked-screen wake word is provided.",
-            "अगर Android डिजिटल सहायक सेटिंग देता है, तो वहीं Phonei चुनें या बदलें। शॉर्टकट Android नियंत्रित करता है और भूमिका की अनुमतियाँ दिखा सकता है। Phonei केवल लिखने की स्क्रीन खोलेगा; खुद लिखें या Speak टैप करें। Phonei पिछले ऐप का संदर्भ, कॉल लॉग, SMS या ओवरले एक्सेस उपयोग नहीं करता। बैकग्राउंड या लॉक स्क्रीन वेक वर्ड उपलब्ध नहीं है।");
+        String details=state+"\n\n"+tr("If Android offers a digital assistant setting, choose or change Phonei there. Android controls the shortcut and may describe role privileges. Phonei opens its composer only; type or tap Speak yourself. Phonei does not use prior-app context, call logs, SMS or overlay access. This shortcut does not arm the separate hands-free listener.",
+            "अगर Android डिजिटल सहायक सेटिंग देता है, तो वहीं Phonei चुनें या बदलें। शॉर्टकट Android नियंत्रित करता है और भूमिका की अनुमतियाँ दिखा सकता है। Phonei केवल लिखने की स्क्रीन खोलेगा; खुद लिखें या Speak टैप करें। Phonei पिछले ऐप का संदर्भ, कॉल लॉग, SMS या ओवरले एक्सेस उपयोग नहीं करता। यह शॉर्टकट अलग हैंड्स-फ़्री वेक सुनना शुरू नहीं करता।");
         AlertDialog.Builder builder=dialogBuilder().setTitle(tr("Android assistant shortcut","Android सहायक शॉर्टकट")).setMessage(details)
             .setNegativeButton(tr("Close","बंद करें"),null);
         if(AssistantEntryPolicy.offerSettings(status))builder.setPositiveButton(tr("Open Android settings","Android सेटिंग्स खोलें"),(d,w)->{
@@ -1231,7 +1398,10 @@ public class MainActivity extends Activity {
         String existing=store.routes().get(name);
         if(existing!=null)routeEditor(name,existing);
     }
-    private void routeEditor(String savedName,String existing){
+    private void routeEditor(String savedName,String existing){routeEditor(savedName,existing,null);}
+    private void routeEditor(String savedName,String existing,TeachSession taught){
+        if(taught!=null&&(teaching!=taught||taught.phase()!=TeachSession.Phase.REVIEW||taught.count()==0))return;
+        long taughtVersion=taught==null?0:taught.version();
         boolean editing=savedName!=null;
         LinearLayout box=vertical();box.setPadding(dp(20),dp(6),dp(20),dp(12));
         EditText alias=new EditText(this);alias.setSingleLine(true);alias.setHint(tr("New phrase","नया वाक्य"));
@@ -1240,15 +1410,22 @@ public class MainActivity extends Activity {
         target.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         target.setMaxLines(5);
         if(editing)target.setText(existing);
+        else if(taught!=null)target.setText(taught.draft());
         box.addView(target);
         label(box,tr("Teach up to five known safe commands separated by semicolons or new lines. Each step requires review and result confirmation.","पाँच सुरक्षित कमांड तक सिखाएँ। हर चरण और परिणाम की पुष्टि आवश्यक है।"),13,muted);
+        if(taught!=null)label(box,tr("You may edit this draft. Any new or edited step still needs review when the routine runs.","आप ड्राफ़्ट बदल सकते हैं। नया या बदला चरण रूटीन चलाते समय समीक्षा माँगेगा।"),13,muted);
         AlertDialog dialog=dialogBuilder()
-            .setTitle(editing?tr("Edit routine steps","रूटीन के चरण बदलें"):tr("Teach Phonei","Phonei को सिखाएँ"))
+            .setTitle(taught!=null?tr("Save taught routine","सिखाई रूटीन सहेजें"):editing?tr("Edit routine steps","रूटीन के चरण बदलें"):tr("Teach Phonei","Phonei को सिखाएँ"))
             .setView(box).setNegativeButton(tr("Cancel","रद्द"),null).setPositiveButton(tr("Save","सहेजें"),null).create();
         activeDialog=dialog;
         dialog.setOnShowListener(d->dialog.getButton(-1).setOnClickListener(v->{
             String name=editing?savedName:alias.getText().toString();
             String command=target.getText().toString().trim();
+            if(taught!=null){
+                if(!currentTeaching(taught,taughtVersion)||sharedDraft)return;
+                command=TeachSession.reviewedDraft(command);
+                if(command==null){target.setError(tr("Enter one to five supported local teaching commands.","एक से पाँच समर्थित लोकल सिखाने वाले कमांड लिखें।"));return;}
+            }
             RouteBook.WriteResult result=store.saveRoute(name,existing,command);
             switch(result){
                 case INVALID:
@@ -1267,7 +1444,12 @@ public class MainActivity extends Activity {
                     dialog.getButton(-1).setEnabled(false);
                     target.setError(tr("This routine changed. Cancel and reopen it.","यह रूटीन बदली है। रद्द करके फिर खोलें।"));return;
                 default:
-                    dialog.dismiss();displayPage(page);
+                    if(taught!=null){
+                        taught.markSaved();teaching=null;dialog.dismiss();
+                        draft="";if(input!=null)input.setText("");
+                        append("assistant",tr("Taught routine saved locally. Review each action before running it.","सिखाई रूटीन लोकल सहेजी गई। चलाने से पहले हर कार्रवाई जाँचें।"));
+                        go("automate");
+                    }else{dialog.dismiss();displayPage(page);}
             }
         }));dialog.show();
     }
@@ -1299,13 +1481,14 @@ public class MainActivity extends Activity {
         requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO},2);return false;
     }
     void enrollWake(){
-        if(!hasOnDeviceSpeech()){Toast.makeText(this,tr("On-device speech unavailable. Type your command.","लोकल स्पीच उपलब्ध नहीं। लिखें।"),Toast.LENGTH_LONG).show();return;}
+        if(backgroundMicBusy())return;
         if(!wakePermission())return;
         activeDialog=dialogBuilder().setTitle(safety("Train Hey Phonei?","Hey Phonei सिखाएँ?"))
             .setMessage(tr("Say the wake phrase three times, one recording at a time. Only acoustic features are stored on this phone, not raw audio. This experimental detector is not speaker authentication.","वेक वर्ड तीन बार बोलें, एक बार में एक रिकॉर्डिंग। केवल आवाज़ के फीचर फ़ोन पर सहेजेंगे, कच्ची रिकॉर्डिंग नहीं। यह प्रयोगात्मक डिटेक्टर पहचान सत्यापन नहीं है।"))
             .setNegativeButton(tr("Cancel","रद्द"),null).setPositiveButton(safety("Start","शुरू करें"),(d,w)->{go("home");enrollment.clear();captureWakeSample();}).create();activeDialog.show();
     }
     void captureWakeSample(){
+        if(backgroundMicBusy())return;
         if(!foreground||getSystemService(KeyguardManager.class).isDeviceLocked())return;
         if(checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){
             stopWake();
@@ -1338,6 +1521,7 @@ public class MainActivity extends Activity {
         return checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED;
     }
     void startPersonalWake(){
+        if(backgroundMicBusy())return;
         if(!foregroundWakeHome())return;
         if(!hasOnDeviceSpeech()){updateState(tr("On-device speech unavailable. Type your command.","लोकल स्पीच उपलब्ध नहीं। लिखें।"));return;}
         float[][] samples=PersonalWake.load(store);
@@ -1445,6 +1629,7 @@ public class MainActivity extends Activity {
         if(speechUiReady())updateState(tr("Voice unavailable or unclear. Try typing.","आवाज़ उपलब्ध नहीं। लिखें।"));
     }
     void requestSpeech(boolean wakeMode){
+        if(backgroundMicBusy())return;
         stopWake();stopSpeech();stopReading();
         if(!speechUiReady())return;
         if(!hasOnDeviceSpeech()){updateState(tr("On-device speech unavailable. Type your command.","लोकल स्पीच उपलब्ध नहीं। लिखें।"));return;}
@@ -1456,6 +1641,7 @@ public class MainActivity extends Activity {
     }
     @Override public void onRequestPermissionsResult(int id,String[] names,int[] values){
         super.onRequestPermissionsResult(id,names,values);
+        if(id==38||id==39){Toast.makeText(this,tr("Open Hands-free wake listener again to start when permissions are ready.","अनुमतियाँ तैयार होने पर हैंड्स-फ़्री वेक सेटिंग फिर खोलें।"),Toast.LENGTH_LONG).show();return;}
         if(id==3){
             if(foregroundWakeHome())updateState(values.length>0&&values[0]==PackageManager.PERMISSION_GRANTED
                 ?tr("Wake training saved. Tap Hey Phonei to listen.","वेक प्रशिक्षण सहेजा गया। सुनने के लिए Hey Phonei दबाएँ।")
@@ -1472,6 +1658,7 @@ public class MainActivity extends Activity {
         }
     }
     void listen(boolean wakeMode){
+        if(backgroundMicBusy())return;
         if(!speechCaptureReady()){stopSpeech();speechUnavailable();return;}
         stopSpeech();
         final long id=speechSession.begin();
