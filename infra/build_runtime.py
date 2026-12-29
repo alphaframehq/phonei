@@ -27,7 +27,7 @@ ADMIN = (
     "backend/admin/static/index.html", "backend/admin/static/style.css",
     "backend/admin/static/app.js", "backend/admin/static/i18n.js", "backend/admin/static/agent.js",
     "backend/admin_agent_service.py", "backend/admin_agent_bridge.py",
-    "backend/admin_approval.py", "backend/config_patcher.py", "backend/service_pool.py",
+    "backend/admin_approval.py", "backend/config_patcher.py", "backend/service_pool.py", "backend/session_admin.py",
 )
 TEMPLATES = (
     "infra/staging/nginx.conf.template", "infra/staging/gateway.env.example",
