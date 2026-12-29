@@ -19,4 +19,7 @@
     <instrumentation android:name="com.phonei.emulator.RoutineStorageSmoke"
         android:targetPackage="com.phonei.app.dev"
         android:label="Phonei installed routine storage safety QA"/>
+    <instrumentation android:name="com.phonei.emulator.PhoneiStreamTtsSmoke"
+        android:targetPackage="com.phonei.app.dev"
+        android:label="Phonei installed offline streaming TTS QA"/>
 </manifest>

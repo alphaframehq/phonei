@@ -6,6 +6,7 @@ python3 scripts/ui_catalog.py --check
 python3 tests/privacy/test_backup_policy.py
 python3 -B tests/qa/qa-evidence-fixture-test.py scripts/collect-ux-evidence.py
 python3 -B tests/qa/stream-marker-fixture-test.py scripts/run-phonei-stream-emulator-qa.sh
+python3 -B tests/streaming/stream-tts-marker-fixture-test.py scripts/run-phonei-stream-tts-emulator-qa.sh
 python3 -B build-parity/test_parity.py
 python3 -B build-parity/test_agp9_guard.py
 out=$(mktemp -d)

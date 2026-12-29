@@ -86,7 +86,12 @@ public final class ReaderDeviceQa extends Instrumentation {
             waitEditableContains(MARKER);
             absent("Send to cloud AI?");
             // This is an editable local draft only; never tap Analyze or Send once.
+            // The minimal native home exposes New chat in its Menu drawer.
+            tap("Menu");
+            expect("New chat", false);
             tap("New chat");
+            expect("Start a new chat?", false);
+            tap("Start new chat");
             expect("Send ↑", false);
             absent("Analyze ↑");
             pass("Valid public preview and local-only analysis draft");
