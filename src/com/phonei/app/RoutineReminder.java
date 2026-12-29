@@ -41,6 +41,14 @@ final class RoutineReminder {
 
     RoutineReminder cancel(){return state==State.CANCELLED?this:withState(State.CANCELLED);}
 
+    /** An unclaimed one-shot generation past its delivery grace can never post again.
+     * Keep its identity and history; this is neither a delivery claim nor a rearm. A claimed
+     * generation stays uncertain because the process might already have requested a notification.
+     */
+    RoutineReminder expireUnclaimed(long now){
+        return state==State.ARMED&&now>=dueMs+GRACE_MS?withState(State.EXPIRED):this;
+    }
+
     /**
      * Claim at most once. The Android adapter must persist the changed record before posting.
      * A lost process after CLAIMED must not retry a post without explicit rescheduling.
@@ -49,7 +57,7 @@ final class RoutineReminder {
         if(state!=State.ARMED||!reminderId.equals(eventId)||!generation.equals(eventGeneration)||now<0)return this;
         if(!matchesRoute(currentRouteId,currentRevision))return cancel();
         if(now<dueMs)return this;
-        if(now>=dueMs+GRACE_MS)return withState(State.EXPIRED);
+        RoutineReminder expired=expireUnclaimed(now);if(expired!=this)return expired;
         if(!notificationsEnabled)return withState(State.SUPPRESSED);
         return new RoutineReminder(reminderId,routeId,generation,routeRevision,dueMs,State.CLAIMED,true);
     }

@@ -2,7 +2,7 @@ package com.phonei.app;
 
 import java.util.*;
 
-/** Pure planning for a future reminder collection. No storage, alarm, UI or execution API. */
+/** Pure planning for the local reminder collection. No storage, alarm, UI or execution API. */
 final class RoutineReminderBook {
     static final int MAX_ACTIVE=8,MAX_STORED=32;
     enum Decision { CREATE, REPLACE, CANCEL, ALREADY_CANCELLED, INVALID, DENIED, STALE, LIMIT, OVERLAP }
@@ -29,14 +29,23 @@ final class RoutineReminderBook {
                     ||!next.routeId.equals(routeId)||next.routeRevision!=revision)return null;
             List<String> current=wireSnapshot(actual);
             if(!snapshot.equals(current))return null;
-            if(decision!=Decision.CANCEL&&RoutineReminder.arm(next.reminderId,next.routeId,next.routeRevision,
-                    next.generation,next.dueMs,now,notificationEnabled)==null)return null;
+            boolean scheduling=decision!=Decision.CANCEL;
+            if(scheduling){
+                // Recheck the whole plan at approval time. A wall-clock rollback can make a
+                // previously expired slot active again; do not exceed capacity or accept stale
+                // overlap, permission, or timing assumptions. Nothing is swept on refusal.
+                Plan checked=schedule(actual,routeId,revision,next.reminderId,next.generation,next.dueMs,now,notificationEnabled);
+                if(checked.decision!=decision||checked.next==null||!next.encode().equals(checked.next.encode())
+                        ||!Objects.equals(prior==null?null:prior.encode(),checked.prior==null?null:checked.prior.encode()))return null;
+            }
             List<RoutineReminder> result=new ArrayList<>();
             boolean replaced=false;
             for(RoutineReminder item:actual){
                 if(prior!=null&&prior.encode().equals(item.encode())){
                     result.add(next);replaced=true;
-                }else result.add(item);
+                }else result.add(scheduling?item.expireUnclaimed(now):item);
+                // Only a confirmed scheduling proposal can durably expire unrelated stale
+                // unclaimed records. Exact cancellation leaves the other entries untouched.
             }
             if(prior==null)result.add(next);else if(!replaced)return null;
             return Collections.unmodifiableList(result);
@@ -46,18 +55,18 @@ final class RoutineReminderBook {
     static Plan schedule(List<RoutineReminder> actual,UUID routeId,long revision,UUID newReminderId,
             UUID generation,long due,long now,boolean notificationEnabled){
         List<String> snapshot=wireSnapshot(actual);
-        if(snapshot==null)return fail(Decision.INVALID,null);
+        if(snapshot==null||now<0)return fail(Decision.INVALID,null);
         if(!notificationEnabled)return fail(Decision.DENIED,null);
         RoutineReminder prior=null;
         int active=0;
         for(RoutineReminder item:actual){
             if(item.routeId.equals(routeId))prior=item;
-            if(active(item))active++;
+            if(active(item.expireUnclaimed(now)))active++;
             if(item.generation.equals(generation))return fail(Decision.STALE,null);
         }
         if(prior!=null&&prior.routeRevision!=revision)return fail(Decision.STALE,null);
         if(prior==null&&actual.size()>=MAX_STORED)return fail(Decision.LIMIT,null);
-        if((prior==null||!active(prior))&&active>=MAX_ACTIVE)return fail(Decision.LIMIT,null);
+        if((prior==null||!active(prior.expireUnclaimed(now)))&&active>=MAX_ACTIVE)return fail(Decision.LIMIT,null);
         UUID reminderId=prior==null?newReminderId:prior.reminderId;
         RoutineReminder next=RoutineReminder.arm(reminderId,routeId,revision,generation,due,now,true);
         if(next==null)return fail(Decision.INVALID,null);
@@ -65,7 +74,7 @@ final class RoutineReminderBook {
             if(item==prior)continue;
             if(item.reminderId.equals(reminderId))return fail(Decision.INVALID,null);
             // This prevents known overlapping requested windows, not overlap after OS delays.
-            if(active(item)&&Math.abs(item.dueMs-due)<RoutineReminder.WINDOW_MS)
+            if(active(item.expireUnclaimed(now))&&Math.abs(item.dueMs-due)<RoutineReminder.WINDOW_MS)
                 return fail(Decision.OVERLAP,item.routeId);
         }
         return new Plan(prior==null?Decision.CREATE:Decision.REPLACE,prior,next,null,snapshot);
