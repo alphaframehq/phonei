@@ -111,6 +111,8 @@ def fake_provider(directory):
     calls = []
 
     class ProviderHandler(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
         def setup(self):
             super().setup()
             self.connection.settimeout(3)
@@ -133,7 +135,12 @@ def fake_provider(directory):
             except (ValueError, KeyError, IndexError, TypeError, OSError):
                 pass
             calls.append(valid)
-            result = {"choices": [{"message": {"content": ANSWER}}]} if valid else {"error": "fixture"}
+            result = {"error": "fixture"}
+            if valid:
+                result = {"choices": [{
+                    "finish_reason": "stop",
+                    "message": {"role": "assistant", "content": ANSWER},
+                }]}
             data = json.dumps(result).encode("utf-8")
             self.send_response(200 if valid else 400)
             self.send_header("Content-Type", "application/json")
@@ -198,7 +205,8 @@ def check_gateway(port, backend, env, calls):
     require(not calls, "Read-only or unauthorized requests reached the provider.")
 
     code, body = request(port, ai_path, prompt, token, "POST")
-    require(code == 200 and json.loads(body) == {"request_id": prompt["request_id"], "text": ANSWER},
+    require(code == 200, f"Authorized inference returned HTTP {code} (fixture calls: {len(calls)}).")
+    require(json.loads(body) == {"request_id": prompt["request_id"], "text": ANSWER},
             "Authorized response did not match the mock provider.")
     require(request(port, ai_path, prompt, token, "POST")[0] == 409,
             "Duplicate request ID should not be dispatched again.")
