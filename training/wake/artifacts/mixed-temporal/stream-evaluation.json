@@ -1,0 +1,41 @@
+{
+  "schema": "phonei-kws-temporal-stream-v2",
+  "model_sha256": "53393064617fc85e3db30c3f6bd4e8e42a6b769239952d328698173b20bd410a",
+  "seed": 141014,
+  "held_out_voices": [
+    "awb",
+    "af_sarah",
+    "hm_psi"
+  ],
+  "negative_stream_seconds": 600,
+  "inference_windows": 5986,
+  "stride_ms": 100,
+  "consecutive_windows": 2,
+  "raw_false_detection_events": 115,
+  "raw_false_events_per_simulated_hour": 690.0,
+  "service_cooldown_seconds": 30,
+  "cooldown_limited_false_events": 15,
+  "cooldown_false_events_per_simulated_hour": 90.0,
+  "positive_simulated_events": 180,
+  "positive_detected_events": 121,
+  "positive_event_recall": 0.6722222222222223,
+  "positive_by_voice": {
+    "awb": {
+      "events": 60,
+      "detected": 24,
+      "recall": 0.4
+    },
+    "af_sarah": {
+      "events": 60,
+      "detected": 55,
+      "recall": 0.9166666666666666
+    },
+    "hm_psi": {
+      "events": 60,
+      "detected": 42,
+      "recall": 0.7
+    }
+  },
+  "research_99_percent_target_met": false,
+  "limitation": "Synthetic model-independent seed, held-out voice mixes/noise only; raw event metrics are not real-world FAR. Cooldown does not fix detector quality. Positive events have independent detector resets, not a physical device test."
+}

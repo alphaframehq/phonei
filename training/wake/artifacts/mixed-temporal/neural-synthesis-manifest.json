@@ -1,0 +1,999 @@
+{
+  "schema": "phonei-neural-tts-cache-v1",
+  "runtime": "kokoro-onnx==0.4.9, CPU only",
+  "model_sha256": "6e742170d309016e5891a994e1ce1559c702a2ccd0075e67ef7157974f6406cb",
+  "voices_sha256": "bca610b8308e8d99f32e6fe4197e7ec01679264efed0cac9140fe9c29f1fbf7d",
+  "training_voices": [
+    "af_heart",
+    "am_michael",
+    "bf_emma",
+    "hm_omega"
+  ],
+  "heldout_voices": [
+    "af_sarah",
+    "hm_psi"
+  ],
+  "style_array_sha256": {
+    "af_heart": "d583ccff3cdca2f7fae535cb998ac07e9fcb90f09737b9a41fa2734ec44a8f0b",
+    "am_michael": "1d1f21dd8da39c30705cd4c75d039d265e9bc4a2a93ed09bc9e1b1225eb95ba1",
+    "bf_emma": "669fe0647f9dd04fcab92f1439a40eeb4c8b4ab1f82e4996fe3d918ce4a63b73",
+    "hm_omega": "b02d9222d9ed00ce26b302173a862c2c93f96cc40b5c422b8d14910b9ff34137",
+    "af_sarah": "4409fbc125afabacc615d94db5398d847006a737b0247d6892b7a9a0007a2f0a",
+    "hm_psi": "644daf88ba8aeb7bd08950bbdcd4453bb280864e49dc4df93fabc6be32e03f37"
+  },
+  "records": [
+    {
+      "voice": "af_heart",
+      "phrase": "Hey Phonei",
+      "ipa": "hˈeɪ fˈoʊni",
+      "file": "bdb370d7e235bce4a2573f8f33fa00574c36c51587817bbb1a771d1ab89e646b.npy",
+      "samples": 22528,
+      "sample_rate": 24000,
+      "sha256": "ff13eb3263eae2a73f4562515668af6b28310224b8d9430fac297bd4de52e533"
+    },
+    {
+      "voice": "af_heart",
+      "phrase": "Hey Phonai",
+      "ipa": "hˈeɪ fˈoʊnaɪ",
+      "file": "16e56e8eb6630c4247dbe6b83368a7c66e8d6dc78e5a4dff11bfc737d120ec11.npy",
+      "samples": 23552,
+      "sample_rate": 24000,
+      "sha256": "7c064157d6b3d3447c5a0d59d6e9e01a66b7bc11fef58cf96257311094228c55"
+    },
+    {
+      "voice": "af_heart",
+      "phrase": "Hey Phonau",
+      "ipa": "hˈeɪ fˈoʊnaʊ",
+      "file": "16727aeb5ed49c1c301158168a77c6e54b66348e489e8b54a52d8d74fc444adc.npy",
+      "samples": 24064,
+      "sample_rate": 24000,
+      "sha256": "55cacdf69b724685e73d1821700a9242faea1d3454a6bd2ed4949d442bb47d1d"
+    },
+    {
+      "voice": "af_heart",
+      "phrase": "Hey foe nee",
+      "ipa": "hˈeɪ fˈoʊn i",
+      "file": "0e51dc2cdc47126a98a715a3c969495f5141037c5e0ef4cfdbc343bff963dcbd.npy",
+      "samples": 30208,
+      "sample_rate": 24000,
+      "sha256": "3bbfd65105a0c2eef9cc181208cdc14a3f257c9443249f81d1a1a7095b6a2ce2"
+    },
+    {
+      "voice": "af_heart",
+      "phrase": "Hey foe nigh",
+      "ipa": "hˈeɪ fˈoʊn aɪ",
+      "file": "0ec224b1f79d8ec918b472bec8649078754cba3481779c3966021f82294ce17a.npy",
+      "samples": 23552,
+      "sample_rate": 24000,
+      "sha256": "e8042b57c30b3be53af98b65c88404af47ee25e389d69723a52e218f38aa00ee"
+    },
+    {
+      "voice": "af_heart",
+      "phrase": "Hey foe now",
+      "ipa": "hˈeɪ fˈoʊn aʊ",
+      "file": "fc30857d45890572b098f3d5a233f030757e24844665264d59c0b4e6343c4dc0.npy",
+      "samples": 23040,
+      "sample_rate": 24000,
+      "sha256": "5143feb718f332d8b21f4dd21223286f8062aaaa39ba98088ce80261bbb14995"
+    },
+    {
+      "voice": "af_heart",
+      "phrase": "Phonei",
+      "ipa": "fˈoʊni",
+      "file": "e44a683aa749adbc49ad536939db05da33aac0f4f84ebba211266ef697257bd2.npy",
+      "samples": 18944,
+      "sample_rate": 24000,
+      "sha256": "0a4806598dfb457ac33dc61626184896f74cb6240470a82c797a9cc3f4e19a91"
+    },
+    {
+      "voice": "af_heart",
+      "phrase": "Phonai",
+      "ipa": "fˈoʊnaɪ",
+      "file": "4363e3cfd9347b486faf94c470f7ef9e196629ec594800a1481534ad606fb374.npy",
+      "samples": 21504,
+      "sample_rate": 24000,
+      "sha256": "1c90cda9eaefac7d250142b7f9cd9ec7275ac5b91fa770b439fa219157381a15"
+    },
+    {
+      "voice": "af_heart",
+      "phrase": "Phonau",
+      "ipa": "fˈoʊnaʊ",
+      "file": "62e40677cc1a74db19f24bac7e91c1fa20c29440de4b8e3adc961754195813dc.npy",
+      "samples": 21504,
+      "sample_rate": 24000,
+      "sha256": "c46a3d28ce8a728efbfbf5eb4c4ed9a36364c29c1c52d629f2522d99c1f49283"
+    },
+    {
+      "voice": "af_heart",
+      "phrase": "Hey phone",
+      "ipa": null,
+      "file": "799fc0778d34a8d0eb0e312d3a962f5b8cb844f80768f47af30a44b727695c9d.npy",
+      "samples": 21504,
+      "sample_rate": 24000,
+      "sha256": "f64034f941de7f3ad06fe213351334c0f7295f4f71f5f84a173f8e9f712c3f0c"
+    },
+    {
+      "voice": "af_heart",
+      "phrase": "Hey pony",
+      "ipa": null,
+      "file": "0ddb38a7ec87fa30b462060473efcc10e031ce61061f519ea6c7a31cf156cce1.npy",
+      "samples": 22528,
+      "sample_rate": 24000,
+      "sha256": "3b7318019d9bd93017a035f77951f4de4f0a0acdbb9c51d2325845a58edb5009"
+    },
+    {
+      "voice": "af_heart",
+      "phrase": "Hey funny",
+      "ipa": null,
+      "file": "1c324af067e4bc0d4a6f1accc59a24fc368127c55d408c671e9924281260cbe4.npy",
+      "samples": 22528,
+      "sample_rate": 24000,
+      "sha256": "7216364991591fbe6c0c618828e905e045057b929350cff9a894be81d06363cf"
+    },
+    {
+      "voice": "af_heart",
+      "phrase": "Hey honey",
+      "ipa": null,
+      "file": "106d123853b5ce5dc0e387ada805ea342f1811689af9eb7c95dbc63079363a00.npy",
+      "samples": 22528,
+      "sample_rate": 24000,
+      "sha256": "e8635a279566f263931a5e345ebecd6f426dac22117badb042bc195bb57ae75a"
+    },
+    {
+      "voice": "af_heart",
+      "phrase": "Hey phone call",
+      "ipa": null,
+      "file": "32fb3f8503252e2c15c942bfce31b2b4ba663887eeb6f38e916781a422b6b4bd.npy",
+      "samples": 26112,
+      "sample_rate": 24000,
+      "sha256": "586c40b1fda3bb6a1192a34851ce779307c76b469de7deb3103b6107006a2a91"
+    },
+    {
+      "voice": "af_heart",
+      "phrase": "My phone",
+      "ipa": null,
+      "file": "f87e9c99443aec9195eb90905f0fac63f03ba0330dc3e9edac6ea541ccd33ef4.npy",
+      "samples": 21504,
+      "sample_rate": 24000,
+      "sha256": "9bd5b2bfcd017a4dd64f40a06ebbf33d8d8a1a5d6f838a4a1064c2c264e07cf3"
+    },
+    {
+      "voice": "af_heart",
+      "phrase": "Hey there",
+      "ipa": null,
+      "file": "e035765920c86623678dc577f39a11c4e138e80c92acf918cc950b4afce9b166.npy",
+      "samples": 20480,
+      "sample_rate": 24000,
+      "sha256": "63708b15ea47542758128b380af92bb9c9cfd9619eaa5dcbffe692874459814a"
+    },
+    {
+      "voice": "af_heart",
+      "phrase": "Please open settings",
+      "ipa": null,
+      "file": "6980994b0708544506347845b748c5571affb4499f00b6f32b9168270496673e.npy",
+      "samples": 31232,
+      "sample_rate": 24000,
+      "sha256": "7208f68a51be90dae71600eac38619e01ce31ba176e6b45288c98a7a2c5b33b9"
+    },
+    {
+      "voice": "af_heart",
+      "phrase": "Hey phony",
+      "ipa": null,
+      "file": "d9d9e03bf7588db57599c423cd39820a332ddb809c3fdc890e5c0e671102f80b.npy",
+      "samples": 22528,
+      "sample_rate": 24000,
+      "sha256": "ff13eb3263eae2a73f4562515668af6b28310224b8d9430fac297bd4de52e533"
+    },
+    {
+      "voice": "am_michael",
+      "phrase": "Hey Phonei",
+      "ipa": "hˈeɪ fˈoʊni",
+      "file": "0b332d18697036ed2c1c5f8f6b6e86845bf7baf616895e44061601e1d616132e.npy",
+      "samples": 27136,
+      "sample_rate": 24000,
+      "sha256": "eefacb499cfa9d29ff8c80165d03c355a6b6ee19dc29b38f1b3530933c939bcb"
+    },
+    {
+      "voice": "am_michael",
+      "phrase": "Hey Phonai",
+      "ipa": "hˈeɪ fˈoʊnaɪ",
+      "file": "577297775a814518f183cdbf249989d945a7a87bbcea23b02d27e61697937052.npy",
+      "samples": 26624,
+      "sample_rate": 24000,
+      "sha256": "ef630a5b709a1ef4769fd7a20f8e9927493f40c58ebeb0cf5e68d50ee9a6c641"
+    },
+    {
+      "voice": "am_michael",
+      "phrase": "Hey Phonau",
+      "ipa": "hˈeɪ fˈoʊnaʊ",
+      "file": "f4b9de94f2dac47b69cfaa1ef3aed37af72a7e51004346363e1269845965ff31.npy",
+      "samples": 27136,
+      "sample_rate": 24000,
+      "sha256": "4b17592e9ef98e4b89bbf9b2f569b28265c0ddc658a295e5a29cf36c493c3c87"
+    },
+    {
+      "voice": "am_michael",
+      "phrase": "Hey foe nee",
+      "ipa": "hˈeɪ fˈoʊn i",
+      "file": "00e67266a26bf28b0aa93a2332c26b5768df601dbfcebc4303a54a15e30172dd.npy",
+      "samples": 32256,
+      "sample_rate": 24000,
+      "sha256": "6f9e5f034e9d3117c2ef73ed2ca8d3355b4137e7604fb5cfc89ccf41f863e006"
+    },
+    {
+      "voice": "am_michael",
+      "phrase": "Hey foe nigh",
+      "ipa": "hˈeɪ fˈoʊn aɪ",
+      "file": "0e22e69eec8fdb14f14af4fd436d301296de94347948604a3fc4512c432dcd58.npy",
+      "samples": 28672,
+      "sample_rate": 24000,
+      "sha256": "9fe29e8b942e91f1c445579aef891a911097b7a72d178e13ad4e93df06b6e7e0"
+    },
+    {
+      "voice": "am_michael",
+      "phrase": "Hey foe now",
+      "ipa": "hˈeɪ fˈoʊn aʊ",
+      "file": "f201f62081f3a1db256b0685767f01548da0e43112d21ae95fcf5669f1067206.npy",
+      "samples": 28160,
+      "sample_rate": 24000,
+      "sha256": "e700541df1705a6e5eec05ff9c5aaf1686ed2238f8199ed75ffae2e0350cfade"
+    },
+    {
+      "voice": "am_michael",
+      "phrase": "Phonei",
+      "ipa": "fˈoʊni",
+      "file": "94ea8ca8ed276d2254db8adfc40525dd883c5def50368834378f194836c17c5e.npy",
+      "samples": 18944,
+      "sample_rate": 24000,
+      "sha256": "967db3d1e6a8bf7cdd3ec1a0abd27b83c0d4fdd81b86b370227bdb3a09d968fd"
+    },
+    {
+      "voice": "am_michael",
+      "phrase": "Phonai",
+      "ipa": "fˈoʊnaɪ",
+      "file": "124ce3e1807d8badc61ddc9558f1ff8767007bf54f0f5b6b3159bbb0f2c1fcf2.npy",
+      "samples": 22016,
+      "sample_rate": 24000,
+      "sha256": "26432ca5cd5a7b2c726248ce5c3ee7fe799b13dd43a8bd144b0f958b3f118525"
+    },
+    {
+      "voice": "am_michael",
+      "phrase": "Phonau",
+      "ipa": "fˈoʊnaʊ",
+      "file": "5cee2230ebd04423ebe64d51310aa0f49ff2548f8c5ee3e32bc9154428c59ed2.npy",
+      "samples": 20992,
+      "sample_rate": 24000,
+      "sha256": "af85638b3fa68b115406d512303bf393f1671ada9934ffffe302c3a9720fbeff"
+    },
+    {
+      "voice": "am_michael",
+      "phrase": "Hey phone",
+      "ipa": null,
+      "file": "7f80516c828ccdaf8c7d422e06e7b8e93708093b8ecdcfb47a4d561ff5079190.npy",
+      "samples": 25088,
+      "sample_rate": 24000,
+      "sha256": "960c58c55d5986529deec40aacea6d8e78385380a6c33639a9d21d48a648da2f"
+    },
+    {
+      "voice": "am_michael",
+      "phrase": "Hey pony",
+      "ipa": null,
+      "file": "4dce3bcd41ff9a532654d62d194bd1f03c0720cbe42e84b75ddc2388ddf02ed8.npy",
+      "samples": 26112,
+      "sample_rate": 24000,
+      "sha256": "e7b56bc7e0d7592278cfebd918720c643eba7359cb704fe823d3fdf70d7ff4c1"
+    },
+    {
+      "voice": "am_michael",
+      "phrase": "Hey funny",
+      "ipa": null,
+      "file": "9cb7be751f3527097446b4e2a969e702e84d430a3053152fd0081b79dee63e58.npy",
+      "samples": 25600,
+      "sample_rate": 24000,
+      "sha256": "b9e06bc9cfad8d265a92b49dfd35b6e26fccd99b4e9971f333425d123a73ca56"
+    },
+    {
+      "voice": "am_michael",
+      "phrase": "Hey honey",
+      "ipa": null,
+      "file": "88271f17d20c27d34d30356eda4b9eb359bdcacf85fdff5a6679883b6f75a0db.npy",
+      "samples": 23552,
+      "sample_rate": 24000,
+      "sha256": "35dd04dc55765dc002a700ae27c1fd1ad2929f48588b16ecce73650f04a82c0a"
+    },
+    {
+      "voice": "am_michael",
+      "phrase": "Hey phone call",
+      "ipa": null,
+      "file": "777f8404b7f937efb3e6a42d66ed4c1ee254da5befd85c0956db5d0ec13b385c.npy",
+      "samples": 33792,
+      "sample_rate": 24000,
+      "sha256": "a43c8756502a6bbff5f3c273915ae402901e8ba979c3a0998b35fcf3d6d319b4"
+    },
+    {
+      "voice": "am_michael",
+      "phrase": "My phone",
+      "ipa": null,
+      "file": "f52b6bb3fd4f436e34af288484a0536e6290e846f06aa64199d47f825e434b2c.npy",
+      "samples": 22528,
+      "sample_rate": 24000,
+      "sha256": "3a0c237f9c30ca220dc73f2fcfdf39e6f0ca2e12c67dcdedf118cdda069bde82"
+    },
+    {
+      "voice": "am_michael",
+      "phrase": "Hey there",
+      "ipa": null,
+      "file": "916dac84e57cf761a1f63f346a91e6b3a307b3f1844ee2c33342295c456b53f0.npy",
+      "samples": 23040,
+      "sample_rate": 24000,
+      "sha256": "362dcf4b1a15ab0e306aac66091021496837e6bea7970a12713c7903d88a8790"
+    },
+    {
+      "voice": "am_michael",
+      "phrase": "Please open settings",
+      "ipa": null,
+      "file": "f1cf5a4c28fd948de250af1a4456dfe0761adc885d18761f349249cf94655f60.npy",
+      "samples": 35840,
+      "sample_rate": 24000,
+      "sha256": "5f21dd20835f841567aa718dc3c55127842fab1572e0c5a0969e5ec2bab3faa6"
+    },
+    {
+      "voice": "am_michael",
+      "phrase": "Hey phony",
+      "ipa": null,
+      "file": "d0680b621114f8ed5bc76cf2b02f26a17acef358ad8b4d85f3f3de5411d89ff4.npy",
+      "samples": 27136,
+      "sample_rate": 24000,
+      "sha256": "eefacb499cfa9d29ff8c80165d03c355a6b6ee19dc29b38f1b3530933c939bcb"
+    },
+    {
+      "voice": "bf_emma",
+      "phrase": "Hey Phonei",
+      "ipa": "hˈeɪ fˈoʊni",
+      "file": "ed9eb0e2a94234c7bfd4915b298e47376f84515f4bf34505848bae4fea6733f1.npy",
+      "samples": 22016,
+      "sample_rate": 24000,
+      "sha256": "ca8cd9898ebfcb9be74dbccaca0a2e4e422a34f3f86a9a7f229ca3bb030402c4"
+    },
+    {
+      "voice": "bf_emma",
+      "phrase": "Hey Phonai",
+      "ipa": "hˈeɪ fˈoʊnaɪ",
+      "file": "f2eb1e95ef4f30324a44e2157394085b3396b65c03e87bab78f7dd9cc81eebd7.npy",
+      "samples": 26112,
+      "sample_rate": 24000,
+      "sha256": "ebbdc9b3506d6213c598d756b8a6ae127a4e83f4ae7fae2940700b187f5974f0"
+    },
+    {
+      "voice": "bf_emma",
+      "phrase": "Hey Phonau",
+      "ipa": "hˈeɪ fˈoʊnaʊ",
+      "file": "d446ac9ceab2a35cfcdcdb17e7ef5942a2b7e0f264bd3833d714713fc1be4235.npy",
+      "samples": 22016,
+      "sample_rate": 24000,
+      "sha256": "e75401cedc955dbb486bf58fe1b5bf444771443745875d9e44823801eda0a0d1"
+    },
+    {
+      "voice": "bf_emma",
+      "phrase": "Hey foe nee",
+      "ipa": "hˈeɪ fˈoʊn i",
+      "file": "c4bb4d1aa2f7a884e65ea1c296dab4fb495c94b73b715bb441fe883789d585b7.npy",
+      "samples": 30208,
+      "sample_rate": 24000,
+      "sha256": "0b331c2f1d4cc3ea05f7d7923316e9feee0a29da1c513297e8de6d23c6ab0b1a"
+    },
+    {
+      "voice": "bf_emma",
+      "phrase": "Hey foe nigh",
+      "ipa": "hˈeɪ fˈoʊn aɪ",
+      "file": "ad64eefab9ab611a1807364c3f52d482f3c4fbf9855cadbaf9753fe8f48ccffc.npy",
+      "samples": 26624,
+      "sample_rate": 24000,
+      "sha256": "617677999b07509474d3faa296adeb3147799d3d75ce685c09cbe7d79224c0c7"
+    },
+    {
+      "voice": "bf_emma",
+      "phrase": "Hey foe now",
+      "ipa": "hˈeɪ fˈoʊn aʊ",
+      "file": "1d7a419807fe54d7a9ec88d1c61ae0eea58cb34db052f36709a458f181acda12.npy",
+      "samples": 26112,
+      "sample_rate": 24000,
+      "sha256": "fcddfcaaeebb5a6dbf011a8a20ed9ca41a0a8900bcca197d2fbe5d2e9d09720b"
+    },
+    {
+      "voice": "bf_emma",
+      "phrase": "Phonei",
+      "ipa": "fˈoʊni",
+      "file": "5bdfa0a521fe4bb994d6ae290c6d2f949c4c431a471ed14bcf9f1c569b5b1366.npy",
+      "samples": 15360,
+      "sample_rate": 24000,
+      "sha256": "a9437fab8b573b93e232d3abd44795dc04b479788536c634df529102be95d72a"
+    },
+    {
+      "voice": "bf_emma",
+      "phrase": "Phonai",
+      "ipa": "fˈoʊnaɪ",
+      "file": "55b56f3aac5e1fe73c604352308a327c966ba1b16417f7cb58fa9fcd654663ed.npy",
+      "samples": 16384,
+      "sample_rate": 24000,
+      "sha256": "8a2d92aad3b2a7707b8ed8a4b6d345772126c4c11cd7c6d686c3b8af76a01e18"
+    },
+    {
+      "voice": "bf_emma",
+      "phrase": "Phonau",
+      "ipa": "fˈoʊnaʊ",
+      "file": "2f1ce7751b2642a67c830bfbabe0cc8df3a00f1ba87f1a19face56875b4e426e.npy",
+      "samples": 16384,
+      "sample_rate": 24000,
+      "sha256": "8bf30cc49963fa111c8c9355033490d5014d43fde078720c06c4a7754ec91273"
+    },
+    {
+      "voice": "bf_emma",
+      "phrase": "Hey phone",
+      "ipa": null,
+      "file": "bf6957d3bae62b5533757709146592653298e257659b0fe188036611851fb81d.npy",
+      "samples": 21504,
+      "sample_rate": 24000,
+      "sha256": "67fc59c8e0c03633abb0fb905efbd31598d5d434c7f00d3cfe14977c3e264062"
+    },
+    {
+      "voice": "bf_emma",
+      "phrase": "Hey pony",
+      "ipa": null,
+      "file": "1df9bbf77c3200988e378c62bbf7dc0e2c7c5de876dfc43cc99089910c77d44d.npy",
+      "samples": 25088,
+      "sample_rate": 24000,
+      "sha256": "cdfe155ee591c2dd218b6b7f9dc68ff354c211bed46ee1ad2d6a4db781701f00"
+    },
+    {
+      "voice": "bf_emma",
+      "phrase": "Hey funny",
+      "ipa": null,
+      "file": "5574b7ee1127870297352a31762ee3e852cc62ba00a077c260692d3d8ad7637f.npy",
+      "samples": 20480,
+      "sample_rate": 24000,
+      "sha256": "da2fc188bb35a51c6634ba4183238da29fe9e77e9da4ffd2f470b513e0227a47"
+    },
+    {
+      "voice": "bf_emma",
+      "phrase": "Hey honey",
+      "ipa": null,
+      "file": "037abcfa834149db33734d8ba9eb7d72d02c36ecfb19aa83688a833707ca2dfd.npy",
+      "samples": 24576,
+      "sample_rate": 24000,
+      "sha256": "c89ffa77c2bb8492fc1fbbab6f513c07b2d847b6d504e4f5bee826880de37fa0"
+    },
+    {
+      "voice": "bf_emma",
+      "phrase": "Hey phone call",
+      "ipa": null,
+      "file": "a58a034c9f29fef14d1984044db931be484ce7bb81aaedfc71a5f4cf12d3e3e3.npy",
+      "samples": 27648,
+      "sample_rate": 24000,
+      "sha256": "b7336d1b66a4dde03d46ade2ff49316512d7dcb2470d9f6128eebd09ac286da7"
+    },
+    {
+      "voice": "bf_emma",
+      "phrase": "My phone",
+      "ipa": null,
+      "file": "012ea5378341b6c11022463db128d3a4e9f1686b2348961a2833cf5955792f0c.npy",
+      "samples": 20480,
+      "sample_rate": 24000,
+      "sha256": "1828479820513f4cecd3548834fc259dfcd8ca4eb8385ffa8cb58f9658eedcc2"
+    },
+    {
+      "voice": "bf_emma",
+      "phrase": "Hey there",
+      "ipa": null,
+      "file": "d3ee91e6821b59ca179da84e5796e25f8bcdb7442a3a2d623e936933d617f876.npy",
+      "samples": 20480,
+      "sample_rate": 24000,
+      "sha256": "795814f91effa551fcccf48379d18961559f69e516b7ce180726edc0b9456887"
+    },
+    {
+      "voice": "bf_emma",
+      "phrase": "Please open settings",
+      "ipa": null,
+      "file": "9864e8ba5d1079449b22ee93b0a06059c8bfabd95a8a7a889169d14715aff4d9.npy",
+      "samples": 36352,
+      "sample_rate": 24000,
+      "sha256": "e5192e3ae2fc53c4801daecf72e16485506b6e6045a716af8d8b49c7ba6e9076"
+    },
+    {
+      "voice": "bf_emma",
+      "phrase": "Hey phony",
+      "ipa": null,
+      "file": "61130433b1ce8fb6cddfc3013d2c20b24cf3472f1c6692bfcab4d6014b4e1de9.npy",
+      "samples": 22528,
+      "sample_rate": 24000,
+      "sha256": "6c383572a1248bde4857412afbedacc68ba418b2a99a1396151742875ae142d9"
+    },
+    {
+      "voice": "hm_omega",
+      "phrase": "Hey Phonei",
+      "ipa": "hˈeɪ fˈoʊni",
+      "file": "29523ce2d63e7d96808deb5a37949f67f5b13cfb9d75e9d6d74952155efca42f.npy",
+      "samples": 24064,
+      "sample_rate": 24000,
+      "sha256": "9d3ed05063cc7588df629ef61a1bf81e30a13a13cf56435831ec54830634bb33"
+    },
+    {
+      "voice": "hm_omega",
+      "phrase": "Hey Phonai",
+      "ipa": "hˈeɪ fˈoʊnaɪ",
+      "file": "b88b701e0cca3e71bf75f09267f6fa5e47a157a491ba4baa806d6ca845d4693f.npy",
+      "samples": 24576,
+      "sample_rate": 24000,
+      "sha256": "d79c3194c7a3d204643b156ba4d0bfd1d65fd92250f5399c01f697eeaa74ba45"
+    },
+    {
+      "voice": "hm_omega",
+      "phrase": "Hey Phonau",
+      "ipa": "hˈeɪ fˈoʊnaʊ",
+      "file": "3c9b177a8b8da16a509054ff29ae7885d7ab676de860ba3b029caa5d4678cf88.npy",
+      "samples": 24064,
+      "sample_rate": 24000,
+      "sha256": "daa67870603f672efcfb6709c18585baafa44ff064a949ec0eab0fc499c93900"
+    },
+    {
+      "voice": "hm_omega",
+      "phrase": "Hey foe nee",
+      "ipa": "hˈeɪ fˈoʊn i",
+      "file": "aeaa5d4d2db57778e09f94dc94c4ce5b03c54e136c55d5e883f02f874b907045.npy",
+      "samples": 28672,
+      "sample_rate": 24000,
+      "sha256": "40a2d053e14b4c44d555e5b81cc2ec947251956d7a93a0106523a32189d21509"
+    },
+    {
+      "voice": "hm_omega",
+      "phrase": "Hey foe nigh",
+      "ipa": "hˈeɪ fˈoʊn aɪ",
+      "file": "b18bc0738cbde2aa8410080adbb68801f5195016a678570db06a700366d8c074.npy",
+      "samples": 28672,
+      "sample_rate": 24000,
+      "sha256": "c9aecf06a5f03641c78774b7b057cf93f1d747304bdd9d7998585dc2fbc2be19"
+    },
+    {
+      "voice": "hm_omega",
+      "phrase": "Hey foe now",
+      "ipa": "hˈeɪ fˈoʊn aʊ",
+      "file": "719e18e4d98d804a6b95bcac12a60278c34c46e575aa7a00183beb185b586987.npy",
+      "samples": 29184,
+      "sample_rate": 24000,
+      "sha256": "3f468c1215f4d25b559b57de2bf6f1888cce70ebbb164a40444ff128fa21fe87"
+    },
+    {
+      "voice": "hm_omega",
+      "phrase": "Phonei",
+      "ipa": "fˈoʊni",
+      "file": "90f30f5ec6e2b5fac8db9e53080cc50fd658286f2cb1af6925c4e3e7c0815434.npy",
+      "samples": 18432,
+      "sample_rate": 24000,
+      "sha256": "4775b39c6015a693193d1adc65a73a81843d05314014cca8a75d0456e8accc44"
+    },
+    {
+      "voice": "hm_omega",
+      "phrase": "Phonai",
+      "ipa": "fˈoʊnaɪ",
+      "file": "e46a1ef480c3e36d3befe0ac76314f370d5c11ddfd8e6ec045c51f3ac352cf37.npy",
+      "samples": 19456,
+      "sample_rate": 24000,
+      "sha256": "c9d171c4e6b84998cb4eb0db2b62abb6c0fb6d85ee3b1af179de80113ad43a74"
+    },
+    {
+      "voice": "hm_omega",
+      "phrase": "Phonau",
+      "ipa": "fˈoʊnaʊ",
+      "file": "158c872245c9a9971dacde61b3a1b32cab8ff3a085944b76a48485801ac68a1d.npy",
+      "samples": 18432,
+      "sample_rate": 24000,
+      "sha256": "a8935faac319355956af8ec537d54fdac781b4ed7876664ae93205ee63786662"
+    },
+    {
+      "voice": "hm_omega",
+      "phrase": "Hey phone",
+      "ipa": null,
+      "file": "a9f908b57d8bffa888d5fb6f3abcf2f3d0a3bac04953b01418ac85bd6d81eebb.npy",
+      "samples": 23552,
+      "sample_rate": 24000,
+      "sha256": "c0a183c5ffb9cb4fcdeba665fa682dc89a39b31b79666fcd3ed6906f50090f41"
+    },
+    {
+      "voice": "hm_omega",
+      "phrase": "Hey pony",
+      "ipa": null,
+      "file": "2a41dba821b071f616fbcc22c148c7a7a0acefbf4b961e25405755d960b4d11b.npy",
+      "samples": 23552,
+      "sample_rate": 24000,
+      "sha256": "12925b948611fb9b96deb2eaf9e30f9bceefccf29a78ccf724e29c1a8de8f8bd"
+    },
+    {
+      "voice": "hm_omega",
+      "phrase": "Hey funny",
+      "ipa": null,
+      "file": "2b57027093c8a03acee076a169273c16048e34c8ae464105069f85ee64c88c2a.npy",
+      "samples": 23040,
+      "sample_rate": 24000,
+      "sha256": "a371ca5b643b001257408d0bc71bc3ef640c56c3a52f23804fb0d919a5fed39c"
+    },
+    {
+      "voice": "hm_omega",
+      "phrase": "Hey honey",
+      "ipa": null,
+      "file": "56c9220f2c984224b5745f29464933ee76b11642657b656bcfe448af77c93a16.npy",
+      "samples": 21504,
+      "sample_rate": 24000,
+      "sha256": "d8c4599fe42857ffdba01b5d1987a0f70933e0ee3e78f29d12f5adc143b24676"
+    },
+    {
+      "voice": "hm_omega",
+      "phrase": "Hey phone call",
+      "ipa": null,
+      "file": "542468dbdaf27f4d6b31015bb21ae4a57e5bd7e467e465375d37df8d30e6868c.npy",
+      "samples": 30720,
+      "sample_rate": 24000,
+      "sha256": "39d198c2b1111a490770b481a0e9e9dd8762d1ac27c8ebf4893065a10f729d6d"
+    },
+    {
+      "voice": "hm_omega",
+      "phrase": "My phone",
+      "ipa": null,
+      "file": "ac687fbf5947f35a527df28ceb16aa1536259487e8aa729860e63cb85047d473.npy",
+      "samples": 23040,
+      "sample_rate": 24000,
+      "sha256": "50d21cb8ab7c8b6eee2bde0d2e805f8e44cb8115a175290fd3af192d048b6e59"
+    },
+    {
+      "voice": "hm_omega",
+      "phrase": "Hey there",
+      "ipa": null,
+      "file": "d58f133d62300a09768335d32594c07159e3a4c43d1b07ee9b11c20988f2661a.npy",
+      "samples": 19456,
+      "sample_rate": 24000,
+      "sha256": "87a2f20e2c9c727a2aaa13acabe072fd0d446b4363d55df9be2bddd92aaffdef"
+    },
+    {
+      "voice": "hm_omega",
+      "phrase": "Please open settings",
+      "ipa": null,
+      "file": "e2fde1f392b4f6f54d58ff0ead3513c804c4ffaf69ce45b7ff72683ec4447e29.npy",
+      "samples": 36352,
+      "sample_rate": 24000,
+      "sha256": "b7f7157b6991a4794e6dbdc419d81904afb91c4a7f44f6512abab2756cfe4e1a"
+    },
+    {
+      "voice": "hm_omega",
+      "phrase": "Hey phony",
+      "ipa": null,
+      "file": "3d2de8ded41fb46844c98fd88948683cbffdd31f92b3c73bbdc4e2cea1156635.npy",
+      "samples": 24064,
+      "sample_rate": 24000,
+      "sha256": "9d3ed05063cc7588df629ef61a1bf81e30a13a13cf56435831ec54830634bb33"
+    },
+    {
+      "voice": "af_sarah",
+      "phrase": "Hey Phonei",
+      "ipa": "hˈeɪ fˈoʊni",
+      "file": "706826db36f43199ce2f73cc3b221c37ad0345db14d40e30f9e92ef99cb7df60.npy",
+      "samples": 22016,
+      "sample_rate": 24000,
+      "sha256": "bba693217d09e667de599f1f40addfb983bdfff5d6e918c722d0f54deaff51b1"
+    },
+    {
+      "voice": "af_sarah",
+      "phrase": "Hey Phonai",
+      "ipa": "hˈeɪ fˈoʊnaɪ",
+      "file": "da7a83a65a6f2b44b16b3ca9ac3be81e1cc01aef761b08532671831e766905eb.npy",
+      "samples": 23040,
+      "sample_rate": 24000,
+      "sha256": "2aed919a12fbc7b2b1842facead73628ce259589e3748217d4e6a426c7610cbb"
+    },
+    {
+      "voice": "af_sarah",
+      "phrase": "Hey Phonau",
+      "ipa": "hˈeɪ fˈoʊnaʊ",
+      "file": "61f9c0b97595f746bddb69a91463b89cb81064b7a9a968634ab822726c105675.npy",
+      "samples": 23552,
+      "sample_rate": 24000,
+      "sha256": "dcd152d13fbfa8e22f11c4233e8c4cb5cb14dfa2c1388d1dde0a353b8ba85f04"
+    },
+    {
+      "voice": "af_sarah",
+      "phrase": "Hey foe nee",
+      "ipa": "hˈeɪ fˈoʊn i",
+      "file": "55976bf60a3aaa3912f91f42e016243372547ff4f56a07cbbff002ac0882f120.npy",
+      "samples": 27136,
+      "sample_rate": 24000,
+      "sha256": "5d1da7cf75bfe2ddeab955a7a21c9fb3a00beb775a69a60ff31938e96c8a9ec4"
+    },
+    {
+      "voice": "af_sarah",
+      "phrase": "Hey foe nigh",
+      "ipa": "hˈeɪ fˈoʊn aɪ",
+      "file": "0028b7aadef4e15f1162ad190cde3a10cf47ecc4c4485eb6001af680b5b0b155.npy",
+      "samples": 24576,
+      "sample_rate": 24000,
+      "sha256": "b9326869b3446b2273583b3b498adb53d1c7b4642f64820a6b3ed5a184e7de26"
+    },
+    {
+      "voice": "af_sarah",
+      "phrase": "Hey foe now",
+      "ipa": "hˈeɪ fˈoʊn aʊ",
+      "file": "4c7881612b471a49c5361e0178abf7695e01ea0121e3dc144f5effedd3926f16.npy",
+      "samples": 25088,
+      "sample_rate": 24000,
+      "sha256": "343e690e42d476f09f51f3efd140d402a7496658298fc1589127a63c26dac4ca"
+    },
+    {
+      "voice": "af_sarah",
+      "phrase": "Phonei",
+      "ipa": "fˈoʊni",
+      "file": "058bb3756f38e2e8e968fbace638c312f8e793f7f6ca961fbc372b103ab87e9e.npy",
+      "samples": 18432,
+      "sample_rate": 24000,
+      "sha256": "edb7a6c97129dd63800d6114f8ebbd0af6e3df8d61ad799eff8d37faa4d97cff"
+    },
+    {
+      "voice": "af_sarah",
+      "phrase": "Phonai",
+      "ipa": "fˈoʊnaɪ",
+      "file": "c0253347f2d29cb7112c97e7789bf27e436e3686277e55a8bdab2f5855368d38.npy",
+      "samples": 19456,
+      "sample_rate": 24000,
+      "sha256": "5056329d01c8a4a2a744c32c94db0e45b7d53f1f0f3143dd5b7a800e999140f4"
+    },
+    {
+      "voice": "af_sarah",
+      "phrase": "Phonau",
+      "ipa": "fˈoʊnaʊ",
+      "file": "49a6b272ec1c0f7255fed88606321d1e76e8dba3d19b60022b17dd2fc2818d3c.npy",
+      "samples": 19456,
+      "sample_rate": 24000,
+      "sha256": "6e415ab9f16c05f5c24d1bbd792b6908e0c3dd44f240172265585d6e71d5a6fa"
+    },
+    {
+      "voice": "af_sarah",
+      "phrase": "Hey phone",
+      "ipa": null,
+      "file": "059b9ae6db3fe8709c02a2e5f861cb311ed36b2950e5455b0ffd1fa4ba264f88.npy",
+      "samples": 21504,
+      "sample_rate": 24000,
+      "sha256": "86400fab6b7e7429fe4c28a8147184b9aa272ccfa688c13cf5cc1201fb024222"
+    },
+    {
+      "voice": "af_sarah",
+      "phrase": "Hey pony",
+      "ipa": null,
+      "file": "40800cf2f22180a5495a79edc3771239e5988f971cfac6462bbd45bc4f526d57.npy",
+      "samples": 22528,
+      "sample_rate": 24000,
+      "sha256": "ee5edd5ddcc3339ab215abb8cec60764a991b4049a7f84f3f8c1b12ed99cf176"
+    },
+    {
+      "voice": "af_sarah",
+      "phrase": "Hey funny",
+      "ipa": null,
+      "file": "aaff509db4355902265000e03a80247a4d6bbc562460398aca16e159368cac91.npy",
+      "samples": 21504,
+      "sample_rate": 24000,
+      "sha256": "da5b7fdb249b95eeb2ae79f7534d94d59536a25fed6fd943bfa87bfe7c9878da"
+    },
+    {
+      "voice": "af_sarah",
+      "phrase": "Hey honey",
+      "ipa": null,
+      "file": "4b77eeae460f08958925313b3361e6f0958c889f70ca731abc7b4b544846c044.npy",
+      "samples": 21504,
+      "sample_rate": 24000,
+      "sha256": "abe3fd6f0906a7aad3ed192c1b562218f125721e165e38d270e4f31dac021002"
+    },
+    {
+      "voice": "af_sarah",
+      "phrase": "Hey phone call",
+      "ipa": null,
+      "file": "0179c2157a5bcc0851b3bdf29e1aaa2411a290cc6be2b6ea70b4e824892e7c38.npy",
+      "samples": 26112,
+      "sample_rate": 24000,
+      "sha256": "372d87aa72080cf59503ced873d614de2cdd78faf8116f28f623364a98592bf4"
+    },
+    {
+      "voice": "af_sarah",
+      "phrase": "My phone",
+      "ipa": null,
+      "file": "845f866e493754902a656289fea365016c72bdbc8fbe5df8a7b552e26a709382.npy",
+      "samples": 21504,
+      "sample_rate": 24000,
+      "sha256": "45000ef439d4c382cfdec2219c427397af804d601e1014917a9beb90af990b90"
+    },
+    {
+      "voice": "af_sarah",
+      "phrase": "Hey there",
+      "ipa": null,
+      "file": "b77d5aa9847090b565728f4fdb6cea1c7b455a740e033a7769e9ac0944b3584e.npy",
+      "samples": 19456,
+      "sample_rate": 24000,
+      "sha256": "dbebcc14ab6271af4091693de6ed3ce8afcbbf5bda036d4c1d688dc2c5d88432"
+    },
+    {
+      "voice": "af_sarah",
+      "phrase": "Please open settings",
+      "ipa": null,
+      "file": "acdd41b5626484a1ad839ada52034ab420dda7a35f52489049d77a9aa358fb48.npy",
+      "samples": 31232,
+      "sample_rate": 24000,
+      "sha256": "7f6d6e20cff46a26669933124d0c7c0234881899975192bd7849204e27edd656"
+    },
+    {
+      "voice": "af_sarah",
+      "phrase": "Hey phony",
+      "ipa": null,
+      "file": "aab795607176863bdf9bcf17c0ba0455765d1003c4d99421683c5e27b5192628.npy",
+      "samples": 22016,
+      "sample_rate": 24000,
+      "sha256": "bba693217d09e667de599f1f40addfb983bdfff5d6e918c722d0f54deaff51b1"
+    },
+    {
+      "voice": "hm_psi",
+      "phrase": "Hey Phonei",
+      "ipa": "hˈeɪ fˈoʊni",
+      "file": "b492a2b90d0f6ac81f685e6cd47f39c9d456345adee8e6520590e6db5c350b10.npy",
+      "samples": 23040,
+      "sample_rate": 24000,
+      "sha256": "92adeb9e39c854ee4c6c0f444375f2c25336b934ae08e7cdc67e99592a2c6006"
+    },
+    {
+      "voice": "hm_psi",
+      "phrase": "Hey Phonai",
+      "ipa": "hˈeɪ fˈoʊnaɪ",
+      "file": "90998cc9f95deaba9ef205cf67b84c492e9a4616f76cc587f83f079c332f6db0.npy",
+      "samples": 22528,
+      "sample_rate": 24000,
+      "sha256": "2c6107a23a2830615d3c8b750a53e2e989383db5877d79f2b0254967d49f97ac"
+    },
+    {
+      "voice": "hm_psi",
+      "phrase": "Hey Phonau",
+      "ipa": "hˈeɪ fˈoʊnaʊ",
+      "file": "bff3958306b701c377b82879776b2adefe39970752e56126e482121e1d736742.npy",
+      "samples": 23040,
+      "sample_rate": 24000,
+      "sha256": "6e2bfccd56e1100a2c79487b03388a79c12cb3b345bbd8641ec784143ae6bba7"
+    },
+    {
+      "voice": "hm_psi",
+      "phrase": "Hey foe nee",
+      "ipa": "hˈeɪ fˈoʊn i",
+      "file": "82b703ce4a6afecb2127675d5d5b8b6f8d15d52fc7143defe58121637c90a2c2.npy",
+      "samples": 27648,
+      "sample_rate": 24000,
+      "sha256": "4680585922fffc268ccf84316450ed1f2c56b25c86c9a5544bc31e98aecbb719"
+    },
+    {
+      "voice": "hm_psi",
+      "phrase": "Hey foe nigh",
+      "ipa": "hˈeɪ fˈoʊn aɪ",
+      "file": "6646921d72d05e6c55a7d1fd2c1c95f2224cea491cec66a71984b146f16dce3e.npy",
+      "samples": 27648,
+      "sample_rate": 24000,
+      "sha256": "440a110f387b08fdfbe7f9ba3c417624a7cf1d01d43f0a4871e69eff35153e9f"
+    },
+    {
+      "voice": "hm_psi",
+      "phrase": "Hey foe now",
+      "ipa": "hˈeɪ fˈoʊn aʊ",
+      "file": "790b19a0019544ea42e30f76396e0e7e4d92e4e6f095fb3312d6d7ac1378bdc2.npy",
+      "samples": 28160,
+      "sample_rate": 24000,
+      "sha256": "b166b61ea7e14480c13cdd8baaaaa52c8ef90b3ac172a5e3ac92977a1be0d4c0"
+    },
+    {
+      "voice": "hm_psi",
+      "phrase": "Phonei",
+      "ipa": "fˈoʊni",
+      "file": "1f018f51f19bc22a3de14e27d1f710926bee5014e3ac7d324d09039ec6af5920.npy",
+      "samples": 19456,
+      "sample_rate": 24000,
+      "sha256": "60e79a8c4a553b808582dfd302d6c8b6db2367253eeeda637cdfe40af5a4608e"
+    },
+    {
+      "voice": "hm_psi",
+      "phrase": "Phonai",
+      "ipa": "fˈoʊnaɪ",
+      "file": "d1cfec9f2bd6e4efc31d000e5515fc56ff1a3e1d32968001d1a150d0702b0ff7.npy",
+      "samples": 18432,
+      "sample_rate": 24000,
+      "sha256": "f4e1e9ec429efe52e5a34e8660963ac55deb831d9bd94b9ae9619fc0efd8138f"
+    },
+    {
+      "voice": "hm_psi",
+      "phrase": "Phonau",
+      "ipa": "fˈoʊnaʊ",
+      "file": "cca71dd8f54a5d5596025d2a46f751eac1a134f171338d52e4cc6358c038db56.npy",
+      "samples": 17920,
+      "sample_rate": 24000,
+      "sha256": "4ca454ba507b3f2c37a4989c56fb3fd232f40a0a1f9750fec5c195f0f0b6bab3"
+    },
+    {
+      "voice": "hm_psi",
+      "phrase": "Hey phone",
+      "ipa": null,
+      "file": "b6ed6d6db858a894f4a1adb7d0a1ee9735003d9b2b909551c66312f385ccd205.npy",
+      "samples": 21504,
+      "sample_rate": 24000,
+      "sha256": "0ee9ea4614acfd6ecc252b135f94aa59ae47e0d1ce1830c5c3a3659a0441d435"
+    },
+    {
+      "voice": "hm_psi",
+      "phrase": "Hey pony",
+      "ipa": null,
+      "file": "82c9ddcaa03dc7fc81e501c1b7d774adb711416646629bd9f15e7e3b91a0b466.npy",
+      "samples": 23040,
+      "sample_rate": 24000,
+      "sha256": "2b8b444c685e1bed6d58d13d30abe4c9b45cd342ce8bd6e10d843b40347f0e3d"
+    },
+    {
+      "voice": "hm_psi",
+      "phrase": "Hey funny",
+      "ipa": null,
+      "file": "56c3ea1591df6973b8d0b1870b1a49ddb865fd03f00393f8696a621ce0b81b1f.npy",
+      "samples": 23040,
+      "sample_rate": 24000,
+      "sha256": "5dd0aa6be83bbdaf6f3143abf18cefa641cd4ba2714dca700be9b00fb5782ca1"
+    },
+    {
+      "voice": "hm_psi",
+      "phrase": "Hey honey",
+      "ipa": null,
+      "file": "c875abbff2900a85299f019061beca8b390faaf838a2080faed56901f7783c7f.npy",
+      "samples": 21504,
+      "sample_rate": 24000,
+      "sha256": "cb2a5efdedc19b127945b6b3bac0bf3e0037812d51296ab9a8359cad46a5fe26"
+    },
+    {
+      "voice": "hm_psi",
+      "phrase": "Hey phone call",
+      "ipa": null,
+      "file": "90626898419e2957b42728e65d7f3b275899f90e19e1487bb6812f191ee3044d.npy",
+      "samples": 29184,
+      "sample_rate": 24000,
+      "sha256": "157d56f01a3a8e9e0daa6440adf0f01e0bab74e9c01d5cd13b791b255ec07673"
+    },
+    {
+      "voice": "hm_psi",
+      "phrase": "My phone",
+      "ipa": null,
+      "file": "365786e8f8b086f49f83f8069a2b93275667d0776a279c243449c5b71afc9d90.npy",
+      "samples": 21504,
+      "sample_rate": 24000,
+      "sha256": "a62e6d7fbeeb7795520130237416ee449ab4a45c77216b2065970bd8e04af9bc"
+    },
+    {
+      "voice": "hm_psi",
+      "phrase": "Hey there",
+      "ipa": null,
+      "file": "9fc9410ab1b30d5e9225bd214ed6bf58a8bc06bad68ed813e4e5c06ced345de8.npy",
+      "samples": 19456,
+      "sample_rate": 24000,
+      "sha256": "ed16706f672a7374a5eff2a08bf7a4aa77beddb1086201d7a9033f518335d59b"
+    },
+    {
+      "voice": "hm_psi",
+      "phrase": "Please open settings",
+      "ipa": null,
+      "file": "6d555e0d247e74ede59c86b5a86eb8f5273c8c03b11e0ccd1b80f65a7fbf4f47.npy",
+      "samples": 35328,
+      "sample_rate": 24000,
+      "sha256": "8ad76accf66cbe7c11e235ddda3710e50056b5a09f06a65db3daf91a4e3052cc"
+    },
+    {
+      "voice": "hm_psi",
+      "phrase": "Hey phony",
+      "ipa": null,
+      "file": "443562ceef277770a55fd0db0e4e64f899b24dd1bd9610837e94c78941749e5b.npy",
+      "samples": 23040,
+      "sample_rate": 24000,
+      "sha256": "92adeb9e39c854ee4c6c0f444375f2c25336b934ae08e7cdc67e99592a2c6006"
+    }
+  ],
+  "duration_seconds": 140.88
+}
