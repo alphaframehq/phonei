@@ -38,6 +38,11 @@ if [ "${1:-}" = "--ux-only" ]; then
     bash scripts/emulator-ux.sh
     exit 0
 fi
-adb shell am instrument -w -r com.phonei.emulator.tests/com.phonei.emulator.PhoneiSmoke | tee "$out/result.log"
+status=0
+adb shell am instrument -w -r com.phonei.emulator.tests/com.phonei.emulator.PhoneiSmoke | tee "$out/result.log" || status=$?
+if [ "$status" -ne 0 ] || grep -Fq 'shortMsg=Process crashed' "$out/result.log"; then
+    bash scripts/print-emulator-crash.sh || true
+fi
+test "$status" -eq 0
 grep -Fq 'PHONEI_SMOKE_PASS cases=4' "$out/result.log"
 grep -Eq '^INSTRUMENTATION_CODE: -1[[:space:]]*$' "$out/result.log"

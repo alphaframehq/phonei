@@ -44,6 +44,13 @@ public final class ResearchAccessibilityTest {
         check(activity.contains("WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS")&&
             activity.contains("WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS")&&
             activity.contains("setSystemBarsAppearance(darkIcons?mask:0,mask)"),"modern masked icon appearance applied");
+        int appearanceStart=activity.indexOf("private void applySystemBarAppearance()");
+        int appearanceEnd=activity.indexOf("public void onWindowFocusChanged",appearanceStart);
+        check(appearanceStart>=0&&appearanceEnd>appearanceStart,"appearance helper present");
+        String appearance=activity.substring(appearanceStart,appearanceEnd);
+        int decorInit=appearance.indexOf("View decor=getWindow().getDecorView()");
+        int controllerLookup=appearance.indexOf("getWindow().getInsetsController()");
+        check(decorInit>=0&&controllerLookup>decorInit,"first launch installs window decor before API30+ controller access");
         check(activity.contains("getSystemUiVisibility()&~mask"),"legacy fallback preserves unrelated flags");
         check(activity.contains("setContentView(shell);applySystemBarAppearance()")&&
             activity.contains("if(shell.isAttachedToWindow())applySystemBarAppearance()")&&

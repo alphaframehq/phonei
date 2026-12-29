@@ -33,6 +33,9 @@ run_profile() {
     local status=0
     adb shell am instrument -w -r -e profile "$profile" \
         com.phonei.emulator.tests/com.phonei.emulator.PhoneiUxSmoke | tee "$log" || status=$?
+    if [ "$status" -ne 0 ] || grep -Fq 'shortMsg=Process crashed' "$log"; then
+        bash scripts/print-emulator-crash.sh || true
+    fi
     # Collect only fixed checkpoint files and validated JSON, including partial evidence on failure.
     python3 scripts/collect-ux-evidence.py "$profile" "$sdk" "$log" qa-artifacts
     test "$status" -eq 0
