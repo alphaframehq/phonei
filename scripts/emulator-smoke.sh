@@ -10,9 +10,9 @@ trap 'rm -rf "$out"' EXIT
 bash build.sh
 mkdir -p "$out/classes" "$out/dex"
 if [ -n "${ECJ:-}" ]; then
-    java -jar "$ECJ" -1.8 -proc:none -encoding UTF-8 -classpath "$jar" -d "$out/classes" tests/emulator/PhoneiSmoke.java
+    java -jar "$ECJ" -1.8 -proc:none -encoding UTF-8 -classpath "$jar" -d "$out/classes" tests/emulator/PhoneiSmoke.java tests/emulator/PhoneiUxSmoke.java
 else
-    javac -source 8 -target 8 -encoding UTF-8 -classpath "$jar" -d "$out/classes" tests/emulator/PhoneiSmoke.java
+    javac -source 8 -target 8 -encoding UTF-8 -classpath "$jar" -d "$out/classes" tests/emulator/PhoneiSmoke.java tests/emulator/PhoneiUxSmoke.java
 fi
 "$tools/d8" --min-api 26 --lib "$jar" --output "$out/dex" "$out"/classes/com/phonei/emulator/*.class
 "$tools/aapt2" link -I "$jar" --manifest tests/emulator/AndroidManifest.xml -o "$out/test-unsigned.apk"
@@ -34,6 +34,10 @@ adb shell getprop ro.build.version.sdk
 adb install -r build/play.apk
 adb shell pm clear com.phonei.app.dev
 adb install -r -t "$out/test.apk"
+if [ "${1:-}" = "--ux-only" ]; then
+    bash scripts/emulator-ux.sh
+    exit 0
+fi
 adb shell am instrument -w -r com.phonei.emulator.tests/com.phonei.emulator.PhoneiSmoke | tee "$out/result.log"
 grep -Fq 'PHONEI_SMOKE_PASS cases=4' "$out/result.log"
 grep -Eq '^INSTRUMENTATION_CODE: -1[[:space:]]*$' "$out/result.log"

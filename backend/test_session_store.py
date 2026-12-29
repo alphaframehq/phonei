@@ -149,6 +149,22 @@ class SessionGatewayTest(unittest.TestCase):
         self.assertEqual(self.request()[0], 401)
         self.assertEqual(self.calls, [("analyze", "Explain the moon", "Auto")])
 
+    def test_privacy_guard_rejects_before_session_reservation(self):
+        from test_privacy_guard import SENSITIVE_FIXTURES, UNSAFE_FORMAT_FIXTURES
+        request_id = str(uuid4())
+        for text in SENSITIVE_FIXTURES + UNSAFE_FORMAT_FIXTURES:
+            with self.subTest(text=repr(text)):
+                status, body = self.request(text, request_id=request_id, role="analyze")
+                self.assertEqual(status, 400)
+                self.assertEqual(body, {"error": "Potentially sensitive text. Remove it before sending."})
+        self.assertEqual(self.calls, [])
+        safe = "A \u2067עברית\u2069 phrase, क्\u200dषेत्र"
+        self.assertEqual(self.request(safe, request_id=request_id, role="analyze")[0], 200)
+        self.assertEqual(self.calls, [("analyze", safe, "Auto")])
+        self.assertEqual(self.request()[0], 200)
+        self.assertEqual(self.request()[0], 200)
+        self.assertEqual(self.request()[0], 429)
+
     def test_provider_failure_and_localization_count_toward_quota(self):
         request_id = str(uuid4())
         self.assertEqual(self.request("provider fail", request_id=request_id)[0], 502)

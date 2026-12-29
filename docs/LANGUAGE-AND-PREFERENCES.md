@@ -26,6 +26,26 @@ Phonei's local command parser recognizes a fixed set of phrases. It is not a gen
 
 The seven global command modules (Spanish, French, German, Portuguese, Arabic, Indonesian and Japanese) cover documented subsets of calculator, camera, settings, Wi-Fi settings, weather, cancel, minute timers, search and maps. Selected fixed phrases also exist in Bengali, Marathi, Gujarati, Tamil, Telugu, Kannada, Malayalam, Punjabi, Urdu, Odia and Assamese. English, Hindi and Hinglish have the original command patterns, including alarm and timer. The local parser does not add new communications, phone permissions or device privileges in this update.
 
+### Supported command and voice coverage
+
+| Language group | Typed/confirmed transcript coverage | Requested speech locale |
+|---|---|---|
+| English | Original exact controls, numeric alarm/timer, query and communication patterns; explicit 1–10 spoken-number minute timer | en-IN |
+| Hindi | Original local commands, numeric alarm/timer; explicit 1–10 spoken-number minute timer | hi-IN |
+| Hinglish | Original mixed Roman command patterns; explicit 1–10 spoken-number minute timer with ka timer or timer lagao | hi-IN (not a separate bilingual model) |
+| Bengali, Marathi, Gujarati, Tamil, Telugu, Kannada, Malayalam, Punjabi, Urdu, Odia, Assamese | Fixed calculator/camera/settings/weather/cancel phrases, not full grammar for each language | Corresponding Indian locale tags: bn-IN, mr-IN, gu-IN, ta-IN, te-IN, kn-IN, ml-IN, pa-IN, ur-IN, or-IN, as-IN |
+| Spanish, French, German, Portuguese, Arabic, Indonesian, Japanese | Fixed control/weather/cancel/Wi-Fi and numeric minute timer, search/map | es-ES, fr-FR, de-DE, pt-BR, ar-SA, id-ID, ja-JP |
+
+The development checks have verified at least one typed local control phrase in each of the 21 labels. That is limited parser coverage, not proof of fluent transcription or arbitrary commands. Auto language recognition can remain uncertain on short or shared phrases (for example, calculator kholo has a valid command but may return Auto). It must not assign a language just because two scripts share a word.
+
+Examples of typed or transcribed number words: "Set a timer for five minutes", "पाँच मिनट का टाइमर लगाओ", "paanch minute ka timer lagao". Only positive integers one through ten and explicit minute-timer forms are recognized in this word grammar. Seconds, negative values, larger spoken numbers, compound or negated requests, and spelled-out numbers in other languages remain unsupported locally; existing numeric timer grammar is unchanged.
+
+Speech input is device-dependent. Android's on-device recognition service must be available; the OS/service and installed language models determine its actual recognition capability. On supported recent Android versions Phonei requests automatic language detection/switching in Auto mode, but the recognizer can ignore these settings or lack the requested model. The text shown after speaking is a transcript to check before sending, not an automatic command execution. Pin a supported voice locale if Auto is unreliable, or type the command. Text-to-speech requires an installed offline voice. A UI pack does not install a speech model.
+
+For device QA, record device and Android API, requested locale/model installation state, microphone grant, user-confirmed transcript, expected/actual intent and review screen. Check API 30 (typing fallback), API 31–32 (on-device service where present), API 33 (language support query capability), API 34+ (language switch where implemented); missing language models, offline mode, mixed Hinglish, recognizer error/no-match, and permission denial. Do not treat synthetic parser fixtures as microphone measurements.
+
+Official references: [SpeechRecognizer](https://developer.android.com/reference/android/speech/SpeechRecognizer), [RecognitionSupport](https://developer.android.com/reference/android/speech/RecognitionSupport), [RecognizerIntent](https://developer.android.com/reference/android/speech/RecognizerIntent), [RecognitionListener](https://developer.android.com/reference/android/speech/RecognitionListener), [Voice](https://developer.android.com/reference/android/speech/tts/Voice).
+
 Search and map commands parse locally, but the resulting reviewed handoff may use a browser, another app, or the network. A supported fixed phrase can accept Unicode spaces, local decimal digits and normal sentence terminators, such as the Japanese full stop. Search/map payloads keep the entered wording, accents, case and internal spacing. Exact supported phrases are listed in the [command tests](../CommandTest.java) and [locale module](../src/com/phonei/app/GlobalCommands.java). A translated UI pack is separate from command coverage, and an unsupported or negated phrase does not match a fixed local command.
 
 Enter one action at a time. Explicitly separated search/map and other recognizable commands (for example, `Search cafés; open camera`) are rejected as an ambiguous local request rather than searching for or executing only part of it. Normal query punctuation and words are retained when they do not form multiple complete recognized commands. SMS text and URL arguments retain their own literal payloads.
@@ -36,6 +56,8 @@ Enter one action at a time. Explicitly separated search/map and other recognizab
 - Auto uses local script and vocabulary clues. For example, Japanese kana can provide evidence; Han characters alone cannot distinguish Japanese from other languages. Tied supported scripts do not force a language label. A supported regional tag, such as es-419, maps to the language Phonei supports rather than guaranteeing that exact regional voice.
 - Local preference learning records bounded language and shortcut labels, not transcripts or raw message text in the preference profile. Shared/research drafts are excluded from language learning; cloud analysis and app handoffs follow their existing review rules. Chat history is a separate setting. In **Memory & learning**, use **Reset learned preferences** to clear the learned labels, or turn off **Adaptive preferences** to stop collecting them.
 - A language preference, installed UI pack or recognized command does not grant permission to execute an action or send data to a cloud provider.
+
+The local cloud privacy check inspects a separate compatibility-normalized representation of input to improve detection of common credential labels, API/session/auth tokens, and some formatted numeric identifiers. It does not replace the original submitted text. It rejects explicit bidi override/embedding controls, unbalanced isolates, and unsafe control characters before action/cloud handoff, without rejecting ordinary Arabic/Hebrew/Indic letters, native joiners, or directional isolates balanced within each paragraph. Visually similar command text does not become executable through compatibility folding. This filter is only a heuristic; remove sensitive information yourself and review the actual payload to send. It cannot identify every private value, encoding, or Unicode confusable.
 
 ## Verification and limits
 

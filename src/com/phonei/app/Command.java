@@ -53,6 +53,37 @@ final class Command {
         "(?: ?(am|pm))?(?: (?:baje|बजे))?(?: (?:ka |का )?(?:alarm|अलार्म))?(?: (?:lagao|लगाओ|set karo))?");
     private static final Pattern TIMER = Pattern.compile(
         "(?:(?:start |set )(?:a )?timer (?:for )?|timer )?([0-9]{1,3}) ?(?:m|min|mins|minutes?|मिनट)(?: (?:ka |का )?(?:timer|टाइमर))?(?: (?:lagao|लगाओ))?");
+    // Small, explicit timer-only spoken-number vocabulary. Never rewrite free text or payloads.
+    private static final String[] EN_MINUTES={"one","two","three","four","five","six","seven","eight","nine","ten"};
+    private static final String[] HI_MINUTES={"एक","दो","तीन","चार","पाँच|पांच","छह|छः","सात","आठ","नौ","दस"};
+    private static final String[] ROMAN_HI_MINUTES={"ek|aik","do","teen|tin","chaar|char","paanch|panch","chhe|chhah|chha","saat|sat","aath|ath","nau","das|dus"};
+    private static final String EN_WORD=numberGroup(EN_MINUTES);
+    private static final String HI_WORD=numberGroup(HI_MINUTES);
+    private static final String ROMAN_HI_WORD=numberGroup(ROMAN_HI_MINUTES);
+    private static final Pattern EN_SPOKEN_TIMER=Pattern.compile(
+        "(?:(?:(?:start |set )(?:a )?timer (?:for )?|timer )" + EN_WORD + " (?:min|mins|minutes?)|"
+        + EN_WORD + "(?: |-)minutes? timer)");
+    private static final Pattern HI_SPOKEN_TIMER=Pattern.compile(
+        HI_WORD + " मिनट (?:का )?टाइमर(?: (?:लगाओ|लगाएँ|लगाएं|लगाइए))?");
+    // "do minute timer" could be English; require a Hinglish marker in the timer grammar.
+    private static final Pattern ROMAN_HI_SPOKEN_TIMER=Pattern.compile(
+        ROMAN_HI_WORD + " minutes? (?:ka timer(?: lagao)?|timer lagao)");
+    private static String numberGroup(String[] words){
+        return "(" + String.join("|",words) + ")";
+    }
+    private static int spokenValue(String token,String[] words){
+        for(int i=0;i<words.length;i++)
+            if(token.matches("(?:" + words[i] + ")"))return i+1;
+        return 0;
+    }
+    private static int spokenMinutes(String text){
+        Matcher en=EN_SPOKEN_TIMER.matcher(text);
+        if(en.matches())return spokenValue(en.group(1)!=null?en.group(1):en.group(2),EN_MINUTES);
+        Matcher hi=HI_SPOKEN_TIMER.matcher(text);
+        if(hi.matches())return spokenValue(hi.group(1),HI_MINUTES);
+        Matcher roman=ROMAN_HI_SPOKEN_TIMER.matcher(text);
+        return roman.matches()?spokenValue(roman.group(1),ROMAN_HI_MINUTES):0;
+    }
     private static final Pattern DIAL = Pattern.compile("(?:dial|call|फोन|कॉल) (\\+?[0-9][0-9 -]{5,17}[0-9])");
     private static final Pattern SMS = Pattern.compile("(?is)(?:sms|message) (\\+?[0-9][0-9 -]{5,17}[0-9]):\\s*(.{1,500})");
     private static final Pattern SEARCH = Pattern.compile(
@@ -61,7 +92,7 @@ final class Command {
         "(?is)(?:maps?|directions" + SEP + "to|नक्शा)" + SEP + "(.{1,300})");
     private static final Pattern CLAUSE_BOUNDARY = Pattern.compile("[;；؛、。\\r\\n\\u2028\\u2029]+");
     static Command parse(String text) {
-        if(text==null || text.length()>2000)return unknown();
+        if(text==null || text.length()>2000 || unsafeReviewControls(text))return unknown();
         String raw=commandText(text);
         Command command=parseSingle(raw);
         if((command.kind==Kind.SEARCH||command.kind==Kind.MAP)&&ambiguousClauses(raw))
@@ -112,6 +143,8 @@ final class Command {
             int n=Integer.parseInt(t.group(1));
             if(n>0 && n<=180) return new Command(Kind.TIMER,n);
         }
+        int spoken=spokenMinutes(s);
+        if(spoken>0)return new Command(Kind.TIMER,spoken);
         Matcher m=CLOCK.matcher(s);
         if((s.contains("alarm")||s.contains("अलार्म")) && m.matches()){
             int h=Integer.parseInt(m.group(2)), min=m.group(3)==null?0:Integer.parseInt(m.group(3));
@@ -129,7 +162,7 @@ final class Command {
         return global == null ? unknown() : global.command;
     }
     static boolean safeWebUrl(String text){
-        if(text.length()>1000)return false;
+        if(text==null || text.length()>1000 || unsafeReviewControls(text))return false;
         try{
             java.net.URI u=new java.net.URI(text);
             return "https".equalsIgnoreCase(u.getScheme())&&u.getHost()!=null&&u.getUserInfo()==null
@@ -146,11 +179,44 @@ final class Command {
             default:return false;
         }
     }
+    /** Reject controls that could obscure a reviewed payload; ordinary RTL text,
+     * contextual joining characters and balanced directional isolates remain permitted. */
+    private static boolean unsafeReviewControls(String raw){
+        int isolates=0;
+        for(int i=0;i<raw.length();){
+            int cp=raw.codePointAt(i);i+=Character.charCount(cp);
+            // Explicit bidi embeddings/overrides and their terminator are not needed in review text.
+            if(cp>=0x202a&&cp<=0x202e)return true;
+            if(cp>=0x2066&&cp<=0x2068){if(++isolates>16)return true;}
+            else if(cp==0x2069){if(--isolates<0)return true;}
+            if((cp=='\r'||cp=='\n'||cp==0x85||cp==0x2029)&&isolates!=0)return true;
+            if(Character.isISOControl(cp)&&cp!='\t'&&cp!='\n'&&cp!='\r'&&cp!=0x85)return true;
+            if(Character.getType(cp)==Character.SURROGATE)return true;
+        }
+        return isolates!=0;
+    }
+    private static final Pattern PRIVATE_LABEL=Pattern.compile(
+        "otp|password|passcode|p[ ._-]*i[ ._-]*n\\b|upi|banking|bank account|credit card|debit card|cvv|aadhaar|आधार|पासवर्ड|ओटीपी|पिन|भुगतान|contraseña|mot de passe|passwort|senha|كلمة المرور|kata sandi|パスワード"
+        + "|(?:api|access|refresh|auth|session)[ ._-]*(?:key|token|secret)|session[ ._-]*id"
+        + "|(?:client|signing)[ ._-]*secret|private[ ._-]*key|authorization *:"
+        + "|\\bbearer +(?=[a-z0-9._~+/=-]{8,})(?=[a-z0-9._~+/=-]*[0-9._~+/=-])[a-z0-9._~+/=-]+");
+    // Common separators; this intentionally does not treat every punctuation character as a digit separator.
+    private static final Pattern PRIVATE_NUMBER=Pattern.compile("[0-9](?:[ .,/()\\-–—]*[0-9]){5}");
     static boolean safeCloudCandidate(String raw){
-        // Deliberately conservative filter. User still sees and approves the exact payload.
-        String s=normalize(raw);
-        return !s.matches("(?s).*(?:otp|password|passcode|pin\\b|upi|banking|bank account|credit card|debit card|cvv|aadhaar|आधार|पासवर्ड|ओटीपी|पिन|भुगतान|contraseña|mot de passe|passwort|senha|كلمة المرور|kata sandi|パスワード).*")
-            && !s.matches("(?s).*[0-9](?:[0-9 ()-]*[0-9]){5,}.*");
+        if(raw==null||unsafeReviewControls(raw))return false;
+        // Compatibility form is used ONLY for privacy inspection, never for parsing or forwarding.
+        // Do not remove joiners/variation selectors from actual native-script or emoji payloads.
+        String compatibility=java.text.Normalizer.normalize(raw,java.text.Normalizer.Form.NFKC);
+        StringBuilder visible=new StringBuilder(compatibility.length());
+        for(int i=0;i<compatibility.length();){
+            int cp=compatibility.codePointAt(i);i+=Character.charCount(cp);
+            if(Character.getType(cp)==Character.FORMAT||cp==0x034f
+                    ||cp>=0x180b&&cp<=0x180f||cp>=0xfe00&&cp<=0xfe0f||cp>=0xe0100&&cp<=0xe01ef)continue;
+            visible.appendCodePoint(cp);
+        }
+        String inspection=normalizeText(visible.toString());
+        // This is a conservative heuristic, not a complete secret detector.
+        return !PRIVATE_LABEL.matcher(inspection).find()&&!PRIVATE_NUMBER.matcher(inspection).find();
     }
     private static Command unknown(){ return new Command(Kind.UNKNOWN,0); }
 }

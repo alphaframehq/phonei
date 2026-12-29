@@ -4,4 +4,7 @@
     <instrumentation android:name="com.phonei.emulator.PhoneiSmoke"
         android:targetPackage="com.phonei.app.dev"
         android:label="Phonei emulator smoke tests"/>
+    <instrumentation android:name="com.phonei.emulator.PhoneiUxSmoke"
+        android:targetPackage="com.phonei.app.dev"
+        android:label="Phonei installed-app UX and voice QA"/>
 </manifest>
