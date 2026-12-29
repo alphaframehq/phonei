@@ -296,7 +296,7 @@ def handler_for(access_token, provider, budget, *, sessions=None,
         release = budget.release
     else:
         # Intentional mode switch: a stale shared token cannot bypass per-install limits.
-        authorized, reserve, release = sessions.authorized, sessions.reserve, sessions.release
+        authorized = sessions.authorized
 
     class Handler(BoundedHeaders, BaseHTTPRequestHandler):
         server_version = "Phonei/0.3"
@@ -584,6 +584,8 @@ def handler_for(access_token, provider, budget, *, sessions=None,
             try:
                 if streaming:
                     status, lease = sessions.reserve_stream(supplied,request_id)
+                elif sessions is not None:
+                    status, lease = sessions.reserve_request(supplied,request_id)
                 else:
                     status = reserve(supplied, request_id)
             except sqlite3.Error:
@@ -628,7 +630,10 @@ def handler_for(access_token, provider, budget, *, sessions=None,
                 status, message = public_error(exc)
                 data = json.dumps({"error": message}, ensure_ascii=False).encode("utf-8")
             finally:
-                release()
+                if sessions is not None:
+                    sessions.release_request(lease)
+                else:
+                    release()
             self.reply_bytes(status, data)
 
     return Handler
@@ -661,7 +666,8 @@ def main():
     if streaming not in ("0","1"):
         raise ValueError("PHONEI_ENABLE_TEXT_STREAMING must be 0 or 1")
     if db:
-        sessions = SessionStore(db, daily, int(os.getenv("PHONEI_INSTALL_DAILY_CALLS", "20")))
+        sessions = SessionStore(db, daily, int(os.getenv("PHONEI_INSTALL_DAILY_CALLS", "20")),
+                                install_parallel=int(os.getenv("PHONEI_INSTALL_PARALLEL_REQUESTS","2")))
         handler = handler_for(None, provider, None, sessions=sessions,
                               invite_activation=activation == "1", invite_attempts=invite_attempts,
                               stream_enabled=streaming=="1")

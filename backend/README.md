@@ -63,6 +63,16 @@ The store retains only a token digest, its expiration and installation ID, plus
 current-day quota metadata. It contains no prompts, responses, history,
 IP addresses or provider keys. In-flight concurrency remains process-local,
 and a multi-host deployment needs a shared quota/abuse-control design.
+Revocable gateway operations now share a global four-slot provider admission
+ceiling (default) and a combined two-slot per-installation active ceiling
+(default `PHONEI_INSTALL_PARALLEL_REQUESTS=2`, configurable 1..128, effective
+within global capacity), with at most one stream per installation. No waiting
+queue: excess admissions return 429 before durable reservation or provider
+work. Exact mode-bound opaque leases are released once; existing internal
+`reserve`/`release` compatibility is same-thread and uses the same combined
+cap. Rotation cannot evade the installation ID cap. Shared-token staging has
+only the global cap because it has no installation identity; these local caps
+are not a fairness or starvation guarantee across tenants/replicas.
 Nonstream requests hold a provider-concurrency slot through response validation
 and bounded serialization, then release it exactly once before socket writing.
 The reservation remains counted, including failures or uncertain spend. This
@@ -357,10 +367,11 @@ or redirect. Upstream timeout maps to a generic 504, rate limiting to 503,
 unusable/refused/truncated results to safe 502 messages; raw provider error
 bodies, keys and reasoning are not forwarded. Failed/uncertain calls still
 consume the original quota/ID, and the same ID cannot be replayed.
-The urllib timeout applies to blocking operations; elapsed time is checked during
-body reads, but DNS/header/socket handling is not a guaranteed hard end-to-end
-deadline. A bounded production transport/reverse-proxy and resource limits
-remain deployment gates. Do not automatically resubmit after ambiguous failures.
+Production direct nonstream transport applies a monotonic deadline across bounded
+resolver/connect, TLS, request write, response headers and response body reads.
+Synthetic loopback tests verify those bounds; production resolver/load, external
+reverse-proxy and mobile network behavior remain separate deployment gates.
+Do not automatically resubmit after ambiguous failures.
 
 Model compatibility and billing/latency/retention are operator verification
 gates, not guaranteed by the protocol profile. Modern reasoning models may use
@@ -426,8 +437,8 @@ requires the exact canonical `https://openrouter.ai/api/v1` base and explicit
 no-fallback parameter routing. Existing nonstreaming endpoints remain unchanged.
 
 The gateway reserves one durable request ID/quota entry and shared in-flight
-slot, with one concurrent streaming lease per installation even across token
-rotation; no repeat spend on a duplicate or automatic replay of uncertain
+slot, with one concurrent streaming lease within the combined per-installation
+provider cap even across token rotation; no repeat spend on a duplicate or automatic replay of uncertain
 billing. Active streams independently recheck the admitted installation bearer
 before the upstream opens and at most once per second in the existing watcher.
 Revocation, rotation, expiry or unavailable authorization storage closes the

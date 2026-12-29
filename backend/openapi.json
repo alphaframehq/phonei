@@ -171,7 +171,7 @@
             }
           },
           "429": {
-            "description": "Daily quota or in-flight concurrency limit reached; no provider call for this attempt.",
+            "description": "Daily usage or process-local global/installation combined active capacity reached. Rejected admission does not reserve quota or invoke a provider.",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/NoStore"
@@ -405,7 +405,7 @@
             }
           },
           "429": {
-            "description": "Per-installation concurrent stream, daily or global slot limit reached; no automatic retry.",
+            "description": "Daily usage, combined active installation capacity, per-installation single stream or global slot limit reached; no quota reservation on rejected admission or automatic retry.",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/NoStore"
@@ -587,7 +587,7 @@
             }
           },
           "429": {
-            "description": "Daily quota or in-flight concurrency limit reached; no provider call for this attempt.",
+            "description": "Daily usage or process-local global/installation combined active capacity reached. Rejected admission does not reserve quota or invoke a provider.",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/NoStore"
@@ -770,7 +770,7 @@
             }
           },
           "429": {
-            "description": "Daily quota or in-flight concurrency limit reached; no provider call for this attempt.",
+            "description": "Daily usage or process-local global/installation combined active capacity reached. Rejected admission does not reserve quota or invoke a provider.",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/NoStore"
@@ -953,7 +953,7 @@
             }
           },
           "429": {
-            "description": "Daily quota or in-flight concurrency limit reached; no provider call for this attempt.",
+            "description": "Daily usage or process-local global/installation combined active capacity reached. Rejected admission does not reserve quota or invoke a provider.",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/NoStore"
@@ -1849,6 +1849,10 @@
     "max-request-line-and-headers-total-bytes": 16384,
     "max-request-line-and-header-read-seconds": 5,
     "overload": "Connection closes before HTTP request parsing or quota reservation; not an automatic retry signal.",
-    "scope": "Private gateway worker/header stage. Separate request body, provider and external edge deadlines."
+    "scope": "Private gateway worker/header stage. Separate request body, provider and external edge deadlines.",
+    "provider-global-slots-default": 4,
+    "provider-installation-combined-slots-default": 2,
+    "provider-installation-stream-slots": 1,
+    "provider-capacity-scope": "Single process; revocable installation identity shared across complete and streaming requests. No waiting queue, rejected admission spends no quota; not distributed fairness."
   }
 }

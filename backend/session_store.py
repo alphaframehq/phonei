@@ -45,15 +45,20 @@ def install_id(value):
 class SessionStore:
     """Use one private database per deployment; no requests or plaintext tokens are saved."""
 
-    def __init__(self, path, daily_calls=100, install_daily_calls=20, parallel=4, now=None):
-        if min(daily_calls, install_daily_calls, parallel) < 1:
-            raise ValueError("Positive session limits required")
+    def __init__(self, path, daily_calls=100, install_daily_calls=20, parallel=4, now=None, *, install_parallel=2):
+        if (min(daily_calls, install_daily_calls, parallel) < 1 or type(install_parallel) is not int
+                or not 1<=install_parallel<=128):
+            raise ValueError("Positive bounded session limits required")
         self.path = Path(path)
         self.daily_calls = daily_calls
         self.install_daily_calls = install_daily_calls
         self.parallel = threading.BoundedSemaphore(parallel)
-        self._stream_lock = threading.Lock()
-        self._stream_leases = {}  # Durable installation ID -> opaque local lease.
+        self.install_parallel = install_parallel
+        self._stream_lock = threading.Lock()  # Protects every local active lease.
+        self._leases = {}  # Opaque lease -> (durable installation ID, streaming).
+        self._active_counts = {}  # Installation -> combined active request count.
+        self._stream_leases = {}  # Installation -> at most one active streaming lease.
+        self._legacy_local = threading.local()  # Same-thread reserve/release compatibility.
         self.now = now or (lambda: datetime.now(timezone.utc))
 
         # The parent must be an operator-controlled directory. Never create a
@@ -237,18 +242,31 @@ class SessionStore:
         }
 
     def reserve(self, authorization, request_id):
-        """Check session again and reserve capacity atomically before a provider call."""
-        status, _ = self._reserve(authorization, request_id, streaming=False)
+        """Compatibility for existing same-thread reserve/release callers.
+
+        Actual gateway handlers use opaque leases explicitly; the compatibility
+        stack also uses the combined cap and cannot release another thread's work.
+        """
+        status, lease = self.reserve_request(authorization,request_id)
+        if status == 200:
+            stack = getattr(self._legacy_local,"leases",None)
+            if stack is None:
+                stack = []
+                self._legacy_local.leases = stack
+            stack.append(lease)
         return status
 
-    def reserve_stream(self, authorization, request_id):
-        """One concurrent stream per installation, shared global slots and durable daily quota.
+    def reserve_request(self, authorization, request_id):
+        """Reserve one completed-response provider operation with an opaque lease."""
+        return self._reserve(authorization,request_id,streaming=False)
 
-        Returns (status, opaque lease). No waiting queue; rotated credentials
-        cannot acquire a second stream for the same installation. This lease
-        coordination is process-local, not a distributed scheduler.
+    def reserve_stream(self, authorization, request_id):
+        """Share combined per-install and global slots, with at most one stream.
+
+        No waiting admission queue or quota spend on rejection. Coordination is
+        process-local; durable SQLite reservations retain quota and dedupe.
         """
-        return self._reserve(authorization, request_id, streaming=True)
+        return self._reserve(authorization,request_id,streaming=True)
 
     def _reserve(self, authorization, request_id, *, streaming):
         digest = digest_header(authorization)
@@ -258,7 +276,6 @@ class SessionStore:
             return 429, None
         reserved = False
         lease = None
-        installation = None
         try:
             with self._write() as db:
                 now = self.now().astimezone(timezone.utc)
@@ -275,11 +292,15 @@ class SessionStore:
                 used, install_used = self._usage(db, day, installation)
                 if used >= self.daily_calls or install_used >= self.install_daily_calls:
                     return 429, None
-                if streaming:
-                    with self._stream_lock:
-                        if installation in self._stream_leases:
-                            return 429, None
-                        lease = object()
+                with self._stream_lock:
+                    count = self._active_counts.get(installation,0)
+                    if (count >= self.install_parallel or
+                            streaming and installation in self._stream_leases):
+                        return 429, None
+                    lease = object()
+                    self._leases[lease] = (installation,streaming)
+                    self._active_counts[installation] = count+1
+                    if streaming:
                         self._stream_leases[installation] = lease
                 db.execute(
                     "INSERT INTO reservations (day, installation_id, request_id) VALUES (?, ?, ?)",
@@ -292,22 +313,43 @@ class SessionStore:
         finally:
             if not reserved:
                 if lease is not None:
-                    with self._stream_lock:
-                        if self._stream_leases.get(installation) is lease:
-                            del self._stream_leases[installation]
+                    self._drop_lease(lease,streaming)
                 self.parallel.release()
 
-    def release_stream(self, lease):
+    def _drop_lease(self, lease, streaming):
         with self._stream_lock:
-            installation = next((key for key, current in self._stream_leases.items()
-                                 if current is lease), None)
-            if installation is None:
-                raise ValueError("Invalid or released stream lease")
-            del self._stream_leases[installation]
+            try:
+                record = self._leases.get(lease)
+            except TypeError:
+                record = None
+            if record is None or record[1] is not streaming:
+                raise ValueError("Invalid or released operation lease")
+            installation = record[0]
+            count = self._active_counts[installation]
+            if streaming:
+                if self._stream_leases.get(installation) is not lease:
+                    raise ValueError("Invalid stream lease")
+                del self._stream_leases[installation]
+            del self._leases[lease]
+            if count == 1:
+                del self._active_counts[installation]
+            else:
+                self._active_counts[installation] = count-1
+
+    def release_request(self, lease):
+        self._drop_lease(lease,False)
+        self.parallel.release()
+
+    def release_stream(self, lease):
+        self._drop_lease(lease,True)
         self.parallel.release()
 
     def release(self):
-        self.parallel.release()
+        stack = getattr(self._legacy_local,"leases",None)
+        if not stack:
+            raise ValueError("No same-thread compatibility lease")
+        self.release_request(stack[-1])
+        stack.pop()
 
 
 
