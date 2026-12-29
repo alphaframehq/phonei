@@ -862,6 +862,8 @@ public class MainActivity extends Activity {
     }
     String reminderStatus(RoutineReminder reminder){
         if(reminder.state==RoutineReminder.State.ARMED){
+            if(System.currentTimeMillis()>=reminder.dueMs+RoutineReminder.GRACE_MS)
+                return tr("Reminder expired. Cancel or replace it.","रिमाइंडर का समय निकल गया। रद्द करें या बदलें।");
             String due=java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT,java.text.DateFormat.SHORT)
                 .format(new java.util.Date(reminder.dueMs));
             return tr("Saved reminder: ","सहेजा रिमाइंडर: ")+due+" · "+
@@ -877,38 +879,60 @@ public class MainActivity extends Activity {
         KeyguardManager lock=getSystemService(KeyguardManager.class);
         return foreground&&page.equals("automate")&&!lock.isDeviceLocked()&&!lock.isKeyguardLocked();
     }
+    void resetInvalidReminderDialog(){
+        if(!reminderForeground()||store.savedReminders()!=null)return;
+        activeDialog=dialogBuilder().setTitle(tr("Reset invalid reminder data?","खराब रिमाइंडर डेटा मिटाएँ?"))
+            .setMessage(tr("This discards the unreadable reminder records. No old alarm can deliver a routine reminder afterward. Your routines stay unchanged.",
+                "पढ़े न जा सकने वाले रिमाइंडर हटेंगे। पुराने अलार्म से रूटीन रिमाइंडर नहीं आएगा। आपकी रूटीन नहीं बदलेंगी।"))
+            .setNegativeButton(tr("Cancel","रद्द"),null).setPositiveButton(tr("Reset reminders","रिमाइंडर रीसेट करें"),(d,w)->{
+                if(!reminderForeground())return;
+                boolean saved=store.resetInvalidReminderLedger();
+                displayPage(page);
+                if(!saved)Toast.makeText(this,tr("Reminder data could not be reset. Reopen Phonei and try again.","रिमाइंडर डेटा रीसेट नहीं हुआ। Phonei फिर खोलें।"),Toast.LENGTH_LONG).show();
+            }).create();activeDialog.show();
+    }
     void showRoutineReminder(String name){
         if(!reminderForeground())return;
-        LocalStore.SavedReminder current=store.savedReminder();
-        RoutineReminder old=current==null?null:current.reminder;
-        boolean own=current!=null&&current.name.equals(name);
+        Map<String,RoutineReminder> reminders=store.savedReminders();
+        if(reminders==null){resetInvalidReminderDialog();return;}
+        RoutineReminder old=reminders.get(name);
         boolean pending=old!=null&&(old.state==RoutineReminder.State.ARMED||old.state==RoutineReminder.State.CLAIMED);
         LinearLayout box=vertical();box.setPadding(dp(20),dp(6),dp(20),dp(12));
+        ScrollView scrollBox=new ScrollView(this);scrollBox.setFillViewport(false);
+        scrollBox.addView(box,new ScrollView.LayoutParams(-1,-2));
         label(box,name,16,fg);gap(box,6);
-        label(box,tr("One reminder only. Android may deliver late, or cancel it after restart or force-stop. It never runs a routine.","एक ही रिमाइंडर। Android देर से भेज या रीस्टार्ट के बाद रद्द कर सकता है। रूटीन अपने आप नहीं चलेगी।"),14,muted);
+        label(box,tr("Each routine can have one reminder. Up to eight active reminders. Android may deliver late or cancel after restart. Nothing runs automatically.",
+            "हर रूटीन का एक रिमाइंडर। आठ सक्रिय रिमाइंडर तक। Android देर कर सकता है या रीस्टार्ट के बाद रद्द कर सकता है। कुछ अपने आप नहीं चलता।"),14,muted);
         gap(box,8);
-        if(own)label(box,reminderStatus(old),13,muted);
-        AlertDialog dialog=dialogBuilder().setTitle(tr("Routine reminder","रूटीन रिमाइंडर")).setView(box)
+        if(old!=null)label(box,reminderStatus(old),13,muted);
+        AlertDialog dialog=dialogBuilder().setTitle(tr("Routine reminder","रूटीन रिमाइंडर")).setView(scrollBox)
             .setNegativeButton(tr("Close","बंद करें"),null).create();
         activeDialog=dialog;
-        if(pending&&!own){
-            label(box,tr("Cancel the other routine's reminder before setting a new one.","नया रिमाइंडर लगाने से पहले दूसरी रूटीन का रिमाइंडर रद्द करें।"),14,fg);
-        }else{
-            if(own&&old.state!=RoutineReminder.State.CANCELLED){
-                fullButton(box,tr("Cancel reminder","रिमाइंडर रद्द करें"),false,v->{
-                    if(!reminderForeground())return;
-                    boolean saved=store.cancelReminder(old);
-                    dialog.dismiss();displayPage(page);
-                    Toast.makeText(this,saved?tr("Reminder cancelled.","रिमाइंडर रद्द है।"):
-                        tr("Could not save reminder cancellation.","रिमाइंडर रद्द करना सहेजा नहीं गया।"),Toast.LENGTH_LONG).show();
-                });
-            }
-            if(pending)label(box,tr("Choose a new time to replace the saved reminder.","सहेजे रिमाइंडर को बदलने के लिए नया समय चुनें।"),13,muted);
-            String expected=old==null?null:old.encode();
-            fullButton(box,tr("Remind in 15 minutes","15 मिनट में याद दिलाएँ"),true,v->{dialog.dismiss();armRoutineReminder(name,expected,15*60*1000L);});
-            fullButton(box,tr("Remind in 1 hour","1 घंटे में याद दिलाएँ"),false,v->{dialog.dismiss();armRoutineReminder(name,expected,60*60*1000L);});
-            fullButton(box,tr("Remind in 24 hours","24 घंटे में याद दिलाएँ"),false,v->{dialog.dismiss();armRoutineReminder(name,expected,24*60*60*1000L);});
+        if(old!=null&&old.state!=RoutineReminder.State.CANCELLED){
+            fullButton(box,tr("Cancel reminder","रिमाइंडर रद्द करें"),false,v->{
+                if(!reminderForeground())return;
+                boolean saved=store.cancelReminder(old);
+                dialog.dismiss();displayPage(page);
+                Toast.makeText(this,saved?tr("Reminder cancelled.","रिमाइंडर रद्द है।"):
+                    tr("Could not save reminder cancellation.","रिमाइंडर रद्द करना सहेजा नहीं गया।"),Toast.LENGTH_LONG).show();
+            });
         }
+        if(old!=null&&!pending){
+            fullButton(box,tr("Forget reminder record","रिमाइंडर रिकॉर्ड हटाएँ"),false,v->{
+                if(!reminderForeground())return;
+                boolean saved=store.forgetReminder(old);
+                dialog.dismiss();displayPage(page);
+                if(!saved)Toast.makeText(this,tr("Reminder changed. Open it again.","रिमाइंडर बदला है। फिर खोलें।"),Toast.LENGTH_LONG).show();
+            });
+        }
+        if(pending)label(box,tr("Choose a new time to replace this routine's reminder only.","केवल इस रूटीन का रिमाइंडर बदलने के लिए नया समय चुनें।"),13,muted);
+        String expected=old==null?null:old.encode();
+        fullButton(box,tr("Remind in 15 minutes","15 मिनट में याद दिलाएँ"),true,v->{dialog.dismiss();armRoutineReminder(name,expected,15*60*1000L);});
+        fullButton(box,tr("Remind in 1 hour","1 घंटे में याद दिलाएँ"),false,v->{dialog.dismiss();armRoutineReminder(name,expected,60*60*1000L);});
+        fullButton(box,tr("Remind in 24 hours","24 घंटे में याद दिलाएँ"),false,v->{dialog.dismiss();armRoutineReminder(name,expected,24*60*60*1000L);});
+        fullButton(box,tr("Remind in 30 minutes","30 मिनट में याद दिलाएँ"),false,v->{dialog.dismiss();armRoutineReminder(name,expected,30*60*1000L);});
+        fullButton(box,tr("Remind in 2 hours","2 घंटे में याद दिलाएँ"),false,v->{dialog.dismiss();armRoutineReminder(name,expected,2*60*60*1000L);});
+        fullButton(box,tr("Remind in 4 hours","4 घंटे में याद दिलाएँ"),false,v->{dialog.dismiss();armRoutineReminder(name,expected,4*60*60*1000L);});
         dialog.show();
     }
     private void armRoutineReminder(String name,String expected,long delay){
@@ -932,12 +956,21 @@ public class MainActivity extends Activity {
             Toast.makeText(this,tr("Enable Phonei reminder notifications in Android settings first.","पहले Android सेटिंग्स में Phonei रिमाइंडर नोटिफिकेशन चालू करें।"),Toast.LENGTH_LONG).show();return;
         }
         long now=System.currentTimeMillis();
-        RoutineReminder next=store.armReminder(name,expected,now+delay,now,true);
+        LocalStore.ReminderArm result=store.armReminder(name,expected,now+delay,now,true);
+        RoutineReminder next=result.reminder;
         boolean scheduled=next!=null&&AndroidRoutineReminder.schedule(this,next);
         if(!scheduled&&next!=null)store.cancelReminder(next);
         displayPage(page);
-        Toast.makeText(this,scheduled?tr("Reminder requested. Android may deliver late.","रिमाइंडर का अनुरोध किया। Android देर कर सकता है।"):
-            tr("Could not schedule reminder. Review the saved status.","रिमाइंडर सेट नहीं हुआ। सहेजी स्थिति देखें।"),Toast.LENGTH_LONG).show();
+        String message;
+        if(scheduled)message=tr("Reminder requested. Android may deliver late.","रिमाइंडर का अनुरोध किया। Android देर कर सकता है।");
+        else if(result.decision==RoutineReminderBook.Decision.OVERLAP)
+            message=tr("Another reminder has a nearby time. Choose a different time.","दूसरे रिमाइंडर का समय पास है। अलग समय चुनें।");
+        else if(result.decision==RoutineReminderBook.Decision.LIMIT)
+            message=tr("Reminder limit reached. Cancel or forget old reminders.","रिमाइंडर सीमा पूरी। पुराने रिमाइंडर रद्द या हटाएँ।");
+        else if(result.decision==RoutineReminderBook.Decision.STALE)
+            message=tr("Reminder changed. Open it again.","रिमाइंडर बदला है। फिर खोलें।");
+        else message=tr("Could not schedule reminder. Review the saved status.","रिमाइंडर सेट नहीं हुआ। सहेजी स्थिति देखें।");
+        Toast.makeText(this,message,Toast.LENGTH_LONG).show();
     }
     private void manageRouteDialog(String name){
         activeDialog=dialogBuilder().setTitle(name).setItems(new String[]{

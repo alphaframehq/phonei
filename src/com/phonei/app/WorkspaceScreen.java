@@ -57,7 +57,16 @@ final class WorkspaceScreen {
                 a.fullButton(a.content,a.tr("Teach a command","कमांड सिखाएँ"),true,v->a.teachDialog());
                 ScreenWidgets.group(a,a.content,a.tr("Your offline routines","आपकी ऑफ़लाइन रूटीन"));
                 Map<String,String> routes=a.store.routes();
-                LocalStore.SavedReminder savedReminder=a.store.savedReminder();
+                Map<String,RoutineReminder> reminders=a.store.savedReminders();
+                if(reminders==null){
+                    a.label(a.content,a.tr("Reminder data unavailable. No reminders will be delivered.","रिमाइंडर डेटा उपलब्ध नहीं। कोई रिमाइंडर नहीं भेजा जाएगा।"),14,a.muted);
+                    a.fullButton(a.content,a.tr("Reset invalid reminder data","खराब रिमाइंडर डेटा मिटाएँ"),false,v->a.resetInvalidReminderDialog());
+                }else{
+                    int active=0;
+                    for(RoutineReminder reminder:reminders.values())if(reminder.state==RoutineReminder.State.ARMED||reminder.state==RoutineReminder.State.CLAIMED)active++;
+                    a.label(a.content,a.tr("Reminder slots: ","रिमाइंडर स्थान: ")+active+" / "+RoutineReminderBook.MAX_ACTIVE,13,a.muted);
+                    a.gap(a.content,8);
+                }
                 if(routes.isEmpty()){
                     a.label(a.content,a.tr("No saved routines yet. Teach a phrase such as “Focus mode” for supported steps.","अभी कोई रूटीन नहीं। समर्थित चरणों के लिए “Focus mode” जैसा वाक्य सिखाएँ।"),15,a.muted);
                     a.gap(a.content,14);
@@ -77,13 +86,22 @@ final class WorkspaceScreen {
                         TextView detail=a.txt(targets[i].trim(),14,a.fg);detail.setPaddingRelative(a.dp(10),0,0,0);step.addView(detail,new LinearLayout.LayoutParams(0,-2,1));routine.addView(step);
                     }
                     a.gap(routine,14);
-                    a.fullButton(routine,a.tr("Review routine","रूटीन देखें"),true,v->a.prepareDraft(name));
+                    String reviewTitle=a.tr("Review routine","रूटीन देखें");
+                    android.widget.Button review=a.button(reviewTitle,true,v->a.prepareDraft(name));
+                    review.setContentDescription(reviewTitle+", "+name);
+                    routine.addView(review,new LinearLayout.LayoutParams(-1,-2));a.gap(routine,8);
                     a.fullButton(routine,a.tr("Edit steps","चरण बदलें"),false,v->a.editRouteDialog(name));
-                    if(savedReminder!=null&&savedReminder.name.equals(name)){
+                    RoutineReminder reminder=reminders==null?null:reminders.get(name);
+                    if(reminder!=null){
                         a.gap(routine,6);
-                        a.label(routine,a.reminderStatus(savedReminder.reminder),13,a.muted);
+                        a.label(routine,a.reminderStatus(reminder),13,a.muted);
                     }
-                    a.fullButton(routine,a.tr("Routine reminder","रूटीन रिमाइंडर"),false,v->a.showRoutineReminder(name));
+                    if(reminders!=null){
+                        String reminderTitle=a.tr("Routine reminder","रूटीन रिमाइंडर");
+                        android.widget.Button control=a.button(reminderTitle,false,v->a.showRoutineReminder(name));
+                        control.setContentDescription(reminderTitle+", "+name);
+                        routine.addView(control,new LinearLayout.LayoutParams(-1,-2));a.gap(routine,8);
+                    }
                     a.content.addView(routine);a.gap(a.content,12);
                 }
                 a.fullButton(a.content,a.tr("Manage learned routes","सीखी रूटीन प्रबंधित करें"),false,v->a.go("actions"));
