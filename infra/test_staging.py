@@ -48,6 +48,10 @@ class BundleTest(unittest.TestCase):
             self.assertEqual(set(tar.getnames()),set(PROFILES["staging-full"])|{MANIFEST})
             self.assertEqual(tar.extractfile("backend/server.py").read(),b"synthetic backend/server.py")
             self.assertNotIn(".env",tar.getnames())
+            self.assertIn("backend/admin/transport.py",tar.getnames())
+            self.assertEqual(tar.extractfile("backend/admin/transport.py").read(),
+                             b"synthetic backend/admin/transport.py")
+            self.assertNotIn("backend/admin/transport.py",PROFILES["gateway-only"])
         self.assertEqual(verify(first,self.commit,"staging-full",a["sha256"]),a)
         with self.assertRaises(ValueError):verify(first,self.commit,"staging-full","0"*64)
         with self.assertRaises(ValueError):verify(first,self.commit,"gateway-only")
