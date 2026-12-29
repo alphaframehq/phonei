@@ -303,6 +303,25 @@ References: [OWASP agent tool misuse](https://genai.owasp.org/agentic-applicatio
 [OWASP agent identity/privilege abuse](https://genai.owasp.org/agentic-applications-2026/asi03-identity-and-privilege-abuse/),
 [NIST session/re-authentication guidance](https://pages.nist.gov/800-63-4/sp800-63b/session/).
 
+## Machine-readable API contract
+
+The existing gateway endpoints are specified in [openapi.json](openapi.json)
+(OpenAPI 3.1, no new runtime routes). It distinguishes shared staging bearer,
+installation bearer and invitation-only activation, documents actual request/
+serialized-response byte caps, generic errors, fixed localization catalog,
+status with no quota charge and disabled-by-default activation. The only
+credential-valued response field is the newly issued bearer returned once on
+successful activation. No provider secret, internal/admin endpoint, raw token
+example or user conversation storage is part of the contract.
+
+Run `cd backend && python3 -m unittest -v test_openapi_contract` for the
+dependency-free contract checks. They compare the declared routes, language
+allowlists and limits to source constants and exercise loopback success/error
+responses with fake providers and disposable session storage. This is a
+targeted schema/implementation regression, **not** a full OpenAPI conformance
+certification or live HTTPS/provider test. Preserve compatibility or version
+breaking changes explicitly when extending the API.
+
 ## Provider protocol profiles (explicit operator choice)
 
 All model slots use the same approved HTTPS provider base (include the API

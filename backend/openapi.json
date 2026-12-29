@@ -1,0 +1,1213 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Phonei gateway API",
+    "version": "0.3-staging",
+    "description": "Versioned private-staging contract for the existing gateway routes. Runtime host is selected by the operator; no public deployment, public registration, admin API, direct database access, provider credentials or phone execution are exposed by this contract. Responses contain only bounded public status or approved completed text; invitation activation returns a new installation bearer once when explicitly enabled."
+  },
+  "servers": [
+    {
+      "url": "/",
+      "description": "Configured Phonei HTTPS gateway origin. Direct HTTP service binds loopback behind the approved reverse proxy."
+    }
+  ],
+  "tags": [
+    {
+      "name": "Health"
+    },
+    {
+      "name": "AI"
+    },
+    {
+      "name": "Session"
+    }
+  ],
+  "paths": {
+    "/healthz": {
+      "get": {
+        "operationId": "healthz",
+        "summary": "Minimal public liveness",
+        "description": "Liveness only. It does not probe external providers, validate credentials or guarantee service readiness.",
+        "tags": [
+          "Health"
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Gateway process running.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/ai/respond": {
+      "post": {
+        "operationId": "respond",
+        "summary": "Generate a completed text response",
+        "description": "Sends the approved text for response generation. Requires the matching bearer for the configured mode. Send JSON with Content-Length; maximum request body 16,384 bytes. The current Android client sends UTF-8. Client review/consent precedes a cloud call; the gateway privacy guard is conservative and not comprehensive DLP. No phone action is executed.",
+        "tags": [
+          "AI"
+        ],
+        "security": [
+          {
+            "StagingBearer": []
+          },
+          {
+            "InstallationBearer": []
+          }
+        ],
+        "x-phonei-max-request-body-bytes": 16384,
+        "x-phonei-max-response-body-bytes": 65536,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AIRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "One completed text result with the same request ID. Serialized UTF-8 JSON response is at most 65,536 bytes.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AIResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid JSON, request fields/content, language, request ID, incomplete body, or conservative sensitive-text rejection; no inference or quota reservation.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Access denied: invalid, missing, expired or revoked credential for the configured gateway mode.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Duplicate reservation for this request ID in the current UTC quota day; do not silently replay with a new ID.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Content-Length must be positive and no greater than 16,384 bytes.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Expected application/json and Content-Length; transfer encoding is not accepted.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Daily quota or in-flight concurrency limit reached; no provider call for this attempt.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Provider unavailable, refused, returned incomplete or invalid output. Raw upstream body is not returned.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Session storage unavailable or provider temporarily rate-limited; do not infer that the request was never sent.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Provider timed out; the reservation remains counted; no automatic paid retry or fallback.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/ai/route": {
+      "post": {
+        "operationId": "route",
+        "summary": "Generate a plain-text intent-routing suggestion",
+        "description": "Describes a supported next step in text. Does not execute anything. Requires the matching bearer for the configured mode. Send JSON with Content-Length; maximum request body 16,384 bytes. The current Android client sends UTF-8. Client review/consent precedes a cloud call; the gateway privacy guard is conservative and not comprehensive DLP. No phone action is executed.",
+        "tags": [
+          "AI"
+        ],
+        "security": [
+          {
+            "StagingBearer": []
+          },
+          {
+            "InstallationBearer": []
+          }
+        ],
+        "x-phonei-max-request-body-bytes": 16384,
+        "x-phonei-max-response-body-bytes": 65536,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AIRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "One completed text result with the same request ID. Serialized UTF-8 JSON response is at most 65,536 bytes.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AIResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid JSON, request fields/content, language, request ID, incomplete body, or conservative sensitive-text rejection; no inference or quota reservation.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Access denied: invalid, missing, expired or revoked credential for the configured gateway mode.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Duplicate reservation for this request ID in the current UTC quota day; do not silently replay with a new ID.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Content-Length must be positive and no greater than 16,384 bytes.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Expected application/json and Content-Length; transfer encoding is not accepted.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Daily quota or in-flight concurrency limit reached; no provider call for this attempt.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Provider unavailable, refused, returned incomplete or invalid output. Raw upstream body is not returned.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Session storage unavailable or provider temporarily rate-limited; do not infer that the request was never sent.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Provider timed out; the reservation remains counted; no automatic paid retry or fallback.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/ai/analyze": {
+      "post": {
+        "operationId": "analyze",
+        "summary": "Analyze approved text",
+        "description": "Analyzes only approved context. Supplied excerpts are untrusted. Requires the matching bearer for the configured mode. Send JSON with Content-Length; maximum request body 16,384 bytes. The current Android client sends UTF-8. Client review/consent precedes a cloud call; the gateway privacy guard is conservative and not comprehensive DLP. No phone action is executed.",
+        "tags": [
+          "AI"
+        ],
+        "security": [
+          {
+            "StagingBearer": []
+          },
+          {
+            "InstallationBearer": []
+          }
+        ],
+        "x-phonei-max-request-body-bytes": 16384,
+        "x-phonei-max-response-body-bytes": 65536,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AIRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "One completed text result with the same request ID. Serialized UTF-8 JSON response is at most 65,536 bytes.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AIResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid JSON, request fields/content, language, request ID, incomplete body, or conservative sensitive-text rejection; no inference or quota reservation.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Access denied: invalid, missing, expired or revoked credential for the configured gateway mode.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Duplicate reservation for this request ID in the current UTC quota day; do not silently replay with a new ID.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Content-Length must be positive and no greater than 16,384 bytes.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Expected application/json and Content-Length; transfer encoding is not accepted.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Daily quota or in-flight concurrency limit reached; no provider call for this attempt.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Provider unavailable, refused, returned incomplete or invalid output. Raw upstream body is not returned.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Session storage unavailable or provider temporarily rate-limited; do not infer that the request was never sent.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Provider timed out; the reservation remains counted; no automatic paid retry or fallback.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/ai/localize": {
+      "post": {
+        "operationId": "localize",
+        "summary": "Translate a fixed public catalog chunk",
+        "description": "Only the exact deployed catalog version and known chunk may be submitted, for a downloadable language. The response text is itself a JSON object encoded as a string; keys exactly match that fixed chunk. No arbitrary prompt or personal data is allowed through this route. Requires the matching bearer for the configured mode. Send JSON with Content-Length; maximum request body 16,384 bytes. The current Android client sends UTF-8. Client review/consent precedes a cloud call; the gateway privacy guard is conservative and not comprehensive DLP. No phone action is executed.",
+        "tags": [
+          "AI"
+        ],
+        "security": [
+          {
+            "StagingBearer": []
+          },
+          {
+            "InstallationBearer": []
+          }
+        ],
+        "x-phonei-max-request-body-bytes": 16384,
+        "x-phonei-max-response-body-bytes": 65536,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LocalizeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "One completed text result with the same request ID. Serialized UTF-8 JSON response is at most 65,536 bytes.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocalizeResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid JSON, request fields/content, language, request ID, incomplete body, or conservative sensitive-text rejection; no inference or quota reservation.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Access denied: invalid, missing, expired or revoked credential for the configured gateway mode.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Duplicate reservation for this request ID in the current UTC quota day; do not silently replay with a new ID.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Content-Length must be positive and no greater than 16,384 bytes.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Expected application/json and Content-Length; transfer encoding is not accepted.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Daily quota or in-flight concurrency limit reached; no provider call for this attempt.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Provider unavailable, refused, returned incomplete or invalid output. Raw upstream body is not returned.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Session storage unavailable or provider temporarily rate-limited; do not infer that the request was never sent.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Provider timed out; the reservation remains counted; no automatic paid retry or fallback.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/session/status": {
+      "get": {
+        "operationId": "sessionStatus",
+        "summary": "Read the current installation status and quota",
+        "description": "Only a valid current installation bearer in session mode succeeds. No inference or quota reservation. Remaining calls is the nonnegative lower of global and installation daily allowance, a snapshot rather than an admission guarantee. No installation ID, bearer, digest or other user metadata is returned.",
+        "tags": [
+          "Session"
+        ],
+        "security": [
+          {
+            "InstallationBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Read-only current status.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Generic access denied: missing, malformed, duplicate authorization, invalid, expired, revoked or shared staging credential.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Session storage unavailable.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/session/activate": {
+      "post": {
+        "operationId": "activateInvitation",
+        "summary": "Redeem a one-time private-staging invitation (opt-in only)",
+        "description": "Route is disabled by default and not public signup. Explicit operator opt-in in revocable installation mode and restricted gateway access are required. Do not send Authorization. Send only a UTF-8 JSON invitation, with Content-Length and no transfer encoding, maximum body 1,024 bytes. Every completed activation attempt counts toward the durable rolling global limit. Successful response shows a freshly issued installation bearer once; if response is lost, seek a new operator-approved invitation, never automatically retry. No provider or inference quota is involved.",
+        "tags": [
+          "Session"
+        ],
+        "security": [],
+        "x-phonei-enabled-by-default": false,
+        "x-phonei-max-request-body-bytes": 1024,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActivationRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Invitation consumed and session issued atomically; new access token appears only in this response.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivationResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Generic activation denied: malformed body, supplied Authorization, invalid, expired, revoked or already redeemed invitation.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Route disabled.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Global rolling activation attempt ceiling reached; no session issued.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Activation storage unavailable.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "StagingBearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "opaque",
+        "description": "Private shared staging access token, accepted only in shared staging mode. This is not a provider API key."
+      },
+      "InstallationBearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "opaque",
+        "description": "Current expiring revocable installation access token, accepted only in session mode. Never include it in URL, example, log, or other response."
+      }
+    },
+    "headers": {
+      "NoStore": {
+        "description": "Gateway JSON responses are not cacheable.",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "const": "no-store"
+        }
+      }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Safe error message; no raw credential, provider response or stack trace."
+          }
+        }
+      },
+      "Health": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "service",
+          "status"
+        ],
+        "properties": {
+          "service": {
+            "type": "string",
+            "const": "phonei"
+          },
+          "status": {
+            "type": "string",
+            "const": "running"
+          }
+        }
+      },
+      "AIRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "text",
+          "language",
+          "request_id"
+        ],
+        "properties": {
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000,
+            "description": "Nonblank approved text, at most 2,000 Unicode code points. Selected sensitive labels, numeric patterns and unsafe controls are rejected before inference."
+          },
+          "language": {
+            "type": "string",
+            "enum": [
+              "Auto",
+              "English",
+              "Hindi",
+              "Hinglish",
+              "bn",
+              "mr",
+              "gu",
+              "ta",
+              "te",
+              "kn",
+              "ml",
+              "pa",
+              "ur",
+              "or",
+              "as",
+              "es",
+              "fr",
+              "de",
+              "pt",
+              "ar",
+              "id",
+              "ja"
+            ]
+          },
+          "request_id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "description": "Canonical lowercase UUID. Reusing an admitted ID within the UTC quota day is rejected."
+          }
+        }
+      },
+      "LocalizeRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "text",
+          "language",
+          "request_id"
+        ],
+        "properties": {
+          "text": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{16}:[0-9]{1,2}$",
+            "description": "Exact deployed catalog version and known chunk index; version/chunk membership validated on gateway."
+          },
+          "language": {
+            "type": "string",
+            "enum": [
+              "bn",
+              "mr",
+              "gu",
+              "ta",
+              "te",
+              "kn",
+              "ml",
+              "pa",
+              "ur",
+              "or",
+              "as",
+              "es",
+              "fr",
+              "de",
+              "pt",
+              "ar",
+              "id",
+              "ja"
+            ]
+          },
+          "request_id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "description": "Canonical lowercase UUID. Reusing an admitted ID within the UTC quota day is rejected."
+          }
+        }
+      },
+      "AIResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "request_id",
+          "text"
+        ],
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "description": "Canonical lowercase UUID. Reusing an admitted ID within the UTC quota day is rejected."
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 12000,
+            "description": "Nonblank completed plain text; not executable actions."
+          }
+        }
+      },
+      "LocalizeResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "request_id",
+          "text"
+        ],
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "description": "Canonical lowercase UUID. Reusing an admitted ID within the UTC quota day is rejected."
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32000,
+            "description": "JSON string encoding validated public UI translations with exact catalog keys."
+          }
+        }
+      },
+      "SessionStatus": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "status",
+          "expires_at",
+          "remaining_calls",
+          "quota_resets_at"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "active"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "Z$",
+            "description": "UTC timestamp."
+          },
+          "remaining_calls": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "quota_resets_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "Z$",
+            "description": "UTC timestamp."
+          }
+        }
+      },
+      "ActivationRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "invitation"
+        ],
+        "properties": {
+          "invitation": {
+            "type": "string",
+            "pattern": "^pi1_[A-Za-z0-9_-]{43}$",
+            "writeOnly": true,
+            "description": "Fresh operator-issued one-time invitation; never log, embed in URLs or include an example value."
+          }
+        }
+      },
+      "ActivationResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "access_token",
+          "expires_at"
+        ],
+        "properties": {
+          "access_token": {
+            "type": "string",
+            "pattern": "^ps1_[A-Za-z0-9_-]{43}$",
+            "readOnly": true,
+            "description": "New installation bearer shown only on successful one-time activation; never returned again from status or other endpoints."
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "Z$",
+            "description": "UTC timestamp."
+          }
+        }
+      }
+    }
+  }
+}
