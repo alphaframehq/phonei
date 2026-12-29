@@ -17,6 +17,8 @@ import android.os.ParcelFileDescriptor;
 import android.os.SystemClock;
 import android.speech.SpeechRecognizer;
 import android.view.accessibility.AccessibilityNodeInfo;
+import android.view.InputDevice;
+import android.view.MotionEvent;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.util.Locale;
@@ -81,7 +83,7 @@ public final class PhoneiUxSmoke extends Instrumentation {
         checkpoint("home","Send ↑",false);
         tapReachable("Control my phone");await("Quick controls");
         checkpoint("device","Quick controls",false);
-        requireReachable("Calculator");checkpoint("device-tools","Calculator",false);
+        checkpoint("device-tools","Calculator",false);
         backHome();
 
         tapReachable("Research anything");await("Prepare search");
@@ -313,6 +315,46 @@ public final class PhoneiUxSmoke extends Instrumentation {
         }
         await(label);
     }
+    /** A grouped accessibility node can be visible while only a sliver of its card is on screen. */
+    private void requireReadableTarget(String label){
+        requireReachable(label);
+        for(int attempt=0;attempt<8;attempt++){
+            waitPackage(APP);
+            AccessibilityNodeInfo current=root(),target=clickableAncestor(find(current,label));
+            if(target==null){requireReachable(label);continue;}
+            AccessibilityNodeInfo container=scrollable(current);
+            Rect viewport=new Rect(),bounds=new Rect();
+            (container==null?current:container).getBoundsInScreen(viewport);
+            target.getBoundsInScreen(bounds);
+            float density=getTargetContext().getResources().getDisplayMetrics().density;
+            int margin=Math.max(2,Math.round(2*density)),min=Math.round(48*density);
+            if(bounds.width()>=min&&bounds.height()>=min&&bounds.left>=viewport.left&&bounds.right<=viewport.right
+                &&bounds.top>=viewport.top+margin&&bounds.bottom<=viewport.bottom-margin)return;
+            if(container==null||viewport.height()<min)break;
+            // Small real scroll, rather than a whole-page jump, to settle the complete card on-screen.
+            nudgeScroll(viewport,bounds.centerY()>viewport.centerY());
+        }
+        throw new AssertionError("Checkpoint could not expose complete actionable control "+label);
+    }
+    private void nudgeScroll(Rect viewport,boolean forward){
+        float x=viewport.exactCenterX(),start=viewport.top+viewport.height()*(forward?.70f:.30f);
+        float end=viewport.top+viewport.height()*(forward?.37f:.63f);
+        long down=SystemClock.uptimeMillis();
+        injectSwipeEvent(down,MotionEvent.ACTION_DOWN,x,start);
+        for(int i=1;i<=8;i++){
+            SystemClock.sleep(35);
+            injectSwipeEvent(down,MotionEvent.ACTION_MOVE,x,start+(end-start)*i/8f);
+        }
+        SystemClock.sleep(120); // finish at rest, reducing an accidental fling
+        injectSwipeEvent(down,MotionEvent.ACTION_UP,x,end);
+        SystemClock.sleep(350);
+    }
+    private void injectSwipeEvent(long down,int action,float x,float y){
+        MotionEvent event=MotionEvent.obtain(down,SystemClock.uptimeMillis(),action,x,y,0);
+        event.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+        try{if(!ui.injectInputEvent(event,true))throw new AssertionError("QA scroll gesture rejected");}
+        finally{event.recycle();}
+    }
     private void tapReachable(String label){requireReachable(label);tap(label);}
     private void targetBounds(String label) throws Exception{
         AccessibilityNodeInfo action=clickableAncestor(await(label));
@@ -346,7 +388,8 @@ public final class PhoneiUxSmoke extends Instrumentation {
         // No arbitrary foreground windows, messages, or files enter the artifact.
         try{ui.waitForIdle(300,2500);}catch(TimeoutException ignored){}
         if(permission)waitPermissionController();else waitPackage(APP);
-        if(label!=null)await(label);
+        if("device-tools".equals(name))requireReadableTarget(label);
+        else if(label!=null)await(label);
         if(permission?!packageName().contains("permissioncontroller"):!APP.equals(packageName()))
             throw new AssertionError("Foreground changed before screenshot");
         String path=DIR+"/"+profile+"-"+name+".png";
