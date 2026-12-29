@@ -10,7 +10,7 @@ import java.util.concurrent.*;
 import javax.net.ssl.HttpsURLConnection;
 
 final class CloudClient implements AutoCloseable {
-    interface Reply { void done(String text, boolean ok); }
+    interface Reply { void done(String text, boolean ok, int httpStatus); }
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     private final Handler main=new Handler(Looper.getMainLooper());
     private volatile HttpsURLConnection active;
@@ -23,7 +23,7 @@ final class CloudClient implements AutoCloseable {
         final int id=++generation;
         job=worker.submit(()->{
             HttpsURLConnection connection=null;
-            String result; boolean ok=false;
+            String result; boolean ok=false; int status=-1;
             try{
                 if(!validEndpoint(base))throw new IOException("Invalid server");
                 if(!operation.matches("route|analyze|respond|localize"))throw new IOException("Invalid operation");
@@ -44,7 +44,7 @@ final class CloudClient implements AutoCloseable {
                 byte[] payload=body.toString().getBytes(StandardCharsets.UTF_8);
                 connection.setFixedLengthStreamingMode(payload.length);
                 try(OutputStream out=connection.getOutputStream()){out.write(payload);}
-                int status=connection.getResponseCode();
+                status=connection.getResponseCode();
                 if(status==200){
                     String response=readLimited(connection.getInputStream(),65536);
                     JSONObject object=new JSONObject(response);
@@ -52,7 +52,7 @@ final class CloudClient implements AutoCloseable {
                     result=object.optString("text","");
                     if(result.trim().isEmpty())throw new IOException("Empty response");
                     ok=true;
-                }else if(status==401) result="Server access was rejected. Check your development connection.";
+                }else if(status==401) result="Installation token rejected. Check AI settings.";
                 else if(status==429) result="AI usage limit reached. Try again later.";
                 else result="Cloud AI unavailable (HTTP "+status+"). Local commands still work.";
             }catch(Exception e){result="Cloud AI unavailable. Check the connection or use a local command.";}
@@ -60,8 +60,8 @@ final class CloudClient implements AutoCloseable {
                 if(connection!=null)connection.disconnect();
                 if(active==connection)active=null;
             }
-            final String value=result; final boolean success=ok;
-            main.post(()->{if(id==generation)callback.done(value,success);});
+            final String value=result; final boolean success=ok; final int responseStatus=status;
+            main.post(()->{if(id==generation)callback.done(value,success,responseStatus);});
         });
     }
     private static String readLimited(InputStream in,int max)throws IOException{

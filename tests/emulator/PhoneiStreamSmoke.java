@@ -68,14 +68,36 @@ public final class PhoneiStreamSmoke extends Instrumentation {
             if(!prefs.edit().putString("language","English").putString("theme","System").putString("mode","Cloud")
                 .putBoolean("historyEnabled",true).putBoolean("tts",false).commit())throw new AssertionError("Fixture setup failed");
             stage="fixture ready";expectState(0,false,false,false);
-            stage="real gateway setup";launch();await("Send ↑");tap("Connect AI");await("AI & offline");
-            tapReachable("Connect Phonei server");await("Development server");
-            set(awaitField("https://ai.example.com"),origin);
-            set(awaitField("Development access token"),token);
-            tap("Save");await("AI session configured");
-            tapReachable("Test live gateway replies");
-            if(!await("Test live gateway replies").isChecked())throw new AssertionError("Real stream toggle not enabled");
-            tapReachable("Return to chat");await("Send ↑");
+            stage="gateway launcher";launch();await("Send ↑");
+            stage="gateway open AI";tap("Connect AI");await("AI & offline");
+            stage="gateway open credentials";tapReachable("Connect Phonei server");await("Development server");
+            stage="gateway enter endpoint";set(awaitField("https://ai.example.com"),origin);
+            // Read back only the synthetic public loopback origin; never read
+            // the password value. Exact accepted Save below proves the token.
+            long endpointDeadline=SystemClock.uptimeMillis()+2500;
+            boolean endpointExact=false;
+            while(SystemClock.uptimeMillis()<endpointDeadline){
+                AccessibilityNodeInfo f=editor(root());
+                if(f!=null&&!f.isPassword()&&f.getText()!=null&&origin.contentEquals(f.getText())){endpointExact=true;break;}
+                SystemClock.sleep(100);
+            }
+            if(!endpointExact)throw new AssertionError("Synthetic endpoint edit not retained");
+            stage="gateway enter token";AccessibilityNodeInfo password=awaitField("Development access token");
+            if(!password.isPassword())throw new AssertionError("Gateway token field is not masked");
+            set(password,token);
+            stage="gateway save credential";tap("Save");await("AI session configured");
+            if(find(root(),"Development server",false)!=null)throw new AssertionError("Credential modal did not close");
+            stage="gateway enable live toggle";tapReachable("Test live gateway replies");
+            long toggleDeadline=SystemClock.uptimeMillis()+2500;boolean checked=false;
+            while(SystemClock.uptimeMillis()<toggleDeadline){
+                AccessibilityNodeInfo toggle=find(root(),"Test live gateway replies",false);
+                if(toggle!=null&&toggle.isCheckable()&&toggle.isChecked()){checked=true;break;}
+                SystemClock.sleep(100);
+            }
+            if(!checked)throw new AssertionError("Real stream toggle not enabled");
+            stage="gateway return chat";tapReachable("Return to chat");await("Send ↑");
+            // Configure and native toggle cannot issue AI requests.
+            expectState(0,false,false,false);
             stage="review not sent";review("Explain rainbows");tap("Cancel");await("Send ↑");
             expectState(0,false,false,false);
             stage="actual first prefix before release";int assistantBefore=fullCount();
@@ -194,8 +216,14 @@ public final class PhoneiStreamSmoke extends Instrumentation {
         if(!n.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,b))throw new AssertionError("Native edit failed");
     }
     private void tap(String label){
-        AccessibilityNodeInfo n=await(label);
-        for(;n!=null;n=n.getParent())if(n.isVisibleToUser()&&n.isEnabled()&&n.isClickable()&&n.performAction(AccessibilityNodeInfo.ACTION_CLICK))return;
+        // Re-query a real native target until ACTION_CLICK is accepted; never
+        // repeat once accepted or use coordinates guessed from an old window.
+        long until=SystemClock.uptimeMillis()+WAIT;
+        while(SystemClock.uptimeMillis()<until){
+            AccessibilityNodeInfo n=find(root(),label,false);
+            for(;n!=null;n=n.getParent())if(n.isVisibleToUser()&&n.isEnabled()&&n.isClickable()&&n.performAction(AccessibilityNodeInfo.ACTION_CLICK))return;
+            SystemClock.sleep(100);
+        }
         throw new AssertionError("Actual native click failed");
     }
     private static AccessibilityNodeInfo scroll(AccessibilityNodeInfo n){

@@ -428,9 +428,14 @@ no-fallback parameter routing. Existing nonstreaming endpoints remain unchanged.
 The gateway reserves one durable request ID/quota entry and shared in-flight
 slot, with one concurrent streaming lease per installation even across token
 rotation; no repeat spend on a duplicate or automatic replay of uncertain
-billing. Already-admitted calls are not retroactively recalled: cancel or
-bounded deadline ends a stream, while revoked/expired credentials cannot admit
-new work. No raw provider error, credential, tool or reasoning is forwarded.
+billing. Active streams independently recheck the admitted installation bearer
+before the upstream opens and at most once per second in the existing watcher.
+Revocation, rotation, expiry or unavailable authorization storage closes the
+upstream, fails closed and emits a safe cancellation if still deliverable. A
+read-only SQLite connection with a 100ms busy timeout bounds lock contention; OS file I/O stalls and
+external provider cancellation/billing are separate release gates. Already-sent
+bytes cannot be recalled, and already-admitted nonstream calls remain separate.
+The durable reservation is never refunded or replayed automatically. No raw provider error, credential, tool or reasoning is forwarded.
 A genuine provider stop plus explicit sentinel (and documented OpenRouter usage
 frame) is required for completion. The runtime validates upstream HTTPS/SSE
 status/headers, uses bounded reads/write flushes, checks cancellation/deadlines

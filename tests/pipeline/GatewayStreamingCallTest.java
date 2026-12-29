@@ -66,6 +66,7 @@ public final class GatewayStreamingCallTest {
                 String id=m.group(1);
                 if(mode==1){x.getResponseHeaders().set("Location","/never");x.sendResponseHeaders(302,-1);return;}
                 if(mode==2){x.sendResponseHeaders(429,-1);return;}
+                if(mode==10){x.sendResponseHeaders(401,-1);return;}
                 x.getResponseHeaders().set("Content-Type",mode==3?"application/json":"application/x-ndjson; charset=utf-8");
                 x.getResponseHeaders().set("Cache-Control","no-store");
                 if(mode==4)x.getResponseHeaders().set("Content-Encoding","gzip");
@@ -146,13 +147,20 @@ public final class GatewayStreamingCallTest {
             ConversationReplyUiTest.FakeSink fixed=new ConversationReplyUiTest.FakeSink();
             begin(replies,conversation,fixture,fixed);owner.until(()->fixed.commits!=0);
             check(fixed.finalText.equals("first A"),"complete fixed-length entity accepted");
+            fixture.phase.set(10);
+            GatewayStreamingCall unauthorized=new GatewayStreamingCall(fixture.origin(),"fixture_only_123","synthetic \"quoted\"","Hindi",fixture::open);
+            ConversationReplyUiTest.FakeSink rejected=new ConversationReplyUiTest.FakeSink();
+            check(replies.begin(conversation,UUID.randomUUID(),unauthorized,rejected).status==
+                ConversationChunkQueue.AdmissionStatus.STARTED,"401 review admitted once");
+            owner.until(()->rejected.error!=null);
+            check(unauthorized.authenticationRejected()&&rejected.provisionalCalls==0&&rejected.commits==0,"401 typed rejection before text, no fallback");
             fixture.phase.set(7);
             ConversationReplyUiTest.FakeSink truncated=new ConversationReplyUiTest.FakeSink();
             begin(replies,conversation,fixture,truncated);owner.until(()->"first A".equals(truncated.provisional));
             fixture.server.stop(0); // Force the transport to close before the declared entity completes.
             owner.until(()->truncated.error!=null);
             check(truncated.error==ConversationChunkQueue.Failure.INCOMPLETE&&truncated.commits==0,"declared fixed entity truncation rejected");
-            check(fixture.requests.get()==10,"one server request per user review, no replay");
+            check(fixture.requests.get()==11,"one server request per user review, no replay");
             check(fixture.error.get()==null,"fixture finished without assertion/IO error");
             replies.close();
         }

@@ -28,6 +28,8 @@ final class GatewayStreamingCall implements ConversationReplyUi.Source {
     interface Connector { HttpsURLConnection open(URL url)throws IOException; }
     private final String origin,language,prompt;
     private volatile String bearer;
+    private volatile boolean authenticationRejected;
+    boolean authenticationRejected(){return authenticationRejected;}
     private final Connector connector;
     private final GatewayNdjsonIngress.Capacity control=new GatewayNdjsonIngress.Capacity();
     private final AtomicReference<HttpsURLConnection> connection=new AtomicReference<>();
@@ -86,6 +88,7 @@ final class GatewayStreamingCall implements ConversationReplyUi.Source {
             if(control.cancelled()||!q.current(ticket))return;
             int status=c.getResponseCode();
             if(status!=200){
+                authenticationRejected=status==401;
                 fail(q,ticket,signal,status==429?ConversationChunkQueue.Failure.RATE_LIMIT:ConversationChunkQueue.Failure.UNAVAILABLE);
                 return;
             }

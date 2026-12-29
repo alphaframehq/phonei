@@ -146,3 +146,23 @@ exact debug package and QEMU; no real phone actions, external provider,
 notification delivery or alarm scheduling. Capability blocked, missing marker,
 crash or failed phase is not a pass. Physical microphone accuracy, battery,
 real lock-screen wake and reminder delivery remain separate.
+
+## Reviewed reply mode and active revocation
+The release streaming gate is still hard-disabled; explicit development fixture
+streaming remains restricted to the exact debug package identity. A reviewed
+reply captures origin/revision/operation/language/protocol; changes or credential
+rejection do not retry, downgrade, or send another provider request automatically.
+Read-only configured metadata is not live-provider health evidence. Active
+admitted streams periodically verify authorization in bounded read-only storage;
+revocation/rotation/expiry or storage failure closes the stream without refund
+or retry. These are synthetic and local TLS checks, not production deployment.
+
+Exact run 52613933164 diagnosed the installed stream failure at real gateway
+setup, before proving actual provider output. The new fixture distinguishes
+launcher, AI page, credential dialog, synthetic endpoint, masked token entry,
+Save, actual checked toggle and return to Chat, requires zero AI calls before
+review, and logs only fixed stage codes. The same run exposed a separate
+transcript visibility regression after IME layout changes: latest shared
+analysis-only/cancel message body was not visible on some newer emulators.
+Do not count as a pass until native follow-scroll and actual responsive gates
+are independently verified.

@@ -3,6 +3,7 @@ package com.phonei.app;
 import android.app.*;
 import android.content.*;
 import android.content.pm.PackageManager;
+import android.content.pm.ApplicationInfo;
 import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -588,7 +589,9 @@ public class MainActivity extends Activity {
             +"\nPOST "+safeOrigin+"/v1/ai/respond\nGET "+safeOrigin+"/v1/session/status\n"+observation
             +(gatewayExpiry==null?"":"\n"+tr("Expires (UTC): ","समाप्ति (UTC): ")+gatewayExpiry)
             +"\n"+tr("Generation test not recorded","जनरेशन परीक्षण दर्ज नहीं है")
-            +"\n"+gatewayCapabilityLabel();
+            +"\n"+gatewayCapabilityLabel()
+            +(!GatewayReplyReview.RELEASE_STREAMING_APPROVED&&!DevProviderDialog.allowed(this)
+                ?"\n"+tr("Production live replies not enabled","प्रोडक्शन लाइव उत्तर चालू नहीं हैं"):"");
     }
     private String gatewayCapabilityLabel(){
         switch(gatewayCapabilities.observation(store.str("server",""),gatewayRevision,SystemClock.elapsedRealtime())){
@@ -941,19 +944,23 @@ public class MainActivity extends Activity {
             activeDialog.show();return;
         }
         final String server=GatewaySession.originOf(store.str("server",""));
-        final long reviewedGateway=gatewayRevision;
-        final boolean reviewedStream=reviewedStreamingMode(role);
-        if(ready!=RequestRouter.CloudState.READY_GATEWAY||server==null)return;
+        final GatewayReplyReview review=GatewayReplyReview.create(server,gatewayRevision,role,replyLanguage(),
+            ready==RequestRouter.CloudState.READY_GATEWAY,gatewayCapabilities,SystemClock.elapsedRealtime(),
+            getPackageName(),debuggableBuild(),store.bool("gatewayStreamQa",false),GatewayReplyReview.RELEASE_STREAMING_APPROVED);
+        if(review==null){
+            append("assistant",tr("Review the AI connection. Nothing was sent.","AI कनेक्शन की समीक्षा करें। कुछ नहीं भेजा गया।"));return;
+        }
         String source = sourceHost.isEmpty() ? "" : tr("Source shown on this phone","इस फ़ोन पर दिखाया गया स्रोत") + " · " + sourceHost + "\n\n";
         activeDialog=dialogBuilder().setTitle(safety("Send to cloud AI?","क्लाउड AI को भेजें?"))
             .setMessage(source + safety("The server may use an external AI provider. Review the text to send and the server address.",
                 "सर्वर बाहरी AI प्रदाता का इस्तेमाल कर सकता है। भेजा जाने वाला टेक्स्ट और सर्वर का पता देखें।")
                 + "\n\n" + tr("Text to send","भेजने वाला टेक्स्ट") + "\n" + prompt
-                + "\n\n" + tr("AI server","AI सर्वर") + "\n" + (reviewedStream?server+GatewayStreamingCall.PATH:server)
+                + "\n\n" + tr("AI server","AI सर्वर") + "\n" + server+(review.streaming()?GatewayStreamingCall.PATH:"/v1/ai/"+review.operation)
+                + "\n" + tr("Reply language: ","उत्तर की भाषा: ")+review.language
                 + "\n\n" + gatewayCapabilityLabel()
-                + (reviewedStream?"\n"+tr("Development streaming test. No automatic fallback.","डेवलपमेंट स्ट्रीमिंग परीक्षण। स्वतः फ़ॉलबैक नहीं।"):""))
+                + "\n" + reviewedReplyModeLabel(review))
             .setNegativeButton(tr("Cancel","रद्द"),(d,w)->append("assistant",tr("Not sent.","नहीं भेजा गया।")))
-            .setPositiveButton(safety("Send once","एक बार भेजें"),(d,w)->{if(activeDialog==d){activeDialog=null;askCloud(server,prompt,role,reviewedGateway,reviewedStream);}}).create();
+            .setPositiveButton(safety("Send once","एक बार भेजें"),(d,w)->{if(activeDialog==d){activeDialog=null;askCloud(review,prompt);}}).create();
         activeDialog.show();
     }
     void askDevProvider(DevProviderSession.Review review,String prompt,String role){
@@ -974,28 +981,41 @@ public class MainActivity extends Activity {
         if(!started){activeCloud=false;send.setText(tr("Send ↑","भेजें ↑"));updateState(modeStatus());
             append("assistant",safety("Development request not sent. Check the session or shorten the text.","डेवलपमेंट अनुरोध नहीं भेजा गया। सेशन या टेक्स्ट की लंबाई जाँचें।"));}
     }
-    void askCloud(String server,String prompt,String role,long reviewedGateway,boolean reviewedStream){
-        if(!routineForeground()||!Command.safeCloudCandidate(prompt)||containsActiveSecret(prompt)
-            ||(!"respond".equals(role)&&!"analyze".equals(role)))return;
-        if(cloudState()!=RequestRouter.CloudState.READY_GATEWAY||gatewayRevision!=reviewedGateway||
-            reviewedStream!=reviewedStreamingMode(role)||!GatewaySession.sameOrigin(server,store.str("server",""))||gatewaySession.tokenFor(server).isEmpty()){
+    void askCloud(GatewayReplyReview review,String prompt){
+        if(!routineForeground()||review==null||!Command.safeCloudCandidate(prompt)||containsActiveSecret(prompt))return;
+        if(!review.canSend(store.str("server",""),gatewayRevision,replyLanguage(),
+             cloudState()==RequestRouter.CloudState.READY_GATEWAY,gatewayCapabilities,SystemClock.elapsedRealtime(),
+             getPackageName(),debuggableBuild(),store.bool("gatewayStreamQa",false),GatewayReplyReview.RELEASE_STREAMING_APPROVED)
+             ||gatewaySession.tokenFor(review.origin).isEmpty()){
             append("assistant",tr("AI session no longer configured. Nothing was sent.","AI सेशन अब सेट नहीं है। कुछ नहीं भेजा गया।"));
             return;
         }
-        if(reviewedStream){askGatewayStream(server,prompt,reviewedGateway);return;}
+        if(review.streaming()){askGatewayStream(review,prompt);return;}
+        String server=review.origin;
         activeCloud=true;send.setText(tr("Stop","रोकें"));updateState(tr("Thinking…","सोच रहा है…"));
-        cloud.ask(server,gatewaySession.tokenFor(server),role,prompt,replyLanguage(),(answer,ok)->{
+        cloud.ask(server,gatewaySession.tokenFor(server),review.operation,prompt,review.language,(answer,ok,httpStatus)->{
             activeCloud=false;
-            if(!foreground||!page.equals("home"))return;
+            if(!foreground||!page.equals("home")||gatewayRevision!=review.revision||
+                !GatewaySession.sameOrigin(server,store.str("server","")))return;
+            if(httpStatus==401)recordGatewayRejection(server,review.revision);
             send.setText(tr("Send ↑","भेजें ↑"));updateState(modeStatus());
             if(containsActiveSecret(answer)){append("assistant",tr("Private content blocked.","निजी सामग्री रोकी गई।"));return;}
             append("assistant",ok?answer:tr("Cloud AI unavailable. Check AI settings or use a local command.","क्लाउड AI उपलब्ध नहीं। AI सेटिंग्स देखें या लोकल कमांड इस्तेमाल करें।")+" ("+answer+")");
             if(ok)readAnswer(answer);
         });
     }
-    private boolean reviewedStreamingMode(String role){
-        return "respond".equals(role)&&DevProviderDialog.allowed(this)
-            &&store.bool("gatewayStreamQa",false);
+    private boolean debuggableBuild(){return (getApplicationInfo().flags&ApplicationInfo.FLAG_DEBUGGABLE)!=0;}
+    private String reviewedReplyModeLabel(GatewayReplyReview review){
+        switch(review.mode){
+            case DEVELOPMENT_STREAM:return tr("Development streaming test. No automatic fallback.","डेवलपमेंट स्ट्रीमिंग परीक्षण। स्वतः फ़ॉलबैक नहीं।");
+            case PRODUCTION_STREAM:return tr("Live streaming reply. Configuration only; provider not tested. No automatic fallback.","लाइव स्ट्रीमिंग उत्तर। सिर्फ कॉन्फ़िगरेशन; प्रदाता परीक्षण नहीं हुआ। स्वतः फ़ॉलबैक नहीं।");
+            default:return tr("Complete reply. This request is not streamed. No automatic fallback.","पूरा उत्तर। यह अनुरोध स्ट्रीम नहीं होगा। स्वतः फ़ॉलबैक नहीं।");
+        }
+    }
+    private void recordGatewayRejection(String origin,long revision){
+        if(revision!=gatewayRevision||!GatewaySession.sameOrigin(origin,store.str("server","")))return;
+        gatewayCapabilities.recordFetch(origin,revision,SystemClock.elapsedRealtime(),null,GatewayOnboarding.Code.REAUTHENTICATE);
+        gatewayCheck=GatewayCheck.REAUTHENTICATE;
     }
     private boolean streamScreenInteractive(){
         PowerManager power=getSystemService(PowerManager.class);
@@ -1015,12 +1035,13 @@ public class MainActivity extends Activity {
         }
         return streamedReplies;
     }
-    private void askGatewayStream(String server,String prompt,long revision){
+    private void askGatewayStream(GatewayReplyReview review,String prompt){
+        final String server=review.origin;final long revision=review.revision;
         final GatewayStreamingCall source;
         final GatewayBearerGuard guard;
         try{
             String bearer=gatewaySession.tokenFor(server);
-            source=new GatewayStreamingCall(server,bearer,prompt,replyLanguage());
+            source=new GatewayStreamingCall(server,bearer,prompt,review.language);
             guard=new GatewayBearerGuard(bearer);
         }catch(IllegalArgumentException|GatewayBearerGuard.Blocked invalid){
             append("assistant",tr("Stream request not sent. Review the AI connection.","स्ट्रीम अनुरोध नहीं भेजा गया। AI कनेक्शन देखें।"));return;
@@ -1047,8 +1068,10 @@ public class MainActivity extends Activity {
             public void failure(ConversationChunkQueue.Ticket t,ConversationChunkQueue.Failure reason){
                 if(liveReplySpeech!=null)liveReplySpeech.failed(t);
                 if(!current(t))return;
+                if(source.authenticationRejected())recordGatewayRejection(server,revision);
                 finishStreamUi();
-                append("assistant",reason==ConversationChunkQueue.Failure.RATE_LIMIT
+                append("assistant",source.authenticationRejected()?tr("Installation token rejected. Nothing will retry automatically.","इंस्टॉलेशन टोकन अस्वीकृत। अपने आप फिर नहीं भेजा जाएगा।"):
+                    reason==ConversationChunkQueue.Failure.RATE_LIMIT
                     ?tr("AI usage limit reached. Try again later.","AI उपयोग सीमा पूरी। फिर प्रयास करें।")
                     :tr("The AI stream stopped. No automatic retry or fallback.","AI स्ट्रीम रुक गई। अपने आप दोबारा नहीं भेजा गया।"));
             }
@@ -1387,7 +1410,8 @@ public class MainActivity extends Activity {
     void offerPack(String code){
         if(packDownloading||LanguageEngine.builtIn(code)||uiPack.version.isEmpty())return;
         String server=store.str("server","");
-        if(store.str("mode","Cloud").equals("Offline")||!CloudClient.validEndpoint(server)||gatewaySession.tokenFor(server).isEmpty()){
+        if(store.str("mode","Cloud").equals("Offline")||!CloudClient.validEndpoint(server)||gatewaySession.tokenFor(server).isEmpty()||
+            gatewayCheck==GatewayCheck.REAUTHENTICATE||gatewayExpiryPassed()){
             new AlertDialog.Builder(this).setMessage(tr("Connect a cloud AI server to download a language pack. Existing packs work offline.","भाषा पैक डाउनलोड करने के लिए क्लाउड AI सर्वर जोड़ें। मौजूदा पैक ऑफ़लाइन चलते हैं।")).setPositiveButton("OK",null).show();return;
         }
         activeDialog=dialogBuilder().setTitle(safety("Download UI language pack?","UI भाषा पैक डाउनलोड करें?"))
@@ -1397,7 +1421,8 @@ public class MainActivity extends Activity {
     }
     void downloadPart(String code,String server,int index,JSONObject result){
         if(!foreground||!page.equals("appearance")||!packDownloading)return;
-        if(!GatewaySession.sameOrigin(server,store.str("server",""))||gatewaySession.tokenFor(server).isEmpty()){
+        if(!GatewaySession.sameOrigin(server,store.str("server",""))||gatewaySession.tokenFor(server).isEmpty()||
+            gatewayCheck==GatewayCheck.REAUTHENTICATE||gatewayExpiryPassed()){
             cancelPack();section("appearance");return;
         }
         if(index==uiPack.chunks.size()){
@@ -1408,8 +1433,11 @@ public class MainActivity extends Activity {
         section("appearance");
         label(content,tr("Downloading language pack…","भाषा पैक डाउनलोड हो रहा है…")+" "+(index+1)+"/"+uiPack.chunks.size(),14,muted);
         fullButton(content,tr("Cancel download","डाउनलोड रद्द करें"),false,v->{cancelPack();section("appearance");});
-        cloud.ask(server,gatewaySession.tokenFor(server),"localize",uiPack.version+":"+index,code,(answer,ok)->{
-            if(!packDownloading||!foreground||!page.equals("appearance"))return;
+        final long revision=gatewayRevision;
+        cloud.ask(server,gatewaySession.tokenFor(server),"localize",uiPack.version+":"+index,code,(answer,ok,httpStatus)->{
+            if(!packDownloading||!foreground||!page.equals("appearance")||gatewayRevision!=revision||
+                !GatewaySession.sameOrigin(server,store.str("server","")))return;
+            if(httpStatus==401)recordGatewayRejection(server,revision);
             if(!ok||!uiPack.merge(index,answer,result)){
                 packDownloading=false;setTitle("Phonei");section("appearance");new AlertDialog.Builder(this).setMessage(tr("Language pack download failed. Existing translations were not changed.","भाषा पैक डाउनलोड विफल। मौजूदा अनुवाद नहीं बदले।")).setPositiveButton("OK",null).show();return;
             }
@@ -1719,7 +1747,8 @@ public class MainActivity extends Activity {
             if(gatewayStatusDialog!=dialog||!manualGatewayDialogAllowed()||gatewayRevision!=revision
                 ||offlineMode()||!GatewaySession.sameOrigin(origin,store.str("server","")))return;
             gatewayCapabilities.recordFetch(origin,revision,SystemClock.elapsedRealtime(),value,error);
-            if(error==GatewayOnboarding.Code.REAUTHENTICATE)gatewayCheck=GatewayCheck.REAUTHENTICATE;
+            if(error==GatewayOnboarding.Code.REAUTHENTICATE||error==GatewayOnboarding.Code.INSTALLATION_REQUIRED)
+                recordGatewayRejection(origin,revision);
             dialog.setMessage(gatewayCapabilityLabel()+"\n\n"+tr("Configuration only. No provider generation tested.","सिर्फ कॉन्फ़िगरेशन। प्रदाता जनरेशन नहीं जाँचा गया।"));
             refreshConnectionStatus();
         });
@@ -1735,6 +1764,7 @@ public class MainActivity extends Activity {
             dialogBuilder().setTitle(tr("Session status","सेशन की स्थिति")).setMessage(tr("Configure a server and a temporary installation token first.","पहले सर्वर और अस्थायी इंस्टॉलेशन टोकन सेट करें।")).setPositiveButton("OK",null).show();
             return;
         }
+        final long revision=gatewayRevision;
         final AlertDialog dialog=dialogBuilder().setTitle(tr("Session status","सेशन की स्थिति"))
             .setMessage(tr("Checking your configured server…","आपके सर्वर की स्थिति जाँच रहे हैं…"))
             .setPositiveButton(tr("Close","बंद करें"),null).create();
@@ -1742,7 +1772,7 @@ public class MainActivity extends Activity {
         dialog.setOnDismissListener(d->{if(gatewayStatusDialog==dialog){gatewayStatusDialog=null;gatewayStatusClient.cancel();}});
         dialog.show();
         gatewayStatusClient.check(origin,gatewaySession,(status,error)->{
-            if(gatewayStatusDialog!=dialog||!foreground||!page.equals("ai")
+            if(gatewayStatusDialog!=dialog||!foreground||!page.equals("ai")||gatewayRevision!=revision
                 ||!GatewaySession.sameOrigin(origin,store.str("server",""))
                 ||store.str("mode","Cloud").equals("Offline"))return;
             String message;
@@ -1754,7 +1784,7 @@ public class MainActivity extends Activity {
                     +"\n"+tr("Quota resets (UTC): ","कोटा रीसेट (UTC): ")+status.quotaResetsAt
                     +"\n\n"+tr("The server checks actual quota when you use AI.","AI उपयोग पर सर्वर वास्तविक कोटा जाँचता है।");
             }else if(error==GatewayOnboarding.Code.REAUTHENTICATE||error==GatewayOnboarding.Code.INSTALLATION_REQUIRED){
-                gatewayCheck=error==GatewayOnboarding.Code.REAUTHENTICATE?GatewayCheck.REAUTHENTICATE:GatewayCheck.UNAVAILABLE;
+                recordGatewayRejection(origin,revision);
                 message=tr("A valid installation token is required. Ask your server operator. Shared staging tokens do not support status checks.","वैध इंस्टॉलेशन टोकन चाहिए। सर्वर ऑपरेटर से पूछें। साझा स्टेजिंग टोकन से स्थिति नहीं जाँची जा सकती।");
             }else{
                 gatewayCheck=GatewayCheck.UNAVAILABLE;

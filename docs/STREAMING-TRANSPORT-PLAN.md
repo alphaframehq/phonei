@@ -125,7 +125,14 @@ watermark, close both sides on a bounded backpressure deadline. Slow
 consumers may receive a safe error or EOF, never silently lose deltas.
 The runtime sets bounded connect/read/write timeouts, a bounded one-per-admitted-
 stream disconnect/deadline watcher interrupts established upstream TLS sockets,
-and closes/releases on cancellation, failure or completion. A validated terminal
+and closes/releases on cancellation, failure or completion. The admitted
+installation credential is rechecked before opening the upstream and at most
+once per second in that existing bounded watcher, using a read-only SQLite
+connection and 100ms busy timeout, with no quota reservation. Revocation, rotation, expiry or storage
+failure fails closed and aborts active upstream; the connected client can
+receive a safe cancelled terminal, or incomplete EOF if an already-framed
+record races cancellation. Bytes already delivered cannot be retroactively
+recalled, and filesystem I/O/provider billing guarantees remain separate. A validated terminal
 or safe pre-stream failure is sent after the upstream has been closed and its
 lease released; the active stream holds capacity while producing deltas. A stalled downstream
 write has a bounded deadline and may terminate without a deliverable final frame.
@@ -266,12 +273,15 @@ test_stream_transport`: disposable upstream TLS and gateway HTTP sockets and
 SQLite. Tests cover a true first delta before the upstream terminal, client
 disconnect while upstream waits before headers and after a delta, bounded idle
 and slow downstream behavior, shared quota/dedupe and one opaque concurrent
-lease per installation (rotation/revocation), strict auth/privacy/default-off/
+lease per installation (rotation/revocation), active stream revocation, rotation,
+expiry, SQLite exclusive-lock failure, bounded recheck cadence and cross-installation
+isolation, strict auth/privacy/default-off/
 unsupported profile/header/error handling, no provider retry, and unchanged
 nonstream route. The proxy template still denies the streaming path, no host
-or real provider has been touched. Already-admitted requests are not recalled
-by subsequent rotation/revocation; new access is denied, existing stream ends
-at cancel/deadline.
+or real provider has been touched. Active stream rechecks close an upstream
+after detected rotation/revocation/expiry or authorization storage failure;
+new access is denied and the durable reservation remains counted. Already
+admitted nonstream requests and already-delivered stream bytes are not recalled.
 
 Still required before production: actual global resource scheduler/fairness and
 replica coordination, client decoder and cancellation tied to actual mobile
