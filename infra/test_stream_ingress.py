@@ -12,6 +12,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest.mock import patch
 from uuid import uuid4
 
 from render_stream_ingress import BASE, STREAM_LOCATION, render_streaming, write_local_fixture
@@ -70,8 +71,13 @@ class RendererTest(unittest.TestCase):
             target.symlink_to(path)
             with self.assertRaises(FileExistsError):
                 write_local_fixture(target,b"fixture")
-        with self.assertRaises(ValueError):
-            write_local_fixture(ROOT/"no.conf",b"fixture")
+        outside=ROOT if not ROOT.resolve().is_relative_to(Path("/tmp")) else Path("/")
+        # A disposable checkout may itself be inside a private /tmp directory.
+        # Ensure the outside-path assertion never attempts an actual write.
+        with patch("render_stream_ingress.os.open") as attempted:
+            with self.assertRaises(ValueError):
+                write_local_fixture(outside/"no.conf",b"fixture")
+            attempted.assert_not_called()
 
     def test_unknown_default_source_fails_closed(self):
         source = BASE.read_bytes()
@@ -111,8 +117,7 @@ class ActualIngressTest(unittest.TestCase):
             f"https://127.0.0.1:{upstream.server_port}/v1",
             "fixture-provider-key", "fixture-model",
             main_stream_profile="openai_chat", fast_stream_profile="openai_chat",
-            stream_connection_factory=lambda host, port, timeout:
-                HTTPSConnection(host, port, timeout=timeout, context=upstream_trust))
+            stream_tls_context=upstream_trust)
         handler = handler_for(None, provider, None, sessions=self.store, stream_enabled=True)
         self.gateway = start_server(handler, self.addCleanup)
 

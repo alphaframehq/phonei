@@ -163,7 +163,7 @@ class CompatibleProvider:
                  localize_model=None, localize_profile=None, timeout=20,
                  response_tokens=512, localization_tokens=4096,
                  main_stream_profile=None, fast_stream_profile=None, analysis_stream_profile=None,
-                 stream_connection_factory=None):
+                 stream_connection_factory=None, stream_resolver=None, stream_tls_context=None):
         self.base = validate_origin(base)
         if not key:
             raise ValueError("Set the provider API key")
@@ -182,7 +182,11 @@ class CompatibleProvider:
         self.opener = build_opener(NoRedirect)
         self._stream_targets = ((self.main, main_stream_profile), (self.fast, fast_stream_profile),
                                 (self.analysis, analysis_stream_profile))
+        if stream_connection_factory is not None and (stream_resolver is not None or stream_tls_context is not None):
+            raise ValueError("Ambiguous streaming transport fixture")
         self._stream_factory = stream_connection_factory
+        self._stream_resolver = stream_resolver
+        self._stream_tls_context = stream_tls_context
         for target, profile in self._stream_targets:
             if profile is not None:
                 validate_stream_target(self.base,target,profile)
@@ -217,7 +221,8 @@ class CompatibleProvider:
     def prepare_stream(self, selection, text, language, control):
         target, profile = selection
         system = "You are Phonei. " + ROLES["respond"] + " " + LANGUAGES[language] + " Return plain text, not executable commands."
-        options = {} if self._stream_factory is None else {"connection_factory":self._stream_factory}
+        options = {"connection_factory":self._stream_factory,"resolver":self._stream_resolver,
+                   "tls_context":self._stream_tls_context}
         return ChatUpstream(self.base,self.key,target,profile,system,text,self.response_tokens,control,**options)
 
     def pick_model(self, role, text):

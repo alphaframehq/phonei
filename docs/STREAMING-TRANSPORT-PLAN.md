@@ -136,9 +136,18 @@ recalled, and filesystem I/O/provider billing guarantees remain separate. A vali
 or safe pre-stream failure is sent after the upstream has been closed and its
 lease released; the active stream holds capacity while producing deltas. A stalled downstream
 write has a bounded deadline and may terminate without a deliverable final frame.
-DNS resolution and initial socket establishment still require production hard
-end-to-end deadlines and edge propagation proof; no claim of instant provider
-cancellation or refund. Some providers bill after abort.
+The streaming transport now bounds the request's initial DNS/connect/TLS under
+this same monotonic deadline. A fixed two-slot daemon OS resolver admits no
+waiting queue: an abandoned libc lookup can still occupy a finite slot until
+it returns, but the calling stream stops on its deadline/cancellation. Only the
+first validated numeric endpoint for the trusted fixed origin is attempted;
+nonblocking TCP and verified TLS 1.2+ handshake preserve hostname/SNI and
+HTTP/1.1, with raw/TLS socket registration before blocking provider work.
+Unspecified/multicast or mismatched numeric literal/port results fail closed;
+existing operator-authorized private hybrid destinations remain supported.
+No alternate address, provider or paid retry. Actual production resolver/load
+policy, nonstream connect deadlines and external edge propagation remain gates;
+no claim of instant provider cancellation or refund. Some providers bill after abort.
 
 ### Global resource scheduling (future integration, not per-user isolated compute)
 
@@ -188,8 +197,9 @@ inheritance or automatic model reroute. Missing selected slot returns 422 before
 quota/provider work. Only the canonical OpenRouter base `https://openrouter.ai/api/v1`
 can use its profile, with fallback disabled and required parameters; unrelated
 compatible providers are not proven merely by configuring them. The actual
-upstream uses verified HTTPS, explicit no redirects/automatic fallback, identity
-encoding and SSE Content-Type/framing validation before downstream HTTP 200:
+upstream uses verified HTTPS, a single bounded numeric connection attempt,
+explicit no redirects/automatic fallback, identity encoding and SSE
+Content-Type/framing validation before downstream HTTP 200:
 
 - OpenAI Chat: explicit `stream:true`, one choice, approved existing
   legacy/modern token cap profile. SSE data-only text from assistant
@@ -267,6 +277,12 @@ failure, bound enforcement reserving terminal, source closure before
 terminal and on downstream close, cancellation before and during stream,
 safe fixed error codes, and meaningful-idle/absolute timing under a fake
 clock. No external network/provider request or real user data.
+`test_stream_connect` separately proves synthetic blocked DNS deadline and finite
+resolver saturation/recovery, no alternate address or numeric substitution,
+actual raw TCP/TLS handshake stall/cancel, certificate hostname verification,
+negotiated ALPN rejection, and revocation while the DNS lookup is abandoned.
+Actual gateway streaming and ingress fixtures use the bounded connection with
+only disposable trusted synthetic CA context injection.
 
 The actual private route is additionally covered by `python3 -m unittest -v
 test_stream_transport`: disposable upstream TLS and gateway HTTP sockets and
@@ -286,7 +302,8 @@ admitted nonstream requests and already-delivered stream bytes are not recalled.
 Still required before production: actual global resource scheduler/fairness and
 replica coordination, client decoder and cancellation tied to actual mobile
 HTTPS transport, real Android UI/TTS/speech interruption/accessibility/device
-checks, end-to-end DNS/connect/header deadline and edge proxy no buffering/no
+checks, production resolver policy and nonstream DNS/connect/header deadlines,
+external edge proxy no buffering/no
 retry/connection-limit/disconnect propagation, reviewed additional provider
 profiles (Responses/Gemini), approved live credential/models/cost validation
 with budget, security review and deployment approval. Default route remains

@@ -1,5 +1,5 @@
 """Private gateway upstream streaming transport, no redirects or retries."""
-from http.client import HTTPSConnection, HTTPException
+from http.client import HTTPException
 import json
 import select
 import socket
@@ -9,6 +9,7 @@ from urllib.parse import urlsplit
 
 from stream_protocol import (MAX_READ_CHUNK, MAX_UPSTREAM_BYTES, PROFILES,
                              StreamFault)
+from stream_connect import DeadlineHTTPSConnection
 
 ACTIVE_ACCESS_INTERVAL_SECONDS = 1
 
@@ -62,12 +63,13 @@ class ChatUpstream:
     """One explicitly selected HTTPS Chat attempt; pull actual bounded bytes.
 
     connection_factory is injectable for disposable trusted TLS fixtures;
-    production default verifies TLS/hostname using HTTPSConnection. No ambient
-    HTTP proxy or redirect following. A disconnect watcher can interrupt an
+    production default uses the bounded one-attempt DNS/TCP/TLS connection.
+    No ambient HTTP proxy or redirect following. The injected factory is an
+    internal fixture seam only; production selects no alternate transport. A disconnect watcher can interrupt an
     established upstream socket without closing a buffered reader cross-thread.
     """
     def __init__(self, base, key, target, profile, system, text, max_tokens,
-                 control, *, connection_factory=HTTPSConnection):
+                 control, *, connection_factory=None, resolver=None, tls_context=None):
         self.endpoint = validate_stream_target(base,target,profile)
         if (not isinstance(key,str) or not key or len(key)>4096
                 or any(ord(c)<33 or ord(c)>126 for c in key)):
@@ -80,11 +82,24 @@ class ChatUpstream:
         self._headers={"Authorization":"Bearer "+key,"Content-Type":"application/json",
                        "Accept":"text/event-stream","Accept-Encoding":"identity"}
         self.control=control
+        if connection_factory is not None and (resolver is not None or tls_context is not None):
+            raise ValueError("Ambiguous streaming transport fixture")
         self._factory=connection_factory
+        self._resolver=resolver
+        self._tls_context=tls_context
         self._connection=self._response=self._socket=None
         self._lock=threading.Lock()
         self._aborted=False
         self._opened=False
+
+    def _register_socket(self, connection):
+        with self._lock:
+            self._socket=connection
+            aborted=self._aborted
+        if aborted:
+            self.abort()
+            self.control.check()
+            raise StreamFault("cancelled")
 
     def open(self):
         if self._opened or self._aborted:
@@ -93,17 +108,16 @@ class ChatUpstream:
         self._opened=True
         self.control.check()
         try:
-            connection=self._factory(self.endpoint.hostname,self.endpoint.port or 443,
-                                     timeout=self.control.io_timeout())
+            if self._factory is None:
+                connection=DeadlineHTTPSConnection(self.endpoint.hostname,self.endpoint.port or 443,
+                    control=self.control,register_socket=self._register_socket,
+                    resolver=self._resolver,context=self._tls_context)
+            else:
+                connection=self._factory(self.endpoint.hostname,self.endpoint.port or 443,
+                                         timeout=self.control.io_timeout())
             self._connection=connection
             connection.connect()
-            with self._lock:
-                self._socket=connection.sock
-                aborted=self._aborted
-            if aborted:
-                self.abort()
-                self.control.check()
-                raise StreamFault("cancelled")
+            self._register_socket(connection.sock)
             self.control.check()
             self._socket.settimeout(self.control.io_timeout())
             connection.request("POST",self.endpoint.path,body=self._body,headers=self._headers)

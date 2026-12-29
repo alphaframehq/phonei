@@ -438,18 +438,29 @@ bytes cannot be recalled, and already-admitted nonstream calls remain separate.
 The durable reservation is never refunded or replayed automatically. No raw provider error, credential, tool or reasoning is forwarded.
 A genuine provider stop plus explicit sentinel (and documented OpenRouter usage
 frame) is required for completion. The runtime validates upstream HTTPS/SSE
-status/headers, uses bounded reads/write flushes, checks cancellation/deadlines
-and closes upstream on disconnect, with no unbounded queue. A validated terminal
+status/headers. The initial stream attempt uses a bounded shared two-slot OS
+resolver with no wait queue, then one validated numeric address, nonblocking
+TCP and verified TLS 1.2+ handshake under the same monotonic stream deadline.
+It never redials a second resolved address and preserves the exact configured
+origin hostname/certificate and HTTP/1.1 (rejects incompatible negotiated ALPN). A blocked
+OS resolver cannot be forcibly stopped by Python, so its finite daemon slot
+remains held until resolution returns, while the request fails closed on its
+deadline. The operator's existing private/hybrid HTTPS origin policy remains;
+no request-supplied origin, unspecified/multicast address, proxy, redirect or
+fallback. Raw/TLS socket registration lets the existing watcher interrupt an
+initial connection too. The transport uses bounded reads/write flushes, checks
+cancellation/deadlines and closes upstream on disconnect, with no unbounded queue. A validated terminal
 or pre-stream error is exposed only after upstream closure and lease release;
 partial deltas never release an active stream early. Partial/EOF/error
 is not complete; a disconnected or cancelled provider call may still incur cost.
 
 See [streaming contract and remaining release gates](../docs/STREAMING-TRANSPORT-PLAN.md)
-and `openapi.json`. Tests: `python3 -m unittest test_stream_protocol test_stream_transport -v`.
+and `openapi.json`. Tests: `python3 -m unittest test_stream_protocol test_stream_transport test_stream_connect -v`.
 These are actual synthetic local upstream/downstream fixtures; no live provider
 key, charge, Android streaming UI, publicly exposed listener or VPS deployment.
 The existing proxy template denies this new route until separately reviewed;
-shared multi-process/replica scheduling, actual edge/mobile TLS and timeout/
+nonstream provider DNS/connect behavior, shared multi-process/replica scheduling,
+actual production resolver/load and edge/mobile TLS and timeout/
 disconnect verification, user-approved live provider budget/profile and
 production release checks remain required.
 
