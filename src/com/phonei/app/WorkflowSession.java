@@ -1,15 +1,24 @@
 package com.phonei.app;
 import java.util.*;
-/** A session is intentionally memory-only. Device handoff is never evidence of success. */
+/** Execution state is memory-only; saved routines may keep review markers. Handoff is not success. */
 final class WorkflowSession {
     final List<Command> steps;
     final String title;
+    final boolean oneTime;
     private int index=0;
     private boolean waiting=false,cancelled=false;
-    WorkflowSession(String name,List<Command> commands){
-        if(commands.size()<2||commands.size()>5)throw new IllegalArgumentException("Invalid routine");
-        for(Command c:commands)if(!Command.reusable(c))throw new IllegalArgumentException("Unsafe routine action");
-        title=name;steps=new ArrayList<>(commands);
+    private long version;
+    long version(){return version;}
+    WorkflowSession(String name,List<Command> commands){this(name,commands,false);}
+    private WorkflowSession(String name,List<Command> commands,boolean oneTime){
+        if(commands==null||commands.size()<(oneTime?1:2)||commands.size()>5)throw new IllegalArgumentException("Invalid routine");
+        for(Command c:commands)if(c==null||!Command.reusable(c)||(oneTime&&TeachSession.canonical(c)==null))
+            throw new IllegalArgumentException("Unsafe routine action");
+        this.oneTime=oneTime;title=name;steps=Collections.unmodifiableList(new ArrayList<>(commands));
+    }
+    static WorkflowSession oneTime(String name,OneTimeActionPlan plan){
+        if(plan==null)throw new IllegalArgumentException("Invalid one-time plan");
+        return new WorkflowSession(name,plan.commands,true);
     }
     static WorkflowSession recover(String name,List<Command> commands,Checkpoint checkpoint){
         if(checkpoint==null||checkpoint.ordinal>commands.size())throw new IllegalArgumentException("Invalid recovery");
@@ -24,25 +33,25 @@ final class WorkflowSession {
     boolean awaiting(){return !done()&&waiting;}
     boolean markUncertain(Command command){
         if(next()!=command||command==null)return false;
-        waiting=true;return true;
+        waiting=true;version++;return true;
     }
     boolean retryKnownFailure(Command command){
         if(!awaiting()||steps.get(index)!=command)return false;
-        waiting=false;return true;
+        waiting=false;version++;return true;
     }
     boolean done(){return cancelled||index>=steps.size();}
     boolean complete(){return !cancelled&&index>=steps.size();}
     boolean recordHandoff(Command reviewedStep, DeviceHandoff.Outcome outcome) {
         if (reviewedStep == null || next() != reviewedStep || outcome != DeviceHandoff.Outcome.OPENED) return false;
-        waiting = true;
+        waiting = true;version++;
         return true;
     }
     boolean confirmResult(boolean ok){
         if(!awaiting())return false;
         if(!ok){cancel();return false;}
-        waiting=false;index++;return true;
+        waiting=false;index++;version++;return true;
     }
-    void cancel(){cancelled=true;waiting=false;}
+    void cancel(){cancelled=true;waiting=false;version++;}
 
     /** A local recovery marker, not a runnable session or a saved approval. */
     static final class Checkpoint {

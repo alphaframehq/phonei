@@ -166,6 +166,9 @@ public class MainActivity extends Activity {
         if(recovered!=null)append("assistant",tr("Recovered routine. Review or check the previous result before continuing; nothing was replayed.","रूटीन फिर मिली। आगे बढ़ने से पहले चरण या पिछला परिणाम देखें; कुछ दोबारा नहीं चला।"));
         if(stateBundle!=null&&stateBundle.getBoolean("teachingStopped",false))
             append("assistant",tr("Teaching stopped when Phonei reopened. Unsaved teaching steps were discarded; nothing was replayed.","Phonei फिर खुलने पर सिखाना बंद हुआ। बिना सहेजे चरण हट गए; कुछ दोबारा नहीं चला।"));
+        if(stateBundle!=null&&stateBundle.getBoolean("oneTimePlanStopped",false))
+            append("assistant",tr("One-time plan stopped when Phonei reopened. Nothing was replayed. Check any previous action before starting again.",
+                "Phonei फिर खुलने पर एक बार की योजना रुकी। कुछ दोबारा नहीं चला। फिर शुरू करने से पहले पिछली कार्रवाई जाँचें।"));
     }
     @Override protected void onNewIntent(Intent incoming){
         super.onNewIntent(incoming);setIntent(incoming);readShare(incoming);
@@ -189,6 +192,7 @@ public class MainActivity extends Activity {
         // Routine authorization is never saved in UI state; LocalStore keeps only the recovery marker.
         // Teaching steps and pending handoff are memory-only until explicit save.
         stateBundle.putBoolean("teachingStopped",teaching!=null);
+        stateBundle.putBoolean("oneTimePlanStopped",workflow!=null&&workflow.oneTime&&!workflow.done());
     }
     @Override protected void onResume(){super.onResume();foreground=true;if(pendingSpeech){pendingSpeech=false;listen(wake);}
         else if(page.equals("home"))updateState(sharedDraft ? analysisStatus() : modeStatus());
@@ -340,15 +344,106 @@ public class MainActivity extends Activity {
             label(card,tr("Step ","चरण ")+workflow.ordinal()+" / "+workflow.count(),13,muted);gap(card,8);
             WorkflowSession cardRun=workflow;
             WorkflowSession.Checkpoint cardCheckpoint=routineCheckpoint;
+            long cardVersion=cardRun.version();
+            if(cardRun.oneTime){
+                String step=TeachSession.canonical(cardRun.steps.get(cardRun.ordinal()-1));
+                if(step!=null)label(card,step,14,fg);
+            }
             if(workflow.awaiting()){
                 label(card,tr("Check the result in the other app first. Do not repeat an uncertain step.","पहले संबंधित ऐप में परिणाम देखें। अनिश्चित चरण दोबारा न चलाएँ।"),14,fg);gap(card,8);
-                fullButton(card,safety("Step succeeded · continue","चरण सफल · आगे बढ़ें"),true,v->{if(currentRoutineCard(cardRun,cardCheckpoint))stepResult(true);});
-                fullButton(card,safety("Step failed · stop","चरण असफल · रोकें"),false,v->{if(currentRoutineCard(cardRun,cardCheckpoint))stepResult(false);});
-            }else fullButton(card,safety("Review next step","अगला चरण देखें"),true,v->{if(currentRoutineCard(cardRun,cardCheckpoint)&&routineForeground())review(workflow.next());});
-            fullButton(card,tr("Cancel routine","रूटीन रद्द करें"),false,v->{if(currentRoutineCard(cardRun,cardCheckpoint))cancelWorkflow();});
+                fullButton(card,safety("Step succeeded · continue","चरण सफल · आगे बढ़ें"),true,v->{if(currentRoutineCard(cardRun,cardCheckpoint,cardVersion))stepResult(true);});
+                fullButton(card,safety("Step failed · stop","चरण असफल · रोकें"),false,v->{if(currentRoutineCard(cardRun,cardCheckpoint,cardVersion))stepResult(false);});
+            }else fullButton(card,safety("Review next step","अगला चरण देखें"),true,v->{if(currentRoutineCard(cardRun,cardCheckpoint,cardVersion)&&routineForeground())review(workflow.next());});
+            fullButton(card,cardRun.oneTime?tr("Cancel plan","योजना रद्द करें"):tr("Cancel routine","रूटीन रद्द करें"),false,v->{if(currentRoutineCard(cardRun,cardCheckpoint,cardVersion))cancelWorkflow();});
             transcript.addView(card,-1,-2);
         }
         if(teaching!=null)renderTeachingCard();
+    }
+    private boolean oneTimePlanReady(){
+        KeyguardManager lock=getSystemService(KeyguardManager.class);
+        return foreground&&page.equals("automate")&&!lock.isDeviceLocked()&&!lock.isKeyguardLocked()
+            &&workflow==null&&routineCheckpoint==null&&teaching==null&&!sharedDraft;
+    }
+    void showOneTimePlan(){
+        if(!oneTimePlanReady()){
+            Toast.makeText(this,tr("Finish the active routine, teaching or shared draft first.","पहले सक्रिय रूटीन, सिखाना या साझा ड्राफ़्ट पूरा करें।"),Toast.LENGTH_LONG).show();return;
+        }
+        editOneTimePlan(Collections.emptyList());
+    }
+    private void editOneTimePlan(List<String> prefill){
+        if(!oneTimePlanReady())return;
+        LinearLayout box=vertical();box.setPadding(dp(20),dp(6),dp(20),dp(12));
+        ScrollView planScroll=new ScrollView(this);planScroll.addView(box,new ScrollView.LayoutParams(-1,-2));
+        label(box,tr("Enter one to five separate exact local commands. Leave unused fields blank at the end. No action runs until you review it.",
+            "एक से पाँच अलग सटीक लोकल कमांड लिखें। खाली फ़ील्ड अंत में रखें। समीक्षा से पहले कोई कार्रवाई नहीं चलेगी।"),14,muted);
+        EditText[] fields=new EditText[5];
+        for(int i=0;i<fields.length;i++){
+            EditText field=new EditText(this);field.setSingleLine(true);
+            field.setHint(tr("Action ","कार्रवाई ")+(i+1));
+            if(i<prefill.size())field.setText(prefill.get(i));
+            fields[i]=field;box.addView(field,new LinearLayout.LayoutParams(-1,-2));gap(box,6);
+        }
+        AlertDialog dialog=dialogBuilder().setTitle(tr("Plan multiple actions","कई कार्रवाइयों की योजना"))
+            .setView(planScroll).setNegativeButton(tr("Cancel","रद्द"),null)
+            .setPositiveButton(tr("Preview plan","योजना देखें"),null).create();
+        activeDialog=dialog;
+        dialog.setOnShowListener(d->dialog.getButton(-1).setOnClickListener(v->{
+            if(!oneTimePlanReady())return;
+            List<String> entries=new ArrayList<>();for(EditText field:fields){field.setError(null);entries.add(field.getText().toString());}
+            OneTimeActionPlan.Validation result=OneTimeActionPlan.validate(entries);
+            if(result.plan==null){
+                int index=Math.max(0,Math.min(fields.length-1,result.field));
+                String error=result.issue==OneTimeActionPlan.Issue.EMPTY?tr("Enter at least one action.","कम से कम एक कार्रवाई लिखें।"):
+                    result.issue==OneTimeActionPlan.Issue.GAP?tr("Fill earlier actions or move this action up.","पहले की कार्रवाई भरें या इसे ऊपर रखें।"):
+                    tr("Enter a single supported local command, not a compound instruction.","एक समर्थित लोकल कमांड लिखें, संयुक्त निर्देश नहीं।");
+                fields[index].setError(error);fields[index].requestFocus();return;
+            }
+            dialog.dismiss();previewOneTimePlan(result.plan);
+        }));dialog.show();
+    }
+    private void previewOneTimePlan(OneTimeActionPlan plan){
+        if(!oneTimePlanReady()||plan==null)return;
+        LinearLayout box=vertical();box.setPadding(dp(20),dp(6),dp(20),dp(12));
+        label(box,tr("Proposed actions in order:","क्रम में प्रस्तावित कार्रवाइयाँ:"),16,fg);
+        for(int i=0;i<plan.steps.size();i++){
+            gap(box,6);label(box,(i+1)+". "+plan.steps.get(i),15,fg);
+        }
+        gap(box,10);label(box,tr("Every action needs fresh approval and result confirmation. A one-time plan is not saved or replayed after reopening Phonei.",
+            "हर कार्रवाई की नई अनुमति और परिणाम पुष्ट करना ज़रूरी है। एक बार की योजना सहेजी नहीं जाएगी और Phonei फिर खुलने पर दोबारा नहीं चलेगी।"),14,muted);gap(box,8);
+        AlertDialog dialog=dialogBuilder().setTitle(tr("Review one-time plan","एक बार की योजना देखें"))
+            .setView(box).setNegativeButton(tr("Cancel","रद्द"),null)
+            .setNeutralButton(tr("Edit","बदलें"),(d,w)->editOneTimePlan(plan.steps))
+            .setPositiveButton(tr("Start one-time run","एक बार चलाना शुरू करें"),(d,w)->{
+                if(!oneTimePlanReady())return;
+                workflow=WorkflowSession.oneTime(tr("One-time plan","एक बार की योजना"),plan);
+                go("home");append("assistant",tr("One-time plan ready. Review each step and confirm its result.","एक बार की योजना तैयार। हर चरण देखें और परिणाम पुष्ट करें।"));
+            }).create();
+        activeDialog=dialog;
+        fullButton(box,tr("Save as routine","रूटीन की तरह सहेजें"),false,v->{
+            if(!oneTimePlanReady())return;
+            dialog.dismiss();saveOneTimePlan(plan);
+        });
+        dialog.show();
+    }
+    private void saveOneTimePlan(OneTimeActionPlan plan){
+        if(!oneTimePlanReady()||plan==null)return;
+        LinearLayout box=vertical();box.setPadding(dp(20),dp(6),dp(20),dp(12));
+        EditText alias=new EditText(this);alias.setSingleLine(true);alias.setHint(tr("New phrase","नया वाक्य"));box.addView(alias);
+        for(int i=0;i<plan.steps.size();i++){gap(box,6);label(box,(i+1)+". "+plan.steps.get(i),14,fg);}
+        gap(box,8);label(box,tr("Save creates a local routine only. It does not run the plan.","सहेजने से केवल लोकल रूटीन बनेगी। योजना नहीं चलेगी।"),13,muted);
+        AlertDialog dialog=dialogBuilder().setTitle(tr("Save action plan","कार्रवाई योजना सहेजें")).setView(box)
+            .setNegativeButton(tr("Cancel","रद्द"),null).setPositiveButton(tr("Save","सहेजें"),null).create();
+        activeDialog=dialog;
+        dialog.setOnShowListener(d->dialog.getButton(-1).setOnClickListener(v->{
+            if(!oneTimePlanReady())return;
+            RouteBook.WriteResult result=store.saveRoute(alias.getText().toString(),null,plan.draft());
+            if(result==RouteBook.WriteResult.SAVED){
+                dialog.dismiss();displayPage(page);
+                Toast.makeText(this,tr("Plan saved locally. Nothing was run.","योजना लोकल सहेजी। कुछ नहीं चलाया गया।"),Toast.LENGTH_LONG).show();
+            }else if(result==RouteBook.WriteResult.DUPLICATE)alias.setError(tr("That phrase is saved. Use Edit steps to change it.","यह वाक्य सहेजा है। बदलने के लिए चरण बदलें चुनें।"));
+            else if(result==RouteBook.WriteResult.INVALID)alias.setError(tr("Use a new phrase, not a built-in command.","बिल्ट-इन कमांड के बजाय नया वाक्य लिखें।"));
+            else alias.setError(tr("Could not save routine changes.","रूटीन बदलाव सहेजे नहीं गए।"));
+        }));dialog.show();
     }
     private boolean currentTeaching(TeachSession session,long version){
         return teaching==session&&session!=null&&session.version()==version&&routineForeground();
@@ -446,8 +541,9 @@ public class MainActivity extends Activity {
                     tr("Teaching action could not open. Nothing was recorded.","सिखाने वाली कार्रवाई नहीं खुली। कुछ दर्ज नहीं हुआ।"));
             }).create();activeDialog.show();
     }
-    private boolean currentRoutineCard(WorkflowSession run,WorkflowSession.Checkpoint marker){
-        return workflow==run&&routineCheckpoint==marker&&marker!=null&&!run.done();
+    private boolean currentRoutineCard(WorkflowSession run,WorkflowSession.Checkpoint marker,long version){
+        return workflow==run&&run!=null&&run.version()==version&&routineCheckpoint==marker
+            &&(run.oneTime?marker==null:marker!=null)&&!run.done();
     }
     private boolean routineForeground(){
         KeyguardManager lock=getSystemService(KeyguardManager.class);
@@ -466,7 +562,9 @@ public class MainActivity extends Activity {
         return true;
     }
     void cancelWorkflow(){
-        if(stopRoutine())append("assistant",tr("Routine stopped. No further steps will run.","रूटीन रोकी गई। आगे के चरण नहीं चलेंगे।"));
+        boolean oneTime=workflow!=null&&workflow.oneTime;
+        if(stopRoutine())append("assistant",oneTime?tr("One-time plan stopped. No further steps will run.","एक बार की योजना रुकी। आगे के चरण नहीं चलेंगे।"):
+            tr("Routine stopped. No further steps will run.","रूटीन रोकी गई। आगे के चरण नहीं चलेंगे।"));
     }
     private void startSavedRoutine(String name){
         if(!routineForeground()||workflow!=null||teaching!=null)return;
@@ -476,8 +574,17 @@ public class MainActivity extends Activity {
         append("assistant",tr("Your learned offline routine is ready. Review each step and confirm its result.","आपकी सीखी ऑफ़लाइन रूटीन तैयार है। हर चरण देखें और परिणाम की पुष्टि करें।"));
     }
     void stepResult(boolean ok){
-        if(!routineForeground()||workflow==null||!workflow.awaiting()||routineCheckpoint==null
-                ||routineCheckpoint.ordinal!=workflow.ordinal()
+        if(!routineForeground()||workflow==null||!workflow.awaiting())return;
+        if(workflow.oneTime){
+            if(routineCheckpoint!=null||sharedDraft)return;
+            if(!ok){cancelWorkflow();return;}
+            if(!workflow.confirmResult(true))return;
+            if(workflow.complete()){
+                workflow=null;append("assistant",tr("One-time plan finished. You confirmed all results.","एक बार की योजना पूरी। आपने सभी परिणाम पुष्ट किए।"));
+            }else append("assistant",tr("Result confirmed. Review the next step when ready.","परिणाम की पुष्टि हुई। तैयार होने पर अगला चरण देखें।"));
+            return;
+        }
+        if(routineCheckpoint==null||routineCheckpoint.ordinal!=workflow.ordinal()
                 ||routineCheckpoint.phase!=WorkflowSession.Checkpoint.Phase.OUTCOME_UNKNOWN)return;
         if(!ok){store.observeRoutine(workflow.title,false);cancelWorkflow();return;}
         WorkflowSession.Checkpoint next=routineCheckpoint.afterConfirmedResult(workflow.count());
@@ -502,6 +609,9 @@ public class MainActivity extends Activity {
         String raw=input.getText().toString().trim();
         if(raw.isEmpty())return;
         if(teaching!=null){submitTeaching(raw);return;}
+        if(workflow!=null&&workflow.oneTime&&sharedDraft){
+            append("assistant",tr("Finish or cancel the one-time plan before analyzing shared text.","साझा टेक्स्ट के विश्लेषण से पहले एक बार की योजना पूरी या रद्द करें।"));return;
+        }
         if(workflow!=null&&!workflow.done()&&!sharedDraft){
             if(Command.parse(raw).kind==Command.Kind.CANCEL){
                 input.setText("");
@@ -626,6 +736,8 @@ public class MainActivity extends Activity {
         }
 
         WorkflowSession run = workflow;
+        if(run!=null&&run.oneTime&&(run.next()!=command||sharedDraft||TeachSession.canonical(command)==null))return;
+        long reviewVersion=run==null?0:run.version();
         boolean canRemember = ActionApproval.canRemember(command, direct, run != null);
         DeviceActionFactory.Action action = DeviceActionFactory.create(command, getPackageName(), this::safety);
         if (action == null) return;
@@ -640,7 +752,9 @@ public class MainActivity extends Activity {
             : tr("Check the result in the app Android opens.","Android जो ऐप खोले उसमें परिणाम देखें।");
         AlertDialog.Builder review = dialogBuilder().setTitle(action.title).setMessage(details)
             .setNegativeButton(tr("Cancel","रद्द"), (d,w)->append("assistant",tr("Cancelled.","रोक दिया।")))
-            .setPositiveButton(safety("Allow once","एक बार अनुमति"), (d,w)->openReviewedAction(command, run, action, false));
+            .setPositiveButton(safety("Allow once","एक बार अनुमति"), (d,w)->{
+                if(run==null||run.version()==reviewVersion)openReviewedAction(command, run, action, false);
+            });
         if (canRemember) {
             review.setNeutralButton(safety("Always allow","हमेशा अनुमति"), (d,w)->confirmActionApproval(command, action));
         }
@@ -677,13 +791,19 @@ public class MainActivity extends Activity {
 
     private boolean canOpenReviewedAction(Command command, WorkflowSession run) {
         return foreground && page.equals("home") && !getSystemService(KeyguardManager.class).isDeviceLocked()
-            && teaching == null && workflow == run && (run == null || run.next() == command);
+            && teaching == null && workflow == run && (run == null || (run.next() == command&&(!run.oneTime||!sharedDraft)));
     }
 
     private boolean prepareHandoff(Command command, WorkflowSession run){
         if(!canOpenReviewedAction(command,run))return false;
         if(run==null)return true;
-        if(!routineForeground()||routineCheckpoint==null)return false;
+        if(!routineForeground())return false;
+        if(run.oneTime){
+            if(routineCheckpoint!=null||sharedDraft||TeachSession.canonical(command)==null||!run.markUncertain(command))return false;
+            if(!routineForeground()||workflow!=run||sharedDraft){if(page.equals("home"))renderMessages();return false;}
+            return true;
+        }
+        if(routineCheckpoint==null)return false;
         WorkflowSession.Checkpoint marker=routineCheckpoint.outcomeUnknown();
         if(marker==null||!store.replaceCheckpoint(routineCheckpoint,marker)){routineStorageError();return false;}
         routineCheckpoint=marker;
@@ -694,7 +814,9 @@ public class MainActivity extends Activity {
     }
     private boolean knownRoutineFailure(Command command,WorkflowSession run){
         if(run==null)return true;
-        if(workflow!=run||routineCheckpoint==null)return false;
+        if(workflow!=run)return false;
+        if(run.oneTime)return routineCheckpoint==null&&(!run.awaiting()||run.retryKnownFailure(command));
+        if(routineCheckpoint==null)return false;
         if(routineCheckpoint.phase==WorkflowSession.Checkpoint.Phase.REVIEW_REQUIRED)return true;
         WorkflowSession.Checkpoint retry=routineCheckpoint.afterKnownFailure();
         if(retry==null||!store.replaceCheckpoint(routineCheckpoint,retry)||!run.retryKnownFailure(command)){
@@ -732,7 +854,7 @@ public class MainActivity extends Activity {
 
     private void reportHandoff(Command command, WorkflowSession run, DeviceHandoff.Outcome outcome) {
         if (outcome == DeviceHandoff.Outcome.OPENED) {
-            store.observeAction(command.kind);
+            if(run==null||!run.oneTime)store.observeAction(command.kind);
             append("assistant",tr("Request handed to Android. Check the other app.","अनुरोध Android को दिया। संबंधित ऐप में देखें।"));
             return;
         }
@@ -742,8 +864,9 @@ public class MainActivity extends Activity {
             ? tr("Android blocked this action.","Android ने यह कार्रवाई रोक दी।")
             : tr("No compatible app available for this request.","इस अनुरोध के लिए उपयुक्त ऐप नहीं है।");
         if (run != null) {
-            message += " " + tr("This step is pending. Review it again or cancel the routine.",
-                "यह चरण बाकी है। इसे फिर से देखें या रूटीन रद्द करें।");
+            message += " " + (run.oneTime?tr("This step is pending. Review it again or cancel the plan.",
+                "यह चरण बाकी है। इसे फिर जाँचें या योजना रद्द करें।"):tr("This step is pending. Review it again or cancel the routine.",
+                "यह चरण बाकी है। इसे फिर से देखें या रूटीन रद्द करें।"));
         }
         append("assistant",message);
     }

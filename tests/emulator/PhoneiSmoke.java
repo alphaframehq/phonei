@@ -192,7 +192,8 @@ public final class PhoneiSmoke extends Instrumentation {
         expectContaining("Routine stopped.");
         verifyCancelledRemindersAfterRecreation();
         verifyTeachingUi();
-        pass("Local routine edits, reminders, teaching and result confirmation");
+        verifyOneTimePlanUi();
+        pass("Local routine edits, reminders, teaching, one-time plan and result confirmation");
     }
 
     /** UI only: verify explicit setup and cancellation, not timed delivery. */
@@ -429,6 +430,59 @@ public final class PhoneiSmoke extends Instrumentation {
         if(find(ui.getRootInActiveWindow(),"Action worked · record step",false)!=null)
             throw new AssertionError("Teaching was replayed on second recreation");
         android.util.Log.i("PhoneiSmoke","Teach by doing assertions passed (no timer/alarm execution)");
+    }
+
+    /** One-time local plan: separate inputs, preview/edit, fresh review and no implicit save. */
+    private void verifyOneTimePlanUi(){
+        tap("New chat");tap("Automate my tasks");tapWithBackScroll("Plan multiple actions");
+        setField(0,"Open settings; Open calculator");
+        tap("Preview plan");
+        expect("Plan multiple actions"); // Compound field is rejected, editor remains open.
+        setField(0,"Open settings");setField(1,"Open calculator");
+        tap("Preview plan");expect("Review one-time plan");
+        expect("1. Open settings");expect("2. Open calculator");
+        tap("Edit");
+        setField(1,"Open Wi-Fi settings");
+        tap("Preview plan");expect("2. Open Wi-Fi settings");
+        tap("Start one-time run");
+        expectContaining("One-time plan ready.");
+        tapWithScroll("Review next step");
+        expect("Open system settings");expect("Allow once");
+        if(find(ui.getRootInActiveWindow(),"Always allow",false)!=null)
+            throw new AssertionError("One-time plan exposed saved approval");
+        tap("Allow once");returnFromSettings();
+        tapWithScroll("Step succeeded · continue");
+        expectContaining("Result confirmed.");
+        tapWithScroll("Review next step");expect("Open Wi-Fi settings");
+        tap("Cancel");tapWithScroll("Cancel plan");
+        expectContaining("One-time plan stopped.");
+
+        // Recreating an unsaved one-step plan must not restore or dispatch it.
+        tap("New chat");tap("Automate my tasks");tapWithBackScroll("Plan multiple actions");
+        setField(0,"Open calculator");tap("Preview plan");expect("1. Open calculator");
+        tap("Start one-time run");expectContaining("One-time plan ready.");
+        try{
+            if(!ui.setRotation(UiAutomation.ROTATION_FREEZE_90))throw new AssertionError("Plan rotation rejected");
+            waitOrientation(true);waitPackage(PHONEI);
+            expectContainingWithBackScroll("One-time plan stopped when Phonei reopened.");
+            if(find(ui.getRootInActiveWindow(),"Review next step",false)!=null)
+                throw new AssertionError("Unsaved plan restored after recreation");
+            if(!ui.setRotation(UiAutomation.ROTATION_FREEZE_0))throw new AssertionError("Plan portrait rejected");
+            waitOrientation(false);
+        }finally{ui.setRotation(UiAutomation.ROTATION_UNFREEZE);}
+        waitPackage(PHONEI);expect("Send ↑");
+
+        // Only the explicit Save route creates a persistent one-step phrase.
+        tap("New chat");tap("Automate my tasks");tapWithBackScroll("Plan multiple actions");
+        setField(0,"Open calculator");tap("Preview plan");
+        tap("Save as routine");expect("Save action plan");
+        setField(0,"qa one time saved");tap("Save");
+        expect("Automate my tasks");expectContainingWithBackScroll("Your offline routines");
+        tapWithScroll("Review routine, qa one time saved");
+        send("qa one time saved","Send ↑");
+        expect("Open calculator");expect("Allow once");tap("Cancel");
+        waitPackage(PHONEI);
+        android.util.Log.i("PhoneiSmoke","One-time plan separate validation, review, explicit save and non-replay assertions passed");
     }
 
     private void expectTaughtRoutineCard(){

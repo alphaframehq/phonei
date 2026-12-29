@@ -56,6 +56,7 @@ final class WorkspaceScreen {
                 a.base(a.tr("Automate my tasks","मेरे काम ऑटोमेट करें"),false);
                 a.fullButton(a.content,a.tr("Teach a command","कमांड सिखाएँ"),true,v->a.teachDialog());
                 a.fullButton(a.content,a.tr("Teach by doing","करके सिखाएँ"),false,v->a.startTeachByDoing());
+                a.fullButton(a.content,a.tr("Plan multiple actions","कई कार्रवाइयों की योजना"),false,v->a.showOneTimePlan());
                 ScreenWidgets.group(a,a.content,a.tr("Your offline routines","आपकी ऑफ़लाइन रूटीन"));
                 Map<String,String> routes=a.store.routes();
                 Map<String,RoutineReminder> reminders=a.store.savedReminders();

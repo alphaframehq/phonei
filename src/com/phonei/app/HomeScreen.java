@@ -11,7 +11,7 @@ final class HomeScreen {
         a.base("Phonei",true);
         a.transcript=a.content;
         a.heroTitle=null;a.heroSubtitle=null;a.heroStatus=null;a.heroOrb=null;a.homeQuickActions=null;
-        if(a.teaching!=null){a.renderMessages();}
+        if(a.teaching!=null||(a.workflow!=null&&!a.workflow.done())){a.renderMessages();}
         else if(a.messages.length()==0&&a.sharedDraft){
             ScreenWidgets.group(a,a.content,a.tr("Review shared text","साझा टेक्स्ट की समीक्षा"));
             a.label(a.content,a.tr("This content is analysis only. Review it before choosing whether to send it to AI.","यह सामग्री केवल विश्लेषण के लिए है। AI को भेजने से पहले इसकी समीक्षा करें।"),15,a.muted);
