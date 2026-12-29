@@ -40,7 +40,7 @@ public class CommandTest {
             "set timer for five minutes; cancel","cancel five minute timer","alarm five am",
             "दो सेकंड का टाइमर लगाओ","एक मिनट का टाइमर मत लगाओ","शून्य मिनट का टाइमर लगाओ",
             "minus paanch minute ka timer lagao","paanch minute ka timer mat lagao",
-            "五分のタイマー","৫ মিনিটের টাইমার সেট করুন"})
+            "五秒のタイマー","৫ মিনিটের টাইমার সেট করুন"})
             check(invalid,"UNKNOWN:0");
         if(!Command.parse("Search for five minute timer").arg.equals("five minute timer")
             || !Command.parse("SMS 9876543210: पाँच मिनट का टाइमर लगाओ").body.equals("पाँच मिनट का टाइमर लगाओ"))
@@ -188,7 +188,7 @@ public class CommandTest {
             "temporizador de cinco minutos; abre la cámara","minuteur de cinq minutes et ouvre la calculatrice",
             "temporizador de dois minutos e abra a câmera","temporizador de um minutos","temporizador de un minutos",
             "minuteur d’une minutes","minuteur de une minute","temporizador de dos minuto",
-            "temporizador de dois minuto","minuteur de deux minute","cinco minutos","五分のタイマー"}){
+            "temporizador de dois minuto","minuteur de deux minute","cinco minutos","十一分のタイマー"}){
             check(unknown,"UNKNOWN:0");
         }
         if(!LanguageEngine.detect("temporizador de cinco minutos","Auto").equals("Auto")
@@ -269,6 +269,45 @@ public class CommandTest {
         check("cari Jakarta","SEARCH:0");
         check("設定を開く","SETTINGS:0");
         check("５分のタイマー","TIMER:5");
+        String[] japaneseWords={"一","二","三","四","五","六","七","八","九","十"};
+        String[] arabicDurations={"دقيقة واحدة","دقيقتين","ثلاث دقائق","أربع دقائق","خمس دقائق",
+            "ست دقائق","سبع دقائق","ثماني دقائق","تسع دقائق","عشر دقائق"};
+        for(int i=0;i<10;i++){
+            String expected="TIMER:"+(i+1);
+            check(japaneseWords[i]+"分のタイマー",expected);
+            check(japaneseWords[i]+"分間のタイマーをセットして",expected);
+            check("مؤقت لمدة "+arabicDurations[i],expected);
+            check("اضبط المؤقت على "+arabicDurations[i],expected);
+        }
+        check("五分タイマーをセット","TIMER:5");
+        check("اضبط المؤقت لمدة دقيقتين","TIMER:2");
+        for(String rejected:new String[]{
+            "零分のタイマー","十一分のタイマー","五秒のタイマー","ごふんのタイマー",
+            "五分のタイマーをセットしないで","五分のタイマー、カメラを開く","五分",
+            "مؤقت لمدة صفر دقائق","مؤقت لمدة إحدى عشرة دقيقة","مؤقت لمدة خمس ثوان",
+            "لا تضبط المؤقت لمدة خمس دقائق","اضبط المؤقت على دقيقتان","مؤقت لمدة اثنتان دقيقة",
+            "مؤقت لمدة خمسة دقائق","مؤقت لمدة ثلاث دقيقة","مؤقت لمدة ثمانية دقائق",
+            "مؤقت لمدة دقيقة اثنتين","مؤقت لمدة خمس دقائق؛افتح الكاميرا","خمس دقائق"}){
+            check(rejected,"UNKNOWN:0");
+        }
+        if(!LanguageEngine.detect("五分のタイマー","Auto").equals("ja")
+            || !LanguageEngine.detect("مؤقت لمدة خمس دقائق","Auto").equals("ar")
+            || !LanguageEngine.detect("temporizador de cinco minutos","Auto").equals("Auto"))
+            throw new AssertionError("exact timer language evidence and shared Romance ambiguity");
+        if(!Command.parse("五分のタイマーを検索").arg.equals("五分のタイマー")
+            || !Command.parse("ابحث عن مؤقت لمدة خمس دقائق").arg.equals("مؤقت لمدة خمس دقائق")
+            || !Command.parse("SMS 5550100: مؤقت لمدة خمس دقائق").body.equals("مؤقت لمدة خمس دقائق"))
+            throw new AssertionError("Japanese/Arabic number words must not rewrite query or SMS text");
+        for(String phrase:new String[]{"五分のタイマー","مؤقت لمدة خمس دقائق"}){
+            RequestRouter.Decision directTimer=RequestRouter.plan(phrase,false,
+                java.util.Collections.emptyMap(),java.util.Collections.emptyMap(),true,false);
+            RequestRouter.Decision sharedTimer=RequestRouter.plan(phrase,true,
+                java.util.Collections.emptyMap(),java.util.Collections.emptyMap(),false,true);
+            if(directTimer.route!=RequestRouter.Route.ACTION_REVIEW||directTimer.command.value!=5
+                ||ActionApproval.canRemember(directTimer.command,directTimer.directAction,false)
+                ||sharedTimer.route!=RequestRouter.Route.CLOUD_ANALYSIS)
+                throw new AssertionError("Japanese/Arabic timer must keep per-request review and external isolation");
+        }
         check("東京の地図","MAP:0");
         check("no abras la calculadora","UNKNOWN:0");
         check("minuteur de 181 minutes","UNKNOWN:0");
