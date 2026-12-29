@@ -84,14 +84,18 @@ public final class BackgroundWakeService extends Service {
     static void stop(Context context){stopRequest(context,BackgroundWakePolicy.Reason.USER_STOPPED);}
     private static synchronized void stopRequest(Context context,BackgroundWakePolicy.Reason reason){
         Snapshot current=snapshot;
-        if(!active())return;
+        if(!active()||current.state==BackgroundWakePolicy.State.STOPPING)return;
+        boolean unconsumed=pending==current.generation;
         pending=-1;publish(current.generation,BackgroundWakePolicy.State.STOPPING,reason,current.lastMatch);
         try{
-            if(!context.stopService(new Intent(context,BackgroundWakeService.class)))
-                publish(current.generation,BackgroundWakePolicy.State.IDLE,reason,current.lastMatch);
+            context.stopService(new Intent(context,BackgroundWakeService.class));
         }catch(RuntimeException rejected){
             // Do not imply the microphone is released if Android failed to stop the service.
             // The running service sees STOPPING and exits its non-blocking read loop.
+        }finally{
+            // An unconsumed token had no recorder. Otherwise retain STOPPING until the actual
+            // service worker releases its AudioRecord, even if Android reports it already stopped.
+            if(unconsumed)publish(current.generation,BackgroundWakePolicy.State.IDLE,reason,current.lastMatch);
         }
     }
 

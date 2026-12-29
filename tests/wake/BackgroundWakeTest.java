@@ -45,6 +45,7 @@ public final class BackgroundWakeTest{
         check(service.contains("AudioRecord.READ_NON_BLOCKING")&&service.contains("local.release()")&&service.contains("Arrays.fill(chunk,(short)0)"),"bounded read/PCM cleanup");
         check(service.contains("registerAudioRecordingCallback")&&service.contains("isClientSilenced()")&&service.contains("notificationAllowed(this)"),"live permission/input checks");
         check(!service.contains(".startActivity(")&&!service.contains("SpeechRecognizer")&&!service.contains("CloudClient")&&!service.contains("FileOutputStream"),"no auto action, STT, audio storage, cloud");
+        check(service.contains("current.state==BackgroundWakePolicy.State.STOPPING")&&service.contains("if(unconsumed)publish"),"pending cancel cannot leave stale state or release live ownership early");
         check(service.contains("markListening(generation")&&service.contains("snapshot.state!=BackgroundWakePolicy.State.STARTING&&snapshot.state!=BackgroundWakePolicy.State.LISTENING"),"stop race guard");
         String activity=read("src/com/phonei/app/MainActivity.java");
         check(activity.contains("if(id==38||id==39)")&&activity.contains("Only a new, explicit duration selection arms."),"no auto permission-grant start");
