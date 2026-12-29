@@ -35,7 +35,7 @@ jobs:
           curl --fail --silent --show-error --max-time 30 "$aapt2-linux.jar.sha256" -o "$temp/evidence/aapt2-linux.sha256"
           (cd "$temp/evidence"; echo '7e085634f503d42a4f3ea14488c25d4a573914db23c64a5a05a0c5c186c93112  aapt2.pom' | sha256sum -c -)
           test "$(tr -d '\r\n' < "$temp/evidence/aapt2-linux.sha256")" = 839609d6d776d6dd60a02aa577d97193ce3e650cf1deaabf062321e23bbd6bf6
-      - name: Resolve only the pinned AGP and AAPT2 graph (no plugin loaded)
+      - name: Resolve only the pinned AGP and AAPT2 graph (no external plugin loaded)
         shell: bash
         run: |
           set -euo pipefail

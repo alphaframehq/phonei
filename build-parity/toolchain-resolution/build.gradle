@@ -1,4 +1,4 @@
-plugins { id 'base' }
+plugins { id 'java' } // built-in Java ecosystem attribute schema, no external plugin
 // Resolve artifacts only. Never apply the Android/Kotlin/Compose plugin or load
 // classes from these artifacts. This is candidate evidence, not trust approval.
 repositories {
