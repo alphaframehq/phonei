@@ -99,12 +99,15 @@ public final class PhoneiUxSmoke extends Instrumentation {
 
         tap("Menu");tap("Settings");await("Phonei engines");
         checkpoint("settings","Phonei engines",false);
-        requireReachable("Voice & wake word");
+        if(expandedProfile())checkpoint("expanded-settings-voice","Voice & wake word",false);
+        else requireReachable("Voice & wake word");
         requireReachable("Permissions & privacy");
         checkpoint("settings-privacy","Permissions & privacy",false);
         backHome();
 
-        setField("Open calculator");tap("Send ↑");await("Allow once");
+        setField("Open calculator");
+        if(expandedProfile())checkpoint("expanded-composer-draft","Send ↑",false);
+        tap("Send ↑");await("Allow once");
         checkpoint("approval","Allow once",false);
         tap("Cancel");await("Send ↑");waitPackage(APP);
     }
@@ -117,12 +120,65 @@ public final class PhoneiUxSmoke extends Instrumentation {
         boolean actualDark=(config.uiMode&Configuration.UI_MODE_NIGHT_MASK)==Configuration.UI_MODE_NIGHT_YES;
         if(compact?(config.screenWidthDp<320||config.screenWidthDp>=400):config.screenWidthDp<840)
             throw new AssertionError("Actual width does not match profile: "+config.screenWidthDp+"dp");
+        if(expandedProfile()&&(config.orientation!=Configuration.ORIENTATION_LANDSCAPE||config.screenWidthDp<=config.screenHeightDp))
+            throw new AssertionError("Expanded profile is not landscape: "+config.screenWidthDp+"x"+config.screenHeightDp+"dp");
         if(Math.abs(config.fontScale-expectedScale)>.05f||actualDark!=dark)
             throw new AssertionError("Actual font or dark mode differs from requested profile");
         JSONObject data=new JSONObject();
         data.put("profile",profile).put("sdk",Build.VERSION.SDK_INT).put("widthDp",config.screenWidthDp)
             .put("heightDp",config.screenHeightDp).put("fontScale",config.fontScale).put("dark",actualDark);
         evidence("PHONEI_QA_CONFIG "+data);
+    }
+
+    private boolean expandedProfile(){return profile.startsWith("expanded-");}
+
+    /** Test the actual installed layout, not a static board or an assumed screen size. */
+    private Rect visibleBounds(AccessibilityNodeInfo node,Rect viewport,int minWidthDp,int minHeightDp,String label){
+        if(node==null||!node.isVisibleToUser())throw new AssertionError("Missing visible "+label);
+        Rect bounds=new Rect();node.getBoundsInScreen(bounds);
+        float density=getTargetContext().getResources().getDisplayMetrics().density;
+        if(bounds.width()<Math.round(minWidthDp*density)||bounds.height()<Math.round(minHeightDp*density)
+            ||!viewport.contains(bounds))
+            throw new AssertionError("Clipped or undersized "+label+" bounds="+bounds+" window="+viewport);
+        return bounds;
+    }
+    private Rect completeExpandedAction(String label,Rect viewport){
+        AccessibilityNodeInfo action=clickableAncestor(await(label));
+        return visibleBounds(action,viewport,48,48,label);
+    }
+    private static void noOverlap(Rect[] rects){
+        for(int i=0;i<rects.length;i++)for(int j=i+1;j<rects.length;j++)
+            if(Rect.intersects(rects[i],rects[j]))throw new AssertionError("Critical controls overlap: "+rects[i]+" / "+rects[j]);
+    }
+    private void verifyExpandedComposer(String expectedText){
+        waitPackage(APP);
+        Rect viewport=new Rect();root().getBoundsInScreen(viewport);
+        AccessibilityNodeInfo editor=field(root());
+        Rect edit=visibleBounds(editor,viewport,100,24,"editable composer");
+        if(expectedText!=null&&!expectedText.equals(fieldText()))throw new AssertionError("Expanded composer lost the fixture");
+        Rect send=completeExpandedAction("Send ↑",viewport);
+        final boolean[] voice={false};
+        runOnMainSync(()->{
+            try{voice[0]=Build.VERSION.SDK_INT>=31&&SpeechRecognizer.isOnDeviceRecognitionAvailable(getTargetContext());}
+            catch(RuntimeException ignored){}
+        });
+        if(voice[0]){
+            Rect speak=completeExpandedAction("Speak",viewport),wake=completeExpandedAction("Hey Phonei",viewport);
+            noOverlap(new Rect[]{edit,send,speak,wake});
+        }else{
+            if(find(root(),"Speak")!=null||find(root(),"Hey Phonei")!=null)
+                throw new AssertionError("Voice controls shown without local recognition");
+            noOverlap(new Rect[]{edit,send});
+        }
+    }
+    private void verifyExpandedApproval(){
+        // Root is the active approval dialog, not the dimmed underlying composer.
+        await("Open calculator");
+        Rect viewport=new Rect();root().getBoundsInScreen(viewport);
+        Rect explanation=visibleBounds(await("Check the result in the app Android opens."),viewport,40,20,"approval explanation");
+        Rect once=completeExpandedAction("Allow once",viewport),cancel=completeExpandedAction("Cancel",viewport),
+            always=completeExpandedAction("Always allow",viewport);
+        noOverlap(new Rect[]{explanation,once,cancel,always});
     }
 
     private void verifyVoice() throws Exception{
@@ -439,7 +495,13 @@ public final class PhoneiUxSmoke extends Instrumentation {
         if(permission)waitPermissionController();else waitPackage(APP);
         if("device-tools".equals(name))requireReadableTarget(label);
         else if("home-device-target".equals(name))requireReadableTarget(label);
+        else if(expandedProfile()&&("expanded-settings-voice".equals(name)||"settings-privacy".equals(name)))requireReadableTarget(label);
         else if(label!=null)await(label);
+        if(expandedProfile()){
+            if("home".equals(name))verifyExpandedComposer(null);
+            else if("expanded-composer-draft".equals(name))verifyExpandedComposer("Open calculator");
+            else if("approval".equals(name))verifyExpandedApproval();
+        }
         if(permission?!packageName().contains("permissioncontroller"):!APP.equals(packageName()))
             throw new AssertionError("Foreground changed before screenshot");
         String path=DIR+"/"+profile+"-"+name+".png";
