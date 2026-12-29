@@ -41,7 +41,7 @@ function fixture(deferDialogClose=false){
   document.createElement=tag=>new Element(tag);
   document.querySelectorAll=()=>["overview","installations","audit","agent"].map(v=>document.nodes["nav-"+v]);
   document.addEventListener=(name,fn)=>(document.events[name]??=[]).push(fn);
-  const n=id=>document.nodes[id], requests=[], handlers=new Map();
+  const n=id=>document.nodes[id], requests=[], revokeTargets=[], handlers=new Map();
   let signed="", revoked=false, rotated=false, locale="en", currentPage=0;
   const response=(status,value)=>({ok:status>=200&&status<300,status,json:async()=>value});
   const overview={sessions:{active:1,expired:0,total:1,revoked_by_console:0},quota:{reserved_today:1,global_limit:10,install_limit:3,resets_at:"2026-01-01T00:00:00Z"},health:{database:"ready"},provider:{configured:true,source:"operator_reported",checked_at:null}};
@@ -51,6 +51,8 @@ function fixture(deferDialogClose=false){
   const fetch=async(url,options)=>{
     const route=url.replace("/admin/api/v1","");
     requests.push([route,options.method]);
+    if(route==="/installations/revoke"&&options.method==="POST")
+      revokeTargets.push(JSON.parse(options.body).installation_id);
     const next=handlers.get(route);
     if(next?.length)return next.shift()(options);
     if(route==="/auth/session")return response(401,{error:"session_expired"});
@@ -81,7 +83,7 @@ function fixture(deferDialogClose=false){
     return{ok:value=>waiter.resolve(response(200,value)),error:(status,code="session_expired")=>waiter.resolve(response(status,{error:code}))};
   };
   const click=async id=>{n(id).focus();await n(id).trigger("click");await tick();};
-  return{n,document,login,click,tick,hold,records,I,requests,respond:response,
+  return{n,document,login,click,tick,hold,records,I,requests,revokeTargets,respond:response,
     flushClose:async()=>{assert.ok(closeTasks.length);await closeTasks.shift()();}};
 }
 test("stale owner result and stale unauthorized read cannot overwrite replacement actor or view",async()=>{
@@ -168,4 +170,54 @@ test("queued close from previous modal cannot erase newly reopened review or ste
   assert.equal(f.n("revoke-password").value,"");
   assert.equal(f.document.activeElement,f.n("dashboard-heading"));
   assert.match(f.n("notice").textContent,/revoke_success/);
+});
+
+test("late refresh after first revoke cannot clear a newer separately reviewed modal",async()=>{
+  const f=fixture(true);await f.tick();await f.login("owner");
+  const initial=f.hold("/installations");const nav=f.n("nav-installations").trigger("click");await f.tick();
+  const list=f.records("fixture-first");list.items.push(f.records("fixture-second").items[0]);initial.ok(list);await nav;await f.tick();
+  const [first,second]=f.n("installation-list").querySelectorAll("button[data-installation-id]");
+  first.focus();await first.trigger("click");
+  const read=f.hold("/installations");
+  const prior=f.n("revoke-confirm").trigger("click");await f.tick();
+  assert.equal(f.n("revoke-dialog").open,false);
+  await f.flushClose();
+  second.focus();await second.trigger("click");
+  assert.equal(f.n("revoke-dialog").open,true);
+  const confirmReady=!f.n("revoke-confirm").disabled;
+  read.ok(f.records("fixture-second"));await prior;await f.tick();
+  // The first operation has already been admitted/completed at the server.
+  // It must not clear the second reviewed target or steal its modal focus.
+  const afterPrior=f.document.activeElement;
+  await f.n("revoke-confirm").trigger("click");await f.tick();
+  assert.deepEqual(f.revokeTargets,["fixture-first","fixture-second"],"each explicit review owns its own target");
+  assert.equal(afterPrior,f.n("revoke-cancel"),"old completion cannot steal new modal focus");
+  assert.equal(confirmReady,true,"new modal controls ready despite prior pending refresh");
+  await f.flushClose();
+  assert.equal(f.document.activeElement,f.n("dashboard-heading"));
+});
+test("late reauthentication result cannot overwrite a replacement session or auto-submit stale revoke",async()=>{
+  const f=fixture();await f.tick();await f.login("owner");await f.click("nav-installations");
+  // A genuine pending read can observe the old session's revocation/expiry
+  // while a distinct reauthentication request is in flight.
+  const expired=f.hold("/installations");const read=f.n("refresh-button").trigger("click");await f.tick();
+  const opener=f.n("installation-list").querySelectorAll("button[data-installation-id]")[0];
+  opener.focus();await opener.trigger("click");
+  const challenge=f.hold("/installations/revoke");const first=f.n("revoke-confirm").trigger("click");await f.tick();
+  challenge.error(403,"reauth_required");await first;await f.tick();
+  assert.equal(f.n("reauth-fields").hidden,false);
+  const reauth=f.hold("/auth/reauth");f.n("revoke-password").value="synthetic-only";
+  const late=f.n("revoke-confirm").trigger("click");await f.tick();
+  expired.error(401);await read;await f.tick();
+  assert.equal(f.n("login-panel").hidden,false);
+  await f.login("support");await f.click("nav-installations");
+  assert.equal(f.n("installation-list").querySelectorAll("button[data-installation-id]").length,0);
+  reauth.ok({csrf:"synthetic-old-rotation",operator:{id:"owner",role:"owner",scopes:["installations","audit","revoke"]}});
+  await late;await f.tick();
+  assert.deepEqual(f.revokeTargets,["owner-installation"],"stale explicit step-up cannot send a second revoke");
+  assert.equal(f.n("installation-list").querySelectorAll("button[data-installation-id]").length,0,"replacement support remains read-only");
+  assert.match(f.n("installation-list").textContent,/support-installation/);
+  assert.equal(f.n("login-panel").hidden,true);
+  assert.equal(f.n("revoke-dialog").open,false);
+  assert.equal(f.n("revoke-password").value,"");
 });

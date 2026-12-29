@@ -14,6 +14,7 @@ LOCALIZED = {"compact-short-hindi-dark-large-font": ("Hindi", "BUILT_IN", "LTR")
              "compact-short-rtl-fallback-dark-large-font": ("ar", "INCOMPLETE_SYNTHETIC", "LTR")}
 LOCALIZED_SHOTS = {"localized-home", "localized-research-dialog", "localized-conversation-return"}
 KEYBOARD_PROFILES = {"compact-short-dark-large-font", "phone-landscape-dark-large-font"}
+WELCOME_LABELS = {"Control my phone", "Research anything", "Automate my tasks"}
 VOICE = {"voice-deny", "voice-once"}
 CAPABILITY = {"voice-capability"}
 ASSISTANT = {"assistant-entry"}
@@ -74,6 +75,45 @@ def check_ime(obj, profile, sdk):
                 "sendAbove": True, "exactDraft": True, "navRestored": True})
 
 
+def check_welcome_geometry(obj, profile):
+    numeric = ("viewportHeightPx", "targetWidthPx", "targetHeightPx", "requiredHeightPx",
+               "topMarginPx", "bottomMarginPx", "requiredMarginPx", "composerHeightPx", "sendHeightPx")
+    expected = {"profile", "label", "surface", "noOverlap", *numeric}
+    if (not isinstance(obj, dict) or set(obj) != expected or obj["profile"] != profile or
+            obj["label"] not in WELCOME_LABELS or obj["surface"] not in {"ROOT", "NATIVE_SCROLL"} or
+            obj["noOverlap"] is not True or any(type(obj[k]) is not int or not 0 < obj[k] <= 4096 for k in numeric)):
+        raise ValueError("invalid native welcome geometry marker")
+    target, margin = obj["requiredHeightPx"], obj["requiredMarginPx"]
+    if (not 24 <= target <= 1024 or not 2 <= margin <= 64 or
+            any(obj[k] < target for k in ("targetWidthPx", "targetHeightPx", "composerHeightPx", "sendHeightPx")) or
+            min(obj["topMarginPx"], obj["bottomMarginPx"]) < margin or
+            obj["topMarginPx"] + obj["targetHeightPx"] + obj["bottomMarginPx"] != obj["viewportHeightPx"]):
+        raise ValueError("undersized or clipped native welcome geometry")
+    return obj
+
+
+def check_ime_geometry(obj, profile, sdk):
+    numeric = ("imeTopPx", "viewportBottomPx", "editorHeightPx", "sendHeightPx", "requiredHeightPx")
+    expected = {"profile", "sdk", "observed", "stableValidSamples", "samples", *numeric}
+    # Failed native runs may legitimately report an unobserved/undersized
+    # viewport, including inverted clipped bounds. Retain fixed dimensions,
+    # never turn them into pass evidence or archive editor/keyboard content.
+    if (not isinstance(obj, dict) or set(obj) != expected or obj["profile"] != profile or
+            type(obj["sdk"]) is not int or obj["sdk"] != int(sdk) or type(obj["observed"]) is not bool or
+            type(obj["stableValidSamples"]) is not int or type(obj["samples"]) is not int or
+            not 0 <= obj["stableValidSamples"] <= obj["samples"] <= 1024 or
+            obj["samples"] < 1 or any(type(obj[k]) is not int or not -4096 <= obj[k] <= 4096 for k in numeric) or
+            not 24 <= obj["requiredHeightPx"] <= 1024):
+        raise ValueError("invalid native IME geometry marker")
+    return obj
+
+
+def ime_geometry_passes(obj):
+    return (obj is not None and obj["observed"] is True and obj["stableValidSamples"] >= 3 and
+            0 < obj["viewportBottomPx"] <= obj["imeTopPx"] and
+            min(obj["editorHeightPx"], obj["sendHeightPx"]) >= obj["requiredHeightPx"])
+
+
 def check_locale(obj, profile, sdk):
     language, fixture, direction = LOCALIZED[profile]
     return check_marker(obj, {"profile": profile, "sdk": int(sdk), "language": language, "fixture": fixture,
@@ -90,7 +130,8 @@ def main(profile, sdk, log, destination, keyboard_expected="false"):
     destination.mkdir(parents=True, exist_ok=False)
     allowed = (UX_SHOTS | EXPANDED_SHOTS if profile.startswith("expanded-") else UX_SHOTS) if profile in UX else (LOCALIZED_SHOTS if profile in LOCALIZED else CAPABILITY_SHOTS if profile in CAPABILITY else ASSISTANT_SHOTS if profile in ASSISTANT else BACKGROUND_SHOTS if profile in BACKGROUND else VOICE_SHOTS)
     shots, config, targets, passed, capability, assistant, background, reentry = set(), None, [], None, None, None, None, None
-    keyboard, localized = None, None
+    keyboard, localized, keyboard_geometry, welcome = None, None, None, {}
+    failed = False
     for line in pathlib.Path(log).read_text(encoding="utf-8", errors="replace").splitlines():
         if line.startswith("PHONEI_QA_SCREEN "):
             name = line.removeprefix("PHONEI_QA_SCREEN ").strip()
@@ -155,6 +196,17 @@ def main(profile, sdk, log, destination, keyboard_expected="false"):
             if obj["sameProcess"] != (obj["beforePid"] == obj["afterPid"]):
                 raise ValueError("inconsistent process evidence")
             reentry = {k: obj[k] for k in ("profile", "sdk", "beforeExact", "launcherObserved", "afterExact", "sameProcess", "beforePid", "afterPid")}
+        if line.startswith("PHONEI_QA_WELCOME_GEOMETRY "):
+            if profile not in UX:
+                raise ValueError("unexpected native welcome geometry")
+            obj = check_welcome_geometry(json.loads(line.removeprefix("PHONEI_QA_WELCOME_GEOMETRY ")), profile)
+            if obj["label"] in welcome:
+                raise ValueError("duplicate native welcome geometry")
+            welcome[obj["label"]] = obj
+        if line.startswith("PHONEI_QA_IME_GEOMETRY "):
+            if keyboard_expected != "true" or keyboard_geometry is not None:
+                raise ValueError("unexpected or duplicate native IME geometry")
+            keyboard_geometry = check_ime_geometry(json.loads(line.removeprefix("PHONEI_QA_IME_GEOMETRY ")), profile, sdk)
         if line.startswith("PHONEI_QA_IME "):
             if keyboard_expected != "true" or keyboard is not None:
                 raise ValueError("unexpected or duplicate IME evidence")
@@ -163,11 +215,19 @@ def main(profile, sdk, log, destination, keyboard_expected="false"):
             if profile not in LOCALIZED or localized is not None:
                 raise ValueError("unexpected or duplicate localized evidence")
             localized = check_locale(json.loads(line.removeprefix("PHONEI_QA_LOCALE ")), profile, sdk)
+        if line.startswith("PHONEI_QA_FAIL "):
+            # Failure text can include dynamic diagnostics; retain only the
+            # fact of failure and never the text itself.
+            if not line.startswith("PHONEI_QA_FAIL profile=" + profile + " "):
+                raise ValueError("incorrect QA failure provenance")
+            failed = True
         if line.startswith("PHONEI_QA_PASS "):
             match = re.fullmatch(r"PHONEI_QA_PASS profile=([a-z-]+) screenshots=(\d+) voice=([A-Z_]+)", line)
-            if not match or match[1] != profile or match[3] not in OUTCOMES:
+            if passed is not None or not match or match[1] != profile or match[3] not in OUTCOMES:
                 raise ValueError("invalid QA completion")
             passed = {"screenshots": int(match[2]), "voice": match[3]}
+    if failed and passed is not None:
+        raise ValueError("conflicting native QA completion")
     for name in sorted(shots):
         temporary = destination / (name + ".part")
         try:
@@ -179,15 +239,18 @@ def main(profile, sdk, log, destination, keyboard_expected="false"):
     metadata = {"profile": profile, "sdk": int(sdk), "configuration": config,
                 "targets": targets, "screenshots": sorted(shots), "outcome": passed,
                 "capability": capability, "assistant": assistant, "backgroundWake": background, "draftReentry": reentry,
-                "keyboard": keyboard, "localized": localized}
+                "keyboard": keyboard, "keyboardGeometry": keyboard_geometry, "localized": localized,
+                "welcomeGeometry": [welcome[label] for label in sorted(welcome)]}
     (destination / "metadata.json").write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
     if passed:
         if len(shots) != passed["screenshots"]:
             raise ValueError("incorrect claimed screenshot count")
         if profile in UX and (config is None or not targets or len(shots) != len(allowed)):
             raise ValueError("incomplete responsive profile")
-        if keyboard_expected == "true" and keyboard is None:
-            raise ValueError("missing real IME evidence")
+        if profile in UX and set(welcome) != WELCOME_LABELS:
+            raise ValueError("missing actual welcome geometry evidence")
+        if keyboard_expected == "true" and (keyboard is None or not ime_geometry_passes(keyboard_geometry)):
+            raise ValueError("missing or unsafe real IME geometry evidence")
         if profile in LOCALIZED and (localized is None or config is None or len(shots) != len(allowed)
                                       or not (320 <= config["widthDp"] < 340 and config["heightDp"] <= 600)
                                       or abs(config["fontScale"] - 2.0) > .05 or config["dark"] is not True):
