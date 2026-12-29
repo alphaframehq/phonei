@@ -57,6 +57,7 @@ public class MainActivity extends Activity {
     Dialog menuDrawer;
     String draft="";
     WorkflowSession workflow;
+    WorkflowSession.Checkpoint routineCheckpoint;
     int sessionCommands=0,sessionUnknown=0;
 
     int availableWidth(){return getResources().getConfiguration().screenWidthDp;}
@@ -155,9 +156,14 @@ public class MainActivity extends Activity {
             String source = stateBundle.getString("researchSource", "");
             if (sharedDraft && Command.safeWebUrl(source)) researchSource = source;
         }
+        LocalStore.Recovery recovered=store.recoverRoutine();
+        if(recovered!=null){
+            routineCheckpoint=recovered.checkpoint;
+            workflow=WorkflowSession.recover(recovered.name,recovered.steps,routineCheckpoint);
+        }
         if(stateBundle==null)go("home");else displayPage(navigation.restore(stateBundle.getString("page","home"),stateBundle.getStringArrayList("pageTrail")));
         if(stateBundle==null)readShare(getIntent());
-        else if(stateBundle.getBoolean("routineStopped",false))append("assistant",tr("Routine stopped when the app was recreated. Start it again when ready.","ऐप दोबारा खुलने पर रूटीन रोक दी गई। तैयार होने पर फिर शुरू करें।"));
+        if(recovered!=null)append("assistant",tr("Recovered routine. Review or check the previous result before continuing; nothing was replayed.","रूटीन फिर मिली। आगे बढ़ने से पहले चरण या पिछला परिणाम देखें; कुछ दोबारा नहीं चला।"));
     }
     @Override protected void onNewIntent(Intent incoming){
         super.onNewIntent(incoming);setIntent(incoming);readShare(incoming);
@@ -178,7 +184,7 @@ public class MainActivity extends Activity {
         super.onSaveInstanceState(stateBundle);
         stateBundle.putString("draft",page.equals("home")&&input!=null?input.getText().toString():draft);
         stateBundle.putBoolean("analysis",sharedDraft);stateBundle.putString("researchSource",researchSource);stateBundle.putString("page",page);stateBundle.putStringArrayList("pageTrail",navigation.snapshot());
-        stateBundle.putBoolean("routineStopped",workflow!=null&&!workflow.done());
+        // Routine authorization is never saved in UI state; LocalStore keeps only the recovery marker.
     }
     @Override protected void onResume(){super.onResume();foreground=true;if(pendingSpeech){pendingSpeech=false;listen(wake);}
         else if(page.equals("home"))updateState(sharedDraft ? analysisStatus() : modeStatus());
@@ -260,7 +266,8 @@ public class MainActivity extends Activity {
     }
     void newChat(){
         if(messages.length()>0)store.saveChat(messages);
-        messages=new JSONArray();persist();draft="";sharedDraft=false;researchSource="";if(workflow!=null)workflow.cancel();workflow=null;go("home");
+        if(workflow!=null&&!stopRoutine())return;
+        messages=new JSONArray();persist();draft="";sharedDraft=false;researchSource="";go("home");
     }
     AlertDialog.Builder dialogBuilder(){return new AlertDialog.Builder(this,design.dark?AlertDialog.THEME_DEVICE_DEFAULT_DARK:AlertDialog.THEME_DEVICE_DEFAULT_LIGHT);}
     void menu(){
@@ -326,22 +333,54 @@ public class MainActivity extends Activity {
             LinearLayout card=vertical();card.setBackground(round(panel,18));card.setPadding(dp(12),dp(12),dp(12),dp(8));
             label(card,workflow.title,17,fg);gap(card,4);
             label(card,tr("Step ","चरण ")+workflow.ordinal()+" / "+workflow.count(),13,muted);gap(card,8);
+            WorkflowSession cardRun=workflow;
+            WorkflowSession.Checkpoint cardCheckpoint=routineCheckpoint;
             if(workflow.awaiting()){
-                label(card,tr("Check the result in the other app first.","पहले संबंधित ऐप में परिणाम देखें।"),14,fg);gap(card,8);
-                fullButton(card,safety("Step succeeded · continue","चरण सफल · आगे बढ़ें"),true,v->stepResult(true));
-                fullButton(card,safety("Step failed · stop","चरण असफल · रोकें"),false,v->stepResult(false));
-            }else fullButton(card,safety("Review next step","अगला चरण देखें"),true,v->{if(workflow!=null)review(workflow.next());});
-            fullButton(card,tr("Cancel routine","रूटीन रद्द करें"),false,v->cancelWorkflow());
+                label(card,tr("Check the result in the other app first. Do not repeat an uncertain step.","पहले संबंधित ऐप में परिणाम देखें। अनिश्चित चरण दोबारा न चलाएँ।"),14,fg);gap(card,8);
+                fullButton(card,safety("Step succeeded · continue","चरण सफल · आगे बढ़ें"),true,v->{if(currentRoutineCard(cardRun,cardCheckpoint))stepResult(true);});
+                fullButton(card,safety("Step failed · stop","चरण असफल · रोकें"),false,v->{if(currentRoutineCard(cardRun,cardCheckpoint))stepResult(false);});
+            }else fullButton(card,safety("Review next step","अगला चरण देखें"),true,v->{if(currentRoutineCard(cardRun,cardCheckpoint)&&routineForeground())review(workflow.next());});
+            fullButton(card,tr("Cancel routine","रूटीन रद्द करें"),false,v->{if(currentRoutineCard(cardRun,cardCheckpoint))cancelWorkflow();});
             transcript.addView(card,-1,-2);
         }
     }
-    void cancelWorkflow(){
+    private boolean currentRoutineCard(WorkflowSession run,WorkflowSession.Checkpoint marker){
+        return workflow==run&&routineCheckpoint==marker&&marker!=null&&!run.done();
+    }
+    private boolean routineForeground(){
+        KeyguardManager lock=getSystemService(KeyguardManager.class);
+        return foreground&&page.equals("home")&&!lock.isDeviceLocked()&&!lock.isKeyguardLocked();
+    }
+    private void routineStorageError(){
         if(workflow!=null)workflow.cancel();
-        workflow=null;append("assistant",tr("Routine stopped. No further steps will run.","रूटीन रोकी गई। आगे के चरण नहीं चलेंगे।"));
+        workflow=null;routineCheckpoint=null;
+        append("assistant",tr("Could not save routine progress. No further steps will run. Check any previous action before starting again.","रूटीन प्रगति सहेजी नहीं गई। आगे के चरण नहीं चलेंगे। फिर शुरू करने से पहले पिछली कार्रवाई जाँचें।"));
+    }
+    private boolean stopRoutine(){
+        WorkflowSession.Checkpoint previous=routineCheckpoint;
+        if(workflow!=null)workflow.cancel();
+        workflow=null;routineCheckpoint=null;
+        if(previous!=null&&!store.replaceCheckpoint(previous,null)){routineStorageError();return false;}
+        return true;
+    }
+    void cancelWorkflow(){
+        if(stopRoutine())append("assistant",tr("Routine stopped. No further steps will run.","रूटीन रोकी गई। आगे के चरण नहीं चलेंगे।"));
+    }
+    private void startSavedRoutine(String name){
+        if(!routineForeground()||workflow!=null)return;
+        LocalStore.Recovery start=store.startRoutine(name);
+        if(start==null){routineStorageError();return;}
+        workflow=WorkflowSession.recover(start.name,start.steps,start.checkpoint);routineCheckpoint=start.checkpoint;
+        append("assistant",tr("Your learned offline routine is ready. Review each step and confirm its result.","आपकी सीखी ऑफ़लाइन रूटीन तैयार है। हर चरण देखें और परिणाम की पुष्टि करें।"));
     }
     void stepResult(boolean ok){
-        if(workflow==null||!workflow.awaiting())return;
+        if(!routineForeground()||workflow==null||!workflow.awaiting()||routineCheckpoint==null
+                ||routineCheckpoint.ordinal!=workflow.ordinal()
+                ||routineCheckpoint.phase!=WorkflowSession.Checkpoint.Phase.OUTCOME_UNKNOWN)return;
         if(!ok){store.observeRoutine(workflow.title,false);cancelWorkflow();return;}
+        WorkflowSession.Checkpoint next=routineCheckpoint.afterConfirmedResult(workflow.count());
+        if(!store.replaceCheckpoint(routineCheckpoint,next)){routineStorageError();return;}
+        routineCheckpoint=next;
         workflow.confirmResult(true);
         if(workflow.complete()){
             store.observeRoutine(workflow.title,true);workflow=null;append("assistant",tr("Routine finished. You confirmed all results.","रूटीन पूरी हुई। आपने सभी परिणामों की पुष्टि की।"));
@@ -360,8 +399,8 @@ public class MainActivity extends Activity {
         stopWake();
         String raw=input.getText().toString().trim();
         if(raw.isEmpty())return;
-        if(workflow!=null&&!workflow.done()){
-            if(!sharedDraft&&Command.parse(raw).kind==Command.Kind.CANCEL){
+        if(workflow!=null&&!workflow.done()&&!sharedDraft){
+            if(Command.parse(raw).kind==Command.Kind.CANCEL){
                 input.setText("");
                 cancelWorkflow();
             }else{
@@ -395,8 +434,7 @@ public class MainActivity extends Activity {
         else append("user",tr("Private request","निजी अनुरोध"));
         switch(plan.route){
             case ROUTINE_REVIEW:
-                sessionCommands++;workflow=new WorkflowSession(plan.alias,plan.steps);
-                append("assistant",tr("Your learned offline routine is ready. Review each step and confirm its result.","आपकी सीखी ऑफ़लाइन रूटीन तैयार है। हर चरण देखें और परिणाम की पुष्टि करें।"));return;
+                sessionCommands++;startSavedRoutine(plan.alias);return;
             case CANCEL:
                 cancelCloud();append("assistant",tr("Cancelled.","रोक दिया।"));return;
             case ACTION_REVIEW:
@@ -409,7 +447,7 @@ public class MainActivity extends Activity {
                     .setPositiveButton(safety("Review","देखें"),(d,w)->{
                         List<Command> saved=RouteBook.learned(match,store.routes());
                         if(saved.size()==1)review(saved.get(0));
-                        else if(saved.size()>1){workflow=new WorkflowSession(match,saved);append("assistant",tr("Your learned offline routine is ready. Review each step and confirm its result.","आपकी सीखी ऑफ़लाइन रूटीन तैयार है। हर चरण देखें और परिणाम की पुष्टि करें।"));}
+                        else if(saved.size()>1)startSavedRoutine(match);
                     }).create();activeDialog.show();return;
             case PRIVATE_BLOCK:
                 sessionUnknown++;append("assistant",tr("This request contains potentially sensitive information. It was not sent to AI.","इस अनुरोध में संवेदनशील जानकारी हो सकती है। इसे AI को नहीं भेजा गया।"));return;
@@ -495,7 +533,7 @@ public class MainActivity extends Activity {
     }
 
     private void openReviewedAction(Command command, WorkflowSession run, DeviceActionFactory.Action action, boolean remember) {
-        if (!canOpenReviewedAction(command, run)) return;
+        if (!prepareHandoff(command, run)) return;
 
         DeviceHandoff.Outcome outcome = launchDeviceIntent(action.intent);
         if (remember && outcome == DeviceHandoff.Outcome.OPENED && ActionApproval.canRemember(command, true, run != null)) {
@@ -503,6 +541,7 @@ public class MainActivity extends Activity {
         }
         String alternative = DeviceHandoff.webAlternative(command, outcome);
         if (alternative != null) {
+            if(!knownRoutineFailure(command,run))return;
             reviewWebAlternative(command, run, alternative);
         } else {
             reportHandoff(command, run, outcome);
@@ -514,6 +553,28 @@ public class MainActivity extends Activity {
             && workflow == run && (run == null || run.next() == command);
     }
 
+    private boolean prepareHandoff(Command command, WorkflowSession run){
+        if(!canOpenReviewedAction(command,run))return false;
+        if(run==null)return true;
+        if(!routineForeground()||routineCheckpoint==null)return false;
+        WorkflowSession.Checkpoint marker=routineCheckpoint.outcomeUnknown();
+        if(marker==null||!store.replaceCheckpoint(routineCheckpoint,marker)){routineStorageError();return false;}
+        routineCheckpoint=marker;
+        if(!run.markUncertain(command)){routineStorageError();return false;}
+        // A storage write is not an approval; verify lifecycle again before the native handoff.
+        if(!routineForeground()||workflow!=run){if(page.equals("home"))renderMessages();return false;}
+        return true;
+    }
+    private boolean knownRoutineFailure(Command command,WorkflowSession run){
+        if(run==null)return true;
+        if(workflow!=run||routineCheckpoint==null)return false;
+        if(routineCheckpoint.phase==WorkflowSession.Checkpoint.Phase.REVIEW_REQUIRED)return true;
+        WorkflowSession.Checkpoint retry=routineCheckpoint.afterKnownFailure();
+        if(retry==null||!store.replaceCheckpoint(routineCheckpoint,retry)||!run.retryKnownFailure(command)){
+            routineStorageError();return false;
+        }
+        routineCheckpoint=retry;return true;
+    }
     private DeviceHandoff.Outcome launchDeviceIntent(Intent intent) {
         try {
             startActivity(intent);
@@ -536,7 +597,7 @@ public class MainActivity extends Activity {
                 if (workflow == run) reportHandoff(command, run, DeviceHandoff.Outcome.NO_HANDLER);
             })
             .setPositiveButton(safety("Open link once","लिंक एक बार खोलें"), (d,w)->{
-                if (!canOpenReviewedAction(command, run)) return;
+                if (!prepareHandoff(command, run)) return;
                 reportHandoff(command, run, launchDeviceIntent(new Intent(Intent.ACTION_VIEW, Uri.parse(url))));
             }).create();
         activeDialog.show();
@@ -544,12 +605,12 @@ public class MainActivity extends Activity {
 
     private void reportHandoff(Command command, WorkflowSession run, DeviceHandoff.Outcome outcome) {
         if (outcome == DeviceHandoff.Outcome.OPENED) {
-            if (run != null) run.recordHandoff(command, outcome);
             store.observeAction(command.kind);
             append("assistant",tr("Request handed to Android. Check the other app.","अनुरोध Android को दिया। संबंधित ऐप में देखें।"));
             return;
         }
 
+        if(!knownRoutineFailure(command,run))return;
         String message = outcome == DeviceHandoff.Outcome.BLOCKED
             ? tr("Android blocked this action.","Android ने यह कार्रवाई रोक दी।")
             : tr("No compatible app available for this request.","इस अनुरोध के लिए उपयुक्त ऐप नहीं है।");
@@ -836,7 +897,13 @@ public class MainActivity extends Activity {
             activeDialog=dialogBuilder().setTitle(name)
                 .setMessage(tr("Delete this learned route?","यह सीखा कमांड हटाएँ?"))
                 .setNegativeButton(tr("Cancel","रद्द"),null)
-                .setPositiveButton(tr("Delete","हटाएँ"),(confirm,button)->{store.removeRoute(name);section("actions");})
+                .setPositiveButton(tr("Delete","हटाएँ"),(confirm,button)->{
+                    if(workflow!=null&&!workflow.done()){
+                        Toast.makeText(this,tr("Finish or cancel your active routine first.","पहले सक्रिय रूटीन पूरी करें या रद्द करें।"),Toast.LENGTH_LONG).show();return;
+                    }
+                    if(!store.removeRoute(name)){Toast.makeText(this,tr("Could not save routine changes.","रूटीन बदलाव सहेजे नहीं गए।"),Toast.LENGTH_LONG).show();return;}
+                    section("actions");
+                })
                 .create();
             activeDialog.show();
         }).setNegativeButton(tr("Cancel","रद्द"),null).create();
@@ -880,6 +947,9 @@ public class MainActivity extends Activity {
                     alias.setError(tr("That phrase is saved. Use Edit steps to change it.","यह वाक्य सहेजा है। बदलने के लिए चरण बदलें चुनें।"));return;
                 case FULL:
                     alias.setError(tr("You can save up to 100 phrases.","आप 100 वाक्य तक सहेज सकते हैं।"));return;
+                case STORAGE_ERROR:
+                    dialog.getButton(-1).setEnabled(false);
+                    target.setError(tr("Could not save routine changes.","रूटीन बदलाव सहेजे नहीं गए।"));return;
                 case STALE:
                     dialog.getButton(-1).setEnabled(false);
                     target.setError(tr("This routine changed. Cancel and reopen it.","यह रूटीन बदली है। रद्द करके फिर खोलें।"));return;

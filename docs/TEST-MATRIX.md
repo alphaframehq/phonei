@@ -3,7 +3,7 @@
 ## Automated
 - 192 deterministic parser fixtures plus script detection, profile confidence/recency/whitelist, synthetic acoustic-feature fixtures, safe route suggestions, alias, sensitive prompt filter and workflow assertions.
 - The 30-test Python gateway suite covers route roles, authorization, localization, validation, privacy, quota, provider failures and concurrency. Opt-in session tests cover expiry, rotation, revoke, atomic duplicate prevention and persistent quotas with a fake provider. Paired Unicode and malformed-text fixtures verify inspection-only normalization, raw accepted text, and no quota/provider reservation on blocked text.
-- 143 deterministic source assertions cover routing, approvals, handoffs, navigation, layout, contrast, routine editing and the versioned recovery checkpoint codec (codec-only; Android recovery pending). See CI for current counts.
+- 153 deterministic source assertions cover routing, approvals, handoffs, navigation, layout, contrast, routine editing, the versioned checkpoint, and explicit recovery. Real abrupt process-kill, lock and storage-failure behavior still need physical validation. See CI for current counts.
 - 22 dedicated synthetic wake checks cover partial reads, unchanged templates, speech/noise handling, reset and foreground handoff policy. These do not test physical microphones or accuracy.
 - 54 focused client gateway checks cover HTTPS origin binding, same-origin reuse, cross-origin or malformed endpoint rejection, and session clearing.
 - 30 focused reader representation checks cover exact content types, supported charsets and Unicode, byte-order marks, conflicting headers and unexpected content encoding. Live public HTTPS behavior is separate.
@@ -62,7 +62,7 @@ CI installs a development APK and a separately signed test APK on an API 30 and 
 1. Home, research and settings navigation.
 2. Multilingual phrase entry and action review in Spanish, Hinglish, Hindi, Japanese and Arabic.
 3. Real Android Settings launches, Allow once, Always allow, shared-text isolation and individual grant revocation.
-4. Teaching a local Hindi routine with English and Spanish steps, rejecting unsupported edits, preserving a cancelled edit, editing and saving a valid step, then verifying step confirmation and stopping the routine.
+4. Teaching a local Hindi routine with English and Spanish steps, rejecting unsupported edits, preserving a cancelled edit, editing and saving a valid step, recreating the Activity after a real Settings handoff, then checking the restored result card, confirming the step and stopping the routine.
 
 Run the suite against a dedicated emulator with `ANDROID_SERIAL=emulator-5554 bash scripts/emulator-smoke.sh`. The script resets Phonei app data on that emulator. Build-only validation uses `bash scripts/emulator-smoke.sh --build-only`. Physical microphone, recognition accuracy, wake, web and live AI provider checks require separate environments.
 

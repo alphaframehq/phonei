@@ -4,7 +4,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Map;
 final class RouteBook {
-    enum WriteResult { SAVED, UNCHANGED, INVALID, DUPLICATE, FULL, STALE }
+    enum WriteResult { SAVED, UNCHANGED, INVALID, DUPLICATE, FULL, STALE, STORAGE_ERROR }
     private static final int MAX_ROUTES = 100;
     private RouteBook(){}
 

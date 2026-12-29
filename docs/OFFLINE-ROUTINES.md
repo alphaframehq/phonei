@@ -18,7 +18,7 @@ Create and edit routines on the phone. Saving only changes the local definition.
 - In **Automate my tasks**, tap **Edit steps** on a saved routine. You can also open **Settings → Action engine →** the saved phrase **→ Edit steps**.
 - Change, add, remove, or reorder the steps, then tap **Save**. The trigger phrase stays the same. **Cancel** leaves the saved version untouched. Finish or stop an active routine before editing.
 - Tap **Review routine** to put the phrase in the chat composer. Send it to see the routine. Review and explicitly allow each action; confirm the result after returning to Phonei to advance. A single-command phrase goes to its one-action review instead.
-- If a compatible app is unavailable, review the pending step again or stop the routine. If an action opens but the result fails, choose **Step failed · stop**. Phonei does not skip, automatically replay, or restore a running routine after recreation. Starting again starts at step one, so check the other app for any already-completed effects before restarting.
+- If a compatible app is unavailable, review the pending step again or stop the routine. If an action opens but the result fails, choose **Step failed · stop**. Phonei does not skip or automatically replay a step. If reopened, the saved review marker shows either the next review or a check of the previous result. Confirm only what you verified in the other app, or stop. Starting a new routine starts at step one; check for already-completed effects before restarting.
 
 ## Verification and limits
 
@@ -26,8 +26,10 @@ Run the repository's source verification with **bash check.sh**. New determinist
 
 The Android emulator smoke suite exercises teaching, cancelling an edit, rejecting an unsafe edit, saving a valid change, and observing the new step in chat before allowing it. On a physical test device, also try reordering steps, reopening the app after saving, and editing with larger type or an RTL locale. Background triggers and automatic recovery are not part of this update.
 
-## Recovery checkpoint foundation
+## Recovery after reopening
 
-The local checkpoint codec is not wired into the app yet. A running routine still stops when Phonei is recreated. The versioned record contains opaque run and route IDs, the current local route revision, a step number, and either **review required** or **outcome unknown**. It contains no command text, saved approval, result data, or permission grant.
+A local, versioned checkpoint now stores opaque run/route IDs, the route revision, step number, and a review-required or outcome-unknown state. It contains no command text, approvals, or result data. No run is scheduled or automatically executed. The current routine remains subject to foreground/unlocked checks and explicit per-action approval.
 
-Before wiring recovery into the Android flow, persist the **outcome unknown** marker before any external handoff. After reopening, an uncertain step must ask the person to check the other app or stop, never replay automatically. Restoring a marker requires the same current route ID and revision and a valid step number; changing or deleting the route invalidates it. No resume action should execute until Phonei is foregrounded and unlocked, and per-action review and result confirmation still apply. Check recreation before review, after launch, and after confirmation on Android before enabling recovery.
+If interrupted before approval, the app offers the same step for review. If interrupted after approving an external handoff, verify the result yourself and choose success to continue or failure/stop. Phonei will not automatically repeat an alarm, timer, or other action. Choosing a new chat or stopping clears the marker. Edits and deletions are blocked while a run is active, and a checkpoint is discarded if its local route ID or revision no longer matches. A storage write failure stops further dispatch; if a marker appears again after reopening, check the previous result and stop or confirm explicitly.
+
+The Android emulator test rotates and recreates the Activity after a real Settings handoff, then checks the recovered result card. Deterministic tests cover stale run/revision, duplicate transitions, invalid data, and unknown-outcome no-replay. Physical device process-kill, lock and storage failure tests remain necessary. Scheduled notification triggers and background execution are not implemented.
