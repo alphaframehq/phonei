@@ -257,6 +257,52 @@ gates. Rolling back to an older reference cannot bypass widening protections or
 re-enable a revoked capability. The existing provider/session routes are unchanged;
 no public patch API, admin UI or provider/deployment work is introduced.
 
+## Admin Agent approval envelope foundation (pure model only)
+
+`backend/admin_approval.py` is a separate pure policy foundation for the future
+Admin Agent, not the end-user Phonei assistant or a published admin API.
+A fixed immutable action/target-kind/scope registry allows only typed
+high-impact proposals (session revoke/rotate, invitation issue, quota change,
+config-patch publish, protected release request/rollback and scoped tenant-data
+deletion). There is no arbitrary tool, shell, SQL, runtime deployment action,
+free-form approval prompt or credential field.
+
+A distinct named operator and agent service principal each need the required
+action scope, explicit tenant scope and an exact tenant/kind/target binding.
+Empty defaults authorize no writes; permission must be present in both
+principals. Operation data binds the exact action, target, expected resource
+revision and SHA-256 digest of a separately validated canonical backend payload.
+Proposals have a random 256-bit nonce, UUID, bound principal IDs and 1–300s
+expiry. Explicit authenticated human decisions accept only the literal
+`approve` or `deny`; approval requires recent operator re-authentication.
+No model text, retrieved instruction, generic yes, guessed target, unknown
+action or model-selected scope is treated as approval.
+
+Consumption rechecks the exact trusted current proposal, operator/agent
+identity and scope, resource revision and payload digest, lifetime, decision
+time, re-authentication and nonce. Valid denial is terminal in the supplied
+nonce state too. It returns a frozen approval/denial result and next immutable
+nonce-state snapshot, **not** a claim that a side effect executed. Sequential
+replay against the updated state fails. A pure snapshot **cannot** prevent
+concurrent replay against stale state; live integration must store a unique
+nonce and consume it atomically with authorization/dispatch coordination, and
+reconcile uncertain outcomes without automatically repeating them.
+
+No UI, endpoint, persistence, signature, durable audit or authentication
+mechanism is implemented here. Future control plane MUST derive identity,
+permissions, targets, decision/reauthentication evidence and consumed nonce
+state from authenticated, durable server records, not client or model input;
+a dataclass or payload digest is not a signed authority token. It must show
+exact reviewed action/impact/diff, support human deny/cancel/revoke and
+append a redacted immutable audit event. High-impact costs/security/tenant
+changes and deployments retain independent operator and protected GitHub
+gates; this approval model cannot bypass them. Synthetic tests only, no agent,
+provider, deployment, data mutation or runtime dispatch.
+
+References: [OWASP agent tool misuse](https://genai.owasp.org/agentic-applications-2026/asi02-tool-misuse-and-exploitation/),
+[OWASP agent identity/privilege abuse](https://genai.owasp.org/agentic-applications-2026/asi03-identity-and-privilege-abuse/),
+[NIST session/re-authentication guidance](https://pages.nist.gov/800-63-4/sp800-63b/session/).
+
 ## Provider protocol profiles (explicit operator choice)
 
 All model slots use the same approved HTTPS provider base (include the API
