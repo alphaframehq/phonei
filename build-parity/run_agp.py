@@ -49,12 +49,31 @@ def validate_metadata(path):
                 verify.require(hashes[0].attrib["value"]==AAPT2_SHA,"AAPT2 publisher digest mismatch")
                 aapt2=True
     verify.require(agp and aapt2,"reviewed AGP and AAPT2 exact JAR pins required")
+def validate_review(record,verification_sha,graph_sha):
+    require=verify.require
+    require(record.get("status")=="reviewed_for_isolated_parity"
+            and record.get("verification_sha256")==verification_sha
+            and record.get("graph_sha256")==graph_sha,
+            "candidate evidence is not an independently reviewed approval")
+    for key in ("all_binary_publisher_or_signature_verified","all_metadata_verified",
+                "license_review_complete","build_tool_vulnerability_review_complete"):
+        require(record.get(key) is True,"review incomplete: "+key)
+
+def validate_lock(text):
+    verify.require("com.android.tools.build:gradle:8.13.2=" in text
+                   and "com.android.tools.build:aapt2:8.13.2-14304508=" in text,
+                   "AGP/AAPT2 missing from dependency lock")
+    selected=re.findall(r"^org\.apache\.commons:commons-compress:([0-9]+\.[0-9]+\.[0-9]+)=toolchain$",text,re.M)
+    verify.require(len(selected)==1 and tuple(map(int,selected[0].split("."))) >= (1,26,0),
+                   "Commons Compress absent or below known security fixes; do not execute this graph")
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
-    for name in ("project","sdk","java-home","gradle-zip","modules-cache","verification-metadata","graph-lock"):
+    for name in ("project","sdk","java-home","gradle-zip","modules-cache","verification-metadata","graph-lock","review-record"):
         p.add_argument("--"+name,type=Path,required=True)
     p.add_argument("--verification-sha256",required=True)
     p.add_argument("--graph-sha256",required=True)
+    p.add_argument("--review-sha256",required=True)
     a=p.parse_args()
     project=a.project.resolve()
     provenance=verify.verify_prepared(project)
@@ -62,9 +81,9 @@ def main():
     checked(a.verification_metadata,a.verification_sha256,"reviewed verification metadata")
     checked(a.graph_lock,a.graph_sha256,"reviewed toolchain dependency lock")
     validate_metadata(a.verification_metadata)
-    lock=a.graph_lock.read_text()
-    verify.require("com.android.tools.build:gradle:8.13.2=" in lock
-                   and "com.android.tools.build:aapt2:8.13.2-14304508=" in lock,"AGP/AAPT2 missing from dependency lock")
+    validate_lock(a.graph_lock.read_text())
+    checked(a.review_record,a.review_sha256,"independent review record")
+    validate_review(json.loads(a.review_record.read_text()),a.verification_sha256,a.graph_sha256)
     verify.require(a.modules_cache.is_dir() and a.modules_cache.name=="modules-2" and not a.modules_cache.is_symlink(),
                    "dedicated Gradle modules-2 cache required")
     verify.require(all(not p.is_symlink() and (p.is_file() or p.is_dir()) for p in a.modules_cache.rglob("*")),
@@ -106,7 +125,7 @@ def main():
         subprocess.run([str(java),"-cp",str(checks)+os.pathsep+cp,"com.phonei.app.ProductionGateTest"],check=True,env=env)
         evidence={"status":"VERIFIED_UNSIGNED_AGP_CANDIDATE_NOT_RELEASE",
                   "source_commit":provenance["source_commit"],"verification_sha256":a.verification_sha256,
-                  "graph_sha256":a.graph_sha256,"gradle_zip_sha256":DIST_SHA,
+                  "graph_sha256":a.graph_sha256,"review_sha256":a.review_sha256,"gradle_zip_sha256":DIST_SHA,
                   "artifacts":{v:{"sha256":verify.sha(path),"bytes":path.stat().st_size} for v,path in outputs.items()}}
         (project/"agp-parity-result.json").write_text(json.dumps(evidence,indent=2,sort_keys=True)+"\n")
         print("AGP unsigned artifact and production predicate verification passed. No install, signing or release.")

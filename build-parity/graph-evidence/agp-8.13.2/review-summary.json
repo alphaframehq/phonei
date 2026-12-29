@@ -1,0 +1,12 @@
+{
+  "aapt2_linux_jar_sha256": "839609d6d776d6dd60a02aa577d97193ce3e650cf1deaabf062321e23bbd6bf6",
+  "agp_jar_sha256": "e494f7ce75ca6c1abff301d4a70b18fdd3d6af855875f4f85082bb7608f041de",
+  "artifacts": 308,
+  "candidate_lock_sha256": "4f08fed5909e55c2f714dc04e60b4eb80b94ba624441ab5e4084421263030936",
+  "candidate_verification_sha256": "b97a83acecf61e43bdbdf331ea2871d59b17638fcdb39377a285b1fd8254110f",
+  "components": 181,
+  "gradle_distribution_sha256": "20f1b1176237254a6fc204d8434196fa11a4cfb387567519c61556e8710aed78",
+  "official_module_sha256": "0aac0bee1a4fc65cd69a6788548a7e21d246250c858017e11e3bf23163cb75a7",
+  "official_pom_sha256": "fc7edba93c5b91ce7267fa7bfdc1fa49422efc633ac279a363e02eb0fd29bcad",
+  "status": "CANDIDATE_ONLY_NOT_TRUST_APPROVAL"
+}

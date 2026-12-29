@@ -72,4 +72,17 @@ class PolicyTests(unittest.TestCase):
                 path.write_text(bad)
                 with self.assertRaises(ValueError):run_agp.validate_metadata(path)
 
+    def test_unreviewed_graph_and_known_vulnerability_rejected(self):
+        lock="com.android.tools.build:gradle:8.13.2=toolchain\ncom.android.tools.build:aapt2:8.13.2-14304508=toolchain\norg.apache.commons:commons-compress:1.21=toolchain\n"
+        with self.assertRaises(ValueError): run_agp.validate_lock(lock)
+        run_agp.validate_lock(lock.replace("1.21=","1.27.1="))
+        verification="a"*64; graph="b"*64
+        with self.assertRaises(ValueError):
+            run_agp.validate_review({"status":"CANDIDATE_ONLY_NOT_TRUST_APPROVAL"},verification,graph)
+        record={"status":"reviewed_for_isolated_parity","verification_sha256":verification,"graph_sha256":graph,
+                "all_binary_publisher_or_signature_verified":True,"all_metadata_verified":True,
+                "license_review_complete":True,"build_tool_vulnerability_review_complete":True}
+        run_agp.validate_review(record,verification,graph)
+        record["license_review_complete"]=False
+        with self.assertRaises(ValueError):run_agp.validate_review(record,verification,graph)
 if __name__=="__main__":unittest.main()
