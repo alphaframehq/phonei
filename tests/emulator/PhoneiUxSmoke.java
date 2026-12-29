@@ -322,9 +322,38 @@ public final class PhoneiUxSmoke extends Instrumentation {
         tapReachable(BG_TITLE);await("Choose listening duration");tap("Choose listening duration");await("15 minutes");tap("15 minutes");
     }
     private void closeWakeDialog(){
-        tap("Close");long until=SystemClock.uptimeMillis()+WAIT;
-        while(SystemClock.uptimeMillis()<until){if(find(root(),"Close")==null)return;SystemClock.sleep(100);}
-        throw new AssertionError("Wake dialog did not close");
+        long until=SystemClock.uptimeMillis()+WAIT;boolean attempted=false;
+        Rect lastBounds=new Rect();
+        while(SystemClock.uptimeMillis()<until){
+            AccessibilityNodeInfo current=root();
+            if(current==null||!APP.equals(packageName())){SystemClock.sleep(150);continue;}
+            // Re-query the real modal or the real Voice settings page after every attempt.
+            AccessibilityNodeInfo close=find(current,"Close"),title=find(current,BG_TITLE);
+            if(attempted&&close==null&&find(current,"Voice & wake word")!=null&&findIncludingClipped(current,BG_TITLE)!=null)return;
+            if(close==null||title==null){SystemClock.sleep(150);continue;}
+            AccessibilityNodeInfo action=clickableAncestor(close);
+            if(action!=null&&action.performAction(AccessibilityNodeInfo.ACTION_CLICK)){
+                attempted=true;SystemClock.sleep(350);continue;
+            }
+            // A rejected accessibility click is not evidence that the modal closed.
+            // Use only the center of a freshly re-validated, fully visible Close button.
+            current=root();
+            if(current==null||!APP.equals(packageName())||find(current,BG_TITLE)==null){SystemClock.sleep(150);continue;}
+            action=clickableAncestor(find(current,"Close"));
+            Rect viewport=new Rect(),bounds=new Rect();current.getBoundsInScreen(viewport);
+            if(action!=null)action.getBoundsInScreen(bounds);
+            lastBounds.set(bounds);
+            int min=Math.round(48*getTargetContext().getResources().getDisplayMetrics().density);
+            if(action==null||!action.isVisibleToUser()||bounds.width()<min||bounds.height()<min||!viewport.contains(bounds)){
+                SystemClock.sleep(150);continue;
+            }
+            long down=SystemClock.uptimeMillis();
+            injectSwipeEvent(down,MotionEvent.ACTION_DOWN,bounds.exactCenterX(),bounds.exactCenterY());
+            SystemClock.sleep(80);
+            injectSwipeEvent(down,MotionEvent.ACTION_UP,bounds.exactCenterX(),bounds.exactCenterY());
+            attempted=true;SystemClock.sleep(350);
+        }
+        throw new AssertionError("Could not close actual wake dialog and return to Voice settings; bounds="+lastBounds);
     }
     private String observedWakeStatus(AccessibilityNodeInfo n){
         if(contains(n,"Listening locally.")||contains(n,"Listening locally · a wake phrase was detected."))return "LISTENING";
@@ -735,11 +764,23 @@ public final class PhoneiUxSmoke extends Instrumentation {
                 voiceOutcome="ONE_TIME_AND_STOP_VERIFIED";
                 if(micGranted()){
                     openTrainedWake();
-                    if(find(root(),"Stop listening")!=null){
+                    if(awaitSecondCapture()){
+                        boolean before=exactDraftAfterSettle();
+                        checkpoint("background-before","Stop listening",false);
+                        if(!before)throw new AssertionError("Explicit retrigger mutated draft before background");
+                        String beforePid=ownPid();
+                        String launcher=launcherPackage();
                         if(!ui.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME))throw new AssertionError("Home action rejected");
+                        waitPackage(launcher); // prove the app really left the foreground, not a stale HOME transition
                         launch();await("Send ↑");assertAbsent("Stop listening",1200);
-                        if(!DRAFT.equals(fieldText()))throw new AssertionError("Background recovery mutated draft");
+                        boolean after=exactDraftAfterSettle();
+                        String afterPid=ownPid();
+                        // Preserve actual evidence even if the exact equality assertion now fails.
                         checkpoint("resumed-no-rearm","Send ↑",false);
+                        evidence("PHONEI_QA_DRAFT_REENTRY "+new JSONObject().put("profile",profile).put("sdk",Build.VERSION.SDK_INT)
+                            .put("beforeExact",before).put("launcherObserved",true).put("afterExact",after)
+                            .put("beforePid",beforePid).put("afterPid",afterPid).put("sameProcess",beforePid.equals(afterPid)));
+                        if(!after)throw new AssertionError("Background recovery mutated draft after settled launcher reopen");
                         voiceOutcome="ONE_TIME_STOP_BACKGROUND_VERIFIED";
                     }
                 }
@@ -755,6 +796,45 @@ public final class PhoneiUxSmoke extends Instrumentation {
         throw new AssertionError("No observable capture result after explicit trained tap");
     }
 
+    private boolean exactDraftAfterSettle(){
+        long limit=SystemClock.uptimeMillis()+3000;int matches=0;
+        while(SystemClock.uptimeMillis()<limit){
+            if(APP.equals(packageName())&&DRAFT.equals(fieldText())){
+                if(++matches>=2)return true;
+            }else matches=0;
+            SystemClock.sleep(120);
+        }
+        return false;
+    }
+    private boolean awaitSecondCapture() throws Exception{
+        long limit=SystemClock.uptimeMillis()+WAIT;
+        while(SystemClock.uptimeMillis()<limit){
+            if(APP.equals(packageName())&&find(root(),"Stop listening")!=null)return true;
+            if(APP.equals(packageName())&&(find(root(),"Wake listening ended. Tap to retry.")!=null||
+                find(root(),"Microphone unavailable. Type a command.")!=null||
+                find(root(),"On-device speech unavailable. Type your command.")!=null)){
+                checkpoint("background-retry-unavailable","Send ↑",false);
+                return false; // first foreground Stop only, no claim that background recovery was exercised
+            }
+            SystemClock.sleep(100);
+        }
+        throw new AssertionError("Explicit second wake test reached neither capture nor honest terminal state");
+    }
+    private String ownPid() throws Exception{
+        String pid=shell("pidof "+APP).trim().replaceAll("\\s+"," ");
+        if(!pid.matches("[0-9]+(?: [0-9]+)*"))throw new AssertionError("Expected actual own Phonei process");
+        return pid;
+    }
+    private String launcherPackage() throws Exception{
+        String resolve=shell("cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME");
+        String launcher="";
+        for(String line:resolve.split("\n")){
+            String component=line.trim();
+            if(component.matches("[A-Za-z0-9_.]+/[A-Za-z0-9_.$]+"))launcher=component.substring(0,component.indexOf('/'));
+        }
+        if(launcher.isEmpty()||APP.equals(launcher)||launcher.equals("android"))throw new AssertionError("No resolved real launcher");
+        return launcher;
+    }
     private void openTrainedWake(){
         tap("Settings");tapReachable("Voice & wake word");tapReachable("Hey Phonei");
     }
@@ -772,9 +852,17 @@ public final class PhoneiUxSmoke extends Instrumentation {
     private boolean micGranted(){return getTargetContext().checkSelfPermission(MIC)==PackageManager.PERMISSION_GRANTED;}
 
     private void launch(){
-        getTargetContext().startActivity(new Intent(Intent.ACTION_MAIN)
-            .setClassName(APP,"com.phonei.app.MainActivity")
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_SINGLE_TOP|Intent.FLAG_ACTIVITY_CLEAR_TOP));
+        // Instrumentation runs in the app process. Starting an Activity from that
+        // background Context can be denied or race HOME on recent Android. Use the
+        // emulator shell's explicit launcher action, just as reopening the app,
+        // and require actual Status: ok and the real foreground package.
+        try{
+            String result=shell("am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -f 0x10200000 -n "+APP+"/com.phonei.app.MainActivity");
+            if(!result.contains("Status: ok")||result.contains("Error:")||result.contains("Exception"))
+                throw new AssertionError("Explicit emulator app reopen rejected");
+        }catch(Exception failure){throw new AssertionError("Explicit emulator app reopen failed",failure);}
+        waitPackage(APP);
+        try{ui.waitForIdle(300,2000);}catch(TimeoutException ignored){}
         waitPackage(APP);
     }
     private void backHome(){tap("Back");waitPackage(APP);await("Send ↑");}
