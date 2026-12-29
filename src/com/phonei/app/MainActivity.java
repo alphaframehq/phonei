@@ -1591,11 +1591,11 @@ public class MainActivity extends Activity {
                 base(tr("Memory & learning","मेमोरी और सीखना"),false);
                 toggle(tr("Keep chat history on this device","चैट इतिहास इस डिवाइस पर रखें"),tr("Off deletes saved chats. No automatic backup or upload.","बंद करने पर सहेजी गई चैट मिटेंगी। बैकअप या अपलोड नहीं।"),"historyEnabled",false);
                 toggle(tr("Adaptive preferences","अपने आप पसंद सीखें"),tr("Learn language and frequent safe actions locally. No raw text or usage upload. Turning off clears learned preferences.","भाषा और अक्सर उपयोग की सुरक्षित कार्रवाई फ़ोन पर सीखें। टेक्स्ट या उपयोग अपलोड नहीं। बंद करने पर सीखी पसंद मिटेगी।"),"personalize",true);
-                String learned=store.preferredLanguage();String shortcut=store.preferredShortcut();
-                if(shortcut!=null){
-                    String title=notifications.shortcutLabel(store.preferredShortcutKind());
-                    if(title!=null)row(tr("Frequent action","अक्सर उपयोग"),title,()->prepareDraft(shortcut));
-                }
+                String learned=store.preferredLanguage();
+                String kind=store.preferredShortcutKind();
+                String shortcut=PreferenceProfile.SHORTCUTS.get(kind);
+                String title=notifications.shortcutLabel(kind);
+                if(shortcut!=null)row(tr("Frequent action","अक्सर उपयोग"),title==null?shortcut:title,()->prepareDraft(shortcut));
                 row(tr("Reset learned preferences","सीखी पसंद रीसेट करें"),(learned.isEmpty()?tr("Learning locally","फ़ोन पर सीख रहा है"):LanguageEngine.name(learned))+(shortcut==null?"":" · "+shortcut),()->{if(!store.clearProfile())privacyChangeFailed();notifications.clearSuggestion();section("memory");});
                 row(tr("Manage learned routes","सीखी रूटीन प्रबंधित करें"),tr("Teach and edit offline routines","ऑफ़लाइन रूटीन सिखाएँ और बदलें"),()->go("actions"));
                 break;
