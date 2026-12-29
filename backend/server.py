@@ -15,12 +15,13 @@ from urllib.request import Request, build_opener, HTTPRedirectHandler
 from urllib.error import HTTPError, URLError
 from uuid import UUID
 
-from session_store import SessionStore
+from session_store import SessionStore, MAX_INVITE_ATTEMPTS
 from privacy_guard import sensitive
 from provider_protocol import (MAX_RESPONSE, ProviderError, ProviderTarget, encode_success,
                                public_error, read_json)
 
 MAX_BODY = 16_384
+MAX_ACTIVATION_BODY = 1_024
 MAX_TEXT = 2_000
 ROLES = {
     "route": "Identify the user's broad intent and ask for missing details. Describe a supported next step in plain text. Never invent device state or claim to perform an action.",
@@ -191,7 +192,12 @@ class CompatibleProvider:
             raise ProviderError(kind="unavailable") from exc
 
 
-def handler_for(access_token, provider, budget, *, sessions=None):
+def handler_for(access_token, provider, budget, *, sessions=None,
+                invite_activation=False, invite_attempts=12):
+    if invite_activation and sessions is None:
+        raise ValueError("Invitation activation requires revocable installation mode")
+    if not isinstance(invite_attempts, int) or not 1 <= invite_attempts <= MAX_INVITE_ATTEMPTS:
+        raise ValueError("Invalid invitation attempt limit")
     if sessions is None:
         if not access_token or len(access_token) < 24:
             raise ValueError("Set a high-entropy staging access token (at least 24 characters)")
@@ -252,7 +258,55 @@ def handler_for(access_token, provider, budget, *, sessions=None):
             else:
                 self.reply(404, {"error": "Unknown endpoint"})
 
+        def activate(self):
+            invitation = None
+
+            def distinct_fields(pairs):
+                values = {}
+                for name, value in pairs:
+                    if name in values:
+                        raise ValueError("Duplicate field")
+                    values[name] = value
+                return values
+
+            # The invitation is the sole credential. Never reuse a staging or
+            # installation bearer for activation. Count all completed attempts,
+            # including bad request shapes, without recording their raw values.
+            if (not self.headers.get_all("Authorization", []) and
+                    not self.headers.get_all("Transfer-Encoding", []) and
+                    len(self.headers.get_all("Content-Type", [])) == 1 and
+                    self.headers.get_content_type() == "application/json"):
+                try:
+                    lengths = self.headers.get_all("Content-Length", [])
+                    if (len(lengths) == 1 and lengths[0].isascii() and lengths[0].isdigit()
+                            and 0 < int(lengths[0]) <= MAX_ACTIVATION_BODY):
+                        length = int(lengths[0])
+                        raw = self.rfile.read(length)
+                        if len(raw) == length:
+                            body = json.loads(raw.decode("utf-8"), object_pairs_hook=distinct_fields)
+                            if isinstance(body, dict) and set(body) == {"invitation"}:
+                                invitation = body["invitation"]
+                except (ValueError, UnicodeError, OSError, RecursionError):
+                    pass
+            try:
+                status, result = sessions.redeem_invitation(invitation, invite_attempts)
+            except sqlite3.Error:
+                self.reply(503, {"error": "Activation unavailable"})
+                return
+            if status == 200:
+                self.reply(200, result)
+            elif status == 429:
+                self.reply(429, {"error": "Activation temporarily unavailable"})
+            else:
+                self.reply(401, {"error": "Activation denied"})
+
         def do_POST(self):
+            if self.path == "/v1/session/activate":
+                if invite_activation:
+                    self.activate()
+                else:
+                    self.reply(404, {"error": "Unknown endpoint"})
+                return
             role = self.path.removeprefix("/v1/ai/")
             if self.path != "/v1/ai/" + role or (role not in ROLES and role!="localize"):
                 self.reply(404, {"error": "Unknown endpoint"})
@@ -328,11 +382,17 @@ def main():
     )
     daily = int(os.getenv("PHONEI_DAILY_CALLS", "100"))
     db = os.getenv("PHONEI_SESSION_DB")
+    activation = os.getenv("PHONEI_ENABLE_INVITE_ACTIVATION", "0")
+    if activation not in ("0", "1"):
+        raise ValueError("PHONEI_ENABLE_INVITE_ACTIVATION must be 0 or 1")
+    invite_attempts = int(os.getenv("PHONEI_INVITE_ATTEMPTS_PER_MINUTE", "12"))
     if db:
         sessions = SessionStore(db, daily, int(os.getenv("PHONEI_INSTALL_DAILY_CALLS", "20")))
-        handler = handler_for(None, provider, None, sessions=sessions)
+        handler = handler_for(None, provider, None, sessions=sessions,
+                              invite_activation=activation == "1", invite_attempts=invite_attempts)
     else:
-        handler = handler_for(os.environ["PHONEI_ACCESS_TOKEN"], provider, Budget(daily))
+        handler = handler_for(os.environ["PHONEI_ACCESS_TOKEN"], provider, Budget(daily),
+                              invite_activation=activation == "1", invite_attempts=invite_attempts)
     port = int(os.getenv("PORT", "8080"))
     server = ThreadingHTTPServer(("127.0.0.1", port), handler)
     print(f"Phonei staging gateway listening on loopback:{port}", flush=True)

@@ -13,6 +13,8 @@ Requires Python 3.10+. Set these secrets through your server's environment or se
 - PHONEI_DAILY_CALLS — global call cap (default 100). Durable in session mode; process-local in shared staging mode.
 - PHONEI_SESSION_DB — optional absolute pathname for a private SQLite file on persistent local storage. Enables installation sessions and disables the shared staging token.
 - PHONEI_INSTALL_DAILY_CALLS — per-installation cap in session mode (default 20), in addition to the global cap.
+- PHONEI_ENABLE_INVITE_ACTIVATION — **default 0** (activation route absent). Use 1 only for explicitly approved private staging with session mode and restricted reverse-proxy access.
+- PHONEI_INVITE_ATTEMPTS_PER_MINUTE — durable global activation attempt ceiling, 1–120 per rolling 60 seconds (default 12).
 - PORT — loopback port (default 8080).
 
 Run: `python3 backend/server.py`. Use an HTTPS reverse proxy pointing to 127.0.0.1:8080, with request-body, connection and rate limits. Do not expose the underlying HTTP port. Filter logs on the reverse proxy too. Set the origin and temporary access token under Settings → Intelligence router → Development AI server.
@@ -92,15 +94,49 @@ generic 401; storage errors return a generic 503. Server responses use
 atomic authorization at the next inference reservation. The current APK does
 not call this endpoint yet.
 
-**Future invitation design (not implemented):** a named authorized operator
-would create a short-lived, high-entropy single-use invitation with only a
-digest retained server-side, bound to intended activation scope. A rate-limited
-HTTPS redemption endpoint would atomically consume the unused, unexpired
-invitation and issue one installation bearer; no unrestricted session minting.
-A lost redemption result needs a fresh operator-approved invite, not an automatic
-second issue. Do not reveal prior credentials, put them in URLs/logs or skip
-explicit operator and Android cloud-data consent. See docs/ADMIN-PANEL-PLAN.md
-for planned operator/RBAC and onboarding controls.
+## Optional one-time private-staging invitations
+
+Activation is **off by default** and is not public self-registration. The
+operator alone creates invitations using the CLI on trusted private staging:
+
+```bash
+python3 backend/session_store.py invite-issue --ttl-minutes 15 --session-hours 24
+python3 backend/session_store.py invite-revoke INVITE_UUID
+```
+
+The issue command displays invitation ID, preassigned new installation UUID
+and high-entropy invitation token once. Keep IDs for later revocation; do
+not persist/print the token in CI logs or put it into URLs. Share it only
+through the approved secure onboarding channel. Invite lifetime is 1–60 minutes
+(default 15); resulting session lifetime is 1–720 hours (default 24).
+Pending invitations are revoked with invite-revoke; after activation, use
+normal installation revoke/rotate instead. If revocation races activation,
+verify the installation and revoke it if necessary.
+
+When session mode is configured **and** PHONEI_ENABLE_INVITE_ACTIVATION=1,
+the private endpoint accepts POST /v1/session/activate and a bounded UTF-8
+JSON body with exactly one field, `{"invitation":"<one-time token>"}`.
+No Authorization header is sent for activation; the invitation is the sole
+credential. A valid invitation is consumed and its new session issued in one
+SQLite transaction; both invite and session credentials are stored only as
+SHA-256 digests. Success returns only `access_token` (the freshly issued bearer)
+and `expires_at` once, with no-store; never replay/auto-retry activation if
+a response is lost. A fresh operator-approved invitation is then necessary.
+Invalid/malformed, expired, revoked and reused invitations return generic
+401; activation rate exhaustion 429, storage errors 503. Disabled activation
+returns 404; the route never calls a provider or spends inference quota.
+
+The global rolling 60-second attempt ceiling applies to all completed
+activation attempts (including malformed requests), is transactional and
+persists across gateway restarts/connections sharing the same SQLite file.
+No raw invitation, IP address or proxy-supplied identity is kept in the attempt
+ledger. The coarse global limiter can be exhausted by other callers: use
+private access plus reverse-proxy body/connection/rate limits; this is not a
+complete public abuse-control or per-tenant enrollment service. Do not expose
+this endpoint to an unrestricted internet audience. Production requires
+operator authentication/MFA, scoped invitations, robust access/abuse controls,
+audit and explicit client onboarding/consent. The Android app does not use
+this endpoint yet; the existing manual session onboarding remains available.
 
 ## Existing app/client contract
 
