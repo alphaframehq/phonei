@@ -24,14 +24,14 @@ trap restore_qa EXIT
 mkdir -p qa-artifacts
 adb shell mkdir -p /data/local/tmp/phonei-qa
 run_profile() {
-    local profile=$1 size=$2 density=$3 font=$4 night=$5 log="$scratch/$1.log"
+    local profile=$1 size=$2 density=$3 font=$4 night=$5 keyboard=${6:-false} log="$scratch/$1.log"
     adb shell wm size "$size"
     adb shell wm density "$density"
     adb shell settings put system font_scale "$font"
     adb shell cmd uimode night "$night"
     adb shell pm clear com.phonei.app.dev
     local status=0
-    adb shell am instrument -w -r -e profile "$profile" \
+    adb shell am instrument -w -r -e profile "$profile" -e keyboard_check "$keyboard" \
         com.phonei.emulator.tests/com.phonei.emulator.PhoneiUxSmoke | tee "$log" || status=$?
     if [ "$status" -ne 0 ] || grep -Fq 'shortMsg=Process crashed' "$log"; then
         bash scripts/print-emulator-crash.sh || true
@@ -55,7 +55,12 @@ else
     run_profile voice-once 720x1440 320 1.0 no
     run_profile assistant-entry 720x1440 320 1.0 no
     run_profile background-wake 720x1440 320 1.0 no
-    if [[ "${PHONEI_FULL_UX:-false}" = true ]]; then
+    if [[ "${PHONEI_RESPONSIVE_UX:-false}" = true ]]; then
+        run_profile compact-short-dark-large-font 640x1136 320 2.0 yes "${PHONEI_KEYBOARD_QA:-false}"
+        run_profile compact-light-large-font 720x1440 320 2.0 no
+        run_profile phone-landscape-dark-large-font 1136x640 320 2.0 yes "${PHONEI_KEYBOARD_QA:-false}"
+    fi
+    if [[ "${PHONEI_FULL_UX:-false}" = true || "${PHONEI_RESPONSIVE_UX:-false}" = true ]]; then
         run_profile expanded-light 1600x1200 240 1.0 no
         run_profile expanded-dark-large-font 1600x1200 240 2.0 yes
     fi

@@ -4,7 +4,7 @@ This is a **development-only** Phonei tool, not a production credential store. T
 
 ## Test using your own provider
 
-1. On a development build, open **Settings → AI & intelligence → Intelligence router → Development API tester**. Choose OpenRouter, Google AI Studio (Gemini), or OpenAI-compatible.
+1. On a development build, open **Settings → AI & offline → Development API tester**. Choose OpenRouter, Google AI Studio (Gemini), or OpenAI-compatible.
 2. For OpenAI-compatible, enter the public HTTPS API base (for example the provider's published base ending in /v1). Accepted fixed base paths are the root, /v1, /api/v1 and /openai/v1. HTTPS port 443 and public DNS only; no credentials, arbitrary paths, query strings, fragments, IP literals, local/private addresses, or redirects. Check the displayed destination before sending a key.
 3. Paste your own restricted test API key into the masked field. Phonei does not read the clipboard automatically or persist keys, and disables autofill, field saved state and IME personalized learning. Avoid entering provider keys into chat or model IDs.
 4. Tap **Fetch models**, review the exact destination and confirm. It loads a bounded page, with explicit next-page action for supported providers (at most three pages, 100 choices per page, 300 total). Gemini lists only models advertising generateContent. OpenRouter lists text catalog entries and excludes known dynamic-router IDs. A listing does not guarantee that the API key can generate with every model. Compatible lists have unverified chat support; if unavailable, enter the provider's published model ID manually. No model is automatically selected.

@@ -45,15 +45,14 @@ public final class PhoneiSmoke extends Instrumentation {
 
     private void verifyNavigation() {
         waitPackage(PHONEI);
-        tap("Research anything");
+        tap("Research");
         expect("Prepare search");
         tap("Read a public page");
         expect("Public HTTPS page");
         tap("Cancel");
         tap("Back");
-        tap("Menu");
         tap("Settings");
-        tap("Adaptive language");
+        tap("Language & appearance");
         tap("App language");
         tap("English");
         tap("Back");
@@ -73,7 +72,7 @@ public final class PhoneiSmoke extends Instrumentation {
     }
 
     private void setIntelligenceMode(String visibleLabel){
-        tap("Menu");tap("Settings");tapWithScroll("Intelligence router");
+        tap("Settings");tapWithScroll("AI & offline");
         tap("Intelligence mode");tap(visibleLabel);
         expect("Offline skills");
         tap("Back");tap("Back");expect("Send ↑");
@@ -119,10 +118,9 @@ public final class PhoneiSmoke extends Instrumentation {
         launch("Open settings");
         expect("Analyze ↑");
         send("Open settings", "Analyze ↑");
-        expectContaining("Cloud AI is not configured yet");
+        expectContaining("AI is not connected yet");
         waitPackage(PHONEI);
 
-        tap("Menu");
         tap("Settings");
         tapWithScroll("Permissions & privacy");
         tap("Action approvals");
@@ -132,7 +130,7 @@ public final class PhoneiSmoke extends Instrumentation {
         tap("Back");
         expect("Android app permissions");
         tap("Back");
-        expect("Phonei engines");
+        expect("AI & language");
         tap("Back");
         expect("Send ↑");
         verifyReview("Open settings", "Open system settings");
@@ -141,7 +139,7 @@ public final class PhoneiSmoke extends Instrumentation {
 
     private void verifyPersonalRoutine() {
         tap("New chat");
-        tap("Automate my tasks");
+        tap("Tasks");
         tap("Teach a command");
         setField(0, "शुरू काम");
         setField(1, "Open Wi-Fi settings; abre los ajustes");
@@ -170,6 +168,8 @@ public final class PhoneiSmoke extends Instrumentation {
         tapWithBackScroll("Review routine, शुरू काम");
         send("शुरू काम", "Send ↑");
         expectContaining("Your learned offline routine is ready.");
+        tap("New chat");expect("Start a new chat?");tap("Keep current chat");
+        tap("Phone");expect("Quick controls");tap("Chat");
         tapWithScroll("Review next step");
         expect("Open system settings");
         tap("Allow once");
@@ -298,7 +298,7 @@ public final class PhoneiSmoke extends Instrumentation {
 
     private void verifyCancelledRemindersAfterRecreation(){
         tap("New chat");
-        tap("Automate my tasks");
+        tap("Tasks");
         openReminderDialog("Routine reminder, शुरू काम","शुरू काम");
         expectReminderText("शुरू काम","Reminder cancelled.",false);
         assertReminderNotActive("शुरू काम","First cancelled reminder appeared active after recreation");
@@ -326,7 +326,7 @@ public final class PhoneiSmoke extends Instrumentation {
         tap("Save and open");
         returnFromSettings();
         tap("New chat");
-        tap("Automate my tasks");
+        tap("Tasks");
         startTeachingUi();
         send("Search for synthetic private query","Send ↑");
         expectContainingWithBackScroll("This is not a supported local teaching action.");
@@ -363,10 +363,10 @@ public final class PhoneiSmoke extends Instrumentation {
         expectContaining("Routine stopped.");
 
         // Discard a second empty teaching draft, then recreate with a pending result.
-        tap("New chat");tap("Automate my tasks");startTeachingUi();
+        tap("New chat");tap("Tasks");startTeachingUi();
         tapWithScroll("Discard teaching");
         expectContaining("Teaching draft discarded.");
-        tap("New chat");tap("Automate my tasks");startTeachingUi();
+        tap("New chat");tap("Tasks");startTeachingUi();
         send("Open settings","Send ↑");tap("Allow once");returnFromSettings();
         try {
             if(!ui.setRotation(UiAutomation.ROTATION_FREEZE_90))throw new AssertionError("Teaching rotation rejected");

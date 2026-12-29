@@ -47,5 +47,15 @@ final class UiDesign {
     static boolean stackComposer(int availableDp,float fontScale){
         return availableDp<400||fontScale>1.15f;
     }
+    static boolean inlineChatChrome(int width,int height){return width>=480&&height<420;}
+    static int navColumns(int availableDp,float fontScale){
+        return availableDp<470&&fontScale>1.35f?2:4;
+    }
+    static boolean showWelcomeMark(int width,int height,float fontScale){
+        return width>=340&&height>=640&&fontScale<=1.3f;
+    }
+    static int editorLines(int width,int height,float fontScale){
+        return height<540||width<370||fontScale>1.3f?2:4;
+    }
     static int horizontalGutter(int availableDp){return availableDp<360?14:availableDp<600?18:24;}
 }

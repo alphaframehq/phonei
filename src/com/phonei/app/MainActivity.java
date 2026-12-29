@@ -38,10 +38,17 @@ public class MainActivity extends Activity {
     TextView state;
     ProgressBar activityIndicator;
     VoiceMeter voiceMeter;
-    TextView heroTitle,heroSubtitle,heroStatus;
-    View homeQuickActions,normalComposerControls;
-    GlowOrb heroOrb;
-    Button voiceStop;
+    View normalComposerControls;
+    LinearLayout headerChrome;
+    Button voiceStop,connectAi,useAiInChat;
+    TextView aiStatus,aiDetail;
+    enum EndpointTest { NOT_RUN, RETURNED_TEXT, FAILED }
+    private DevProviderSession.Review devEvidenceReview;
+    private boolean devCatalogObserved;
+    private EndpointTest devEndpointTest=EndpointTest.NOT_RUN;
+    private enum GatewayCheck { NOT_RUN, ACTIVE_SNAPSHOT, REAUTHENTICATE, UNAVAILABLE }
+    private GatewayCheck gatewayCheck=GatewayCheck.NOT_RUN;
+    private java.time.Instant gatewayExpiry;
     Button send,mic;
     SpeechRecognizer speech;
     TextToSpeech tts;
@@ -164,21 +171,48 @@ public class MainActivity extends Activity {
         parent.addView(button(title,primary,action),new LinearLayout.LayoutParams(-1,-2));gap(parent,8);
     }
     void header(String title,boolean home){
+        headerChrome=vertical();
+        boolean inline=home&&UiDesign.inlineChatChrome(availableWidth(),getResources().getConfiguration().screenHeightDp);
         LinearLayout row=horizontal();
         Button left=button(home?"☰":"‹",false,v->{if(home)menu();else backPage();});
         left.setContentDescription(home?tr("Menu","मेनू"):tr("Back","वापस"));
         row.addView(left,new LinearLayout.LayoutParams(dp(48),dp(48)));
-        TextView heading=txt(title,21,fg);heading.setTypeface(Typeface.DEFAULT_BOLD);heading.setPadding(dp(14),0,0,0);
-        row.addView(heading,new LinearLayout.LayoutParams(0,-2,1));
+        TextView heading=txt(title,20,fg);heading.setTypeface(Typeface.DEFAULT_BOLD);heading.setPaddingRelative(dp(10),0,dp(6),0);
+        if(Build.VERSION.SDK_INT>=28)heading.setAccessibilityHeading(true);
+        if(!inline)row.addView(heading,new LinearLayout.LayoutParams(0,-2,1));
         if(home){
             Button fresh=button("+",false,v->newChat());
             fresh.setContentDescription(tr("New chat","नई चैट"));row.addView(fresh,new LinearLayout.LayoutParams(dp(48),dp(48)));
         }
-        root.addView(row,new LinearLayout.LayoutParams(-1,-2));gap(root,12);
+        Button gear=button("⚙",false,v->navigateDestination("settings"));
+        gear.setContentDescription(tr("Settings","सेटिंग्स"));
+        row.addView(gear,new LinearLayout.LayoutParams(dp(48),dp(48)));
+        headerChrome.addView(row,new LinearLayout.LayoutParams(-1,-2));if(!inline)gap(headerChrome,6);
+        String[] pages={"home","device","automate","research"};
+        String[] names={tr("Chat","चैट"),tr("Phone","फ़ोन"),tr("Tasks","काम"),tr("Research","खोज")};
+        int columns=UiDesign.navColumns(availableWidth(),getResources().getConfiguration().fontScale);
+        for(int i=0;i<pages.length;i+=columns){
+            LinearLayout tabs=horizontal();
+            for(int j=i;j<Math.min(i+columns,pages.length);j++){
+                final String destination=pages[j];
+                if(j>i)tabs.addView(new View(this),new LinearLayout.LayoutParams(dp(4),1));
+                Button tab=button(names[j],false,v->navigateDestination(destination));
+                tab.setPadding(dp(6),dp(5),dp(6),dp(5));
+                tab.setStateListAnimator(null);tab.setElevation(0);
+                boolean selected=page.equals(destination);
+                tab.setSelected(selected);tab.setTextColor(selected?design.primary:design.secondary);
+                tab.setBackground(selected?ScreenWidgets.surface(this,design.elevated,design.primary,14):round(bg,14));
+                tabs.addView(tab,new LinearLayout.LayoutParams(0,-2,1));
+            }
+            if(inline)row.addView(tabs,1,new LinearLayout.LayoutParams(0,-2,1));
+            else{headerChrome.addView(tabs,new LinearLayout.LayoutParams(-1,-2));gap(headerChrome,4);}
+        }
+        root.addView(headerChrome,new LinearLayout.LayoutParams(-1,-2));gap(root,6);
     }
     void base(String title,boolean home){
         colors();
         LinearLayout shell=vertical();shell.setGravity(Gravity.CENTER_HORIZONTAL);shell.setBackgroundColor(bg);
+        headerChrome=null;aiStatus=null;aiDetail=null;useAiInChat=null;
         root=vertical();root.setBackgroundColor(bg);root.setLayoutDirection((uiLanguage().equals("ur")||uiLanguage().equals("ar"))&&uiPack.installed(uiLanguage())?View.LAYOUT_DIRECTION_RTL:View.LAYOUT_DIRECTION_LTR);
         int gutter=dp(UiDesign.horizontalGutter(availableWidth()));
         root.setPadding(gutter,dp(10),gutter,dp(10));
@@ -187,10 +221,18 @@ public class MainActivity extends Activity {
                 android.graphics.Insets bars=i.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
                 android.graphics.Insets keyboard=i.getInsets(WindowInsets.Type.ime());
                 v.setPadding(bars.left,bars.top,bars.right,Math.max(bars.bottom,keyboard.bottom));
+                // On a short chat with the keyboard open, prioritize the editor and Send/Stop.
+                // Navigation returns when the IME closes; the draft stays in the same view.
+                if(home&&headerChrome!=null){
+                    boolean keyboardOpen=keyboard.bottom>bars.bottom;
+                    int remaining=getResources().getDisplayMetrics().heightPixels-bars.top-Math.max(bars.bottom,keyboard.bottom);
+                    headerChrome.setVisibility(keyboardOpen&&remaining<dp(360)?View.GONE:View.VISIBLE);
+                }
             }else v.setPadding(i.getSystemWindowInsetLeft(),i.getSystemWindowInsetTop(),i.getSystemWindowInsetRight(),i.getSystemWindowInsetBottom());
             return i;
         });
-        shell.addView(root,new LinearLayout.LayoutParams(availableWidth()>1100?dp(1000):-1,-1));
+        int maxWidth=home?720:1000;
+        shell.addView(root,new LinearLayout.LayoutParams(availableWidth()>maxWidth?dp(maxWidth):-1,-1));
         setContentView(shell);applySystemBarAppearance();
         // The platform may reapply initial Window theme flags at attachment/first focus.
         shell.post(()->{if(shell.isAttachedToWindow())applySystemBarAppearance();});
@@ -287,10 +329,11 @@ public class MainActivity extends Activity {
     }
     @Override protected void onResume(){super.onResume();foreground=true;registerSpeechScreenOff();
         if(page.equals("home"))updateState(sharedDraft ? analysisStatus() : modeStatus());
+        else refreshConnectionStatus();
     }
     @Override protected void onPause(){
         redactDevCredentialDraft(); // while the active key is still available for inspection
-        cancelGatewayStatus();closeDevProviderDialog();devProviderSession.disable();
+        cancelGatewayStatus();closeDevProviderDialog();devProviderSession.disable();clearDevEndpointEvidence();
         foreground=false;stopSpeech();stopReading();stopWake();cancelPack();cancelReader();unregisterSpeechScreenOff();cancelSpeechCapabilityCheck();
         if(activeDialog!=null){activeDialog.dismiss();activeDialog=null;}
         if(menuDrawer!=null){menuDrawer.dismiss();menuDrawer=null;}
@@ -306,7 +349,28 @@ public class MainActivity extends Activity {
         else if(speech!=null||speechSession.handoffPending()){stopSpeech();updateState(tr("Stopped","रोक दिया"));}
         else super.onBackPressed();
     }
-    void backPage(){displayPage(navigation.back());}
+    void backPage(){requestNavigation(()->displayPage(navigation.back()));}
+    void navigateDestination(String target){
+        if(target.equals(page))return;
+        requestNavigation(()->go(target));
+    }
+    private boolean navigationBusy(){
+        return activeCloud||activeReader||packDownloading||capturingWake||speech!=null||speechSession.handoffPending();
+    }
+    private void requestNavigation(Runnable transition){
+        if(!navigationBusy()){transition.run();return;}
+        final String current=page;
+        AlertDialog dialog=dialogBuilder().setTitle(tr("Switch screens?","स्क्रीन बदलें?"))
+            .setMessage(tr("The current voice, AI, reading or language download will stop. Your draft, chat and active routine stay here.","अभी की आवाज़, AI, पढ़ना या भाषा डाउनलोड रुकेगा। आपका ड्राफ़्ट, चैट और सक्रिय रूटीन सुरक्षित रहेगा।"))
+            .setNegativeButton(tr("Stay","यहीं रहें"),null)
+            .setPositiveButton(safety("Stop and switch","रोककर बदलें"),(d,w)->{
+                if(foreground&&page.equals(current)&&activeDialog==d){
+                    transition.run();
+                    Toast.makeText(this,tr("Previous operation stopped.","पिछली प्रक्रिया रोक दी गई।"),Toast.LENGTH_SHORT).show();
+                }
+            }).create();
+        activeDialog=dialog;dialog.show();
+    }
     void prepareDraft(String value) {
         prepareDraft(value, "");
     }
@@ -357,7 +421,11 @@ public class MainActivity extends Activity {
         redactDevCredentialDraft(); // before copying a composer draft across pages
         cancelGatewayStatus();
         closeDevProviderDialog();
-        if(!target.equals("home")&&page.equals("home")&&input!=null)draft=input.getText().toString();
+        if(!target.equals("home")&&page.equals("home")&&input!=null){
+            draft=input.getText().toString();
+            InputMethodManager keyboard=(InputMethodManager)getSystemService(INPUT_METHOD_SERVICE);
+            if(keyboard!=null)keyboard.hideSoftInputFromWindow(input.getWindowToken(),0);
+        }
         stopSpeech();stopReading();stopWake();cancelCloud();cancelPack();cancelReader();cancelSpeechCapabilityCheck();page=target;
         if(target.equals("home"))home();
         else if(target.equals("settings"))settings();
@@ -370,8 +438,26 @@ public class MainActivity extends Activity {
     }
     void newChat(){
         if(teaching!=null){Toast.makeText(this,tr("Finish or discard teaching first.","पहले सिखाना पूरा करें या हटाएँ।"),Toast.LENGTH_LONG).show();return;}
+        redactDevCredentialDraft();
+        boolean hasDraft=!(page.equals("home")&&input!=null?input.getText().toString():draft).trim().isEmpty();
+        if(workflow!=null||hasDraft||navigationBusy()){
+            final WorkflowSession pending=workflow;
+            final WorkflowSession.Checkpoint marker=routineCheckpoint;
+            AlertDialog dialog=dialogBuilder().setTitle(tr("Start a new chat?","नई चैट शुरू करें?"))
+                .setMessage(pending!=null?tr("Your active routine will stop. Check any previous action first; no further steps will run. An unsent draft will be discarded.","सक्रिय रूटीन रुकेगी। पिछली कार्रवाई पहले जाँचें; आगे चरण नहीं चलेंगे। बिना भेजा ड्राफ़्ट हटेगा।")
+                    :tr("Any current operation will stop and your unsent draft will be discarded.","अभी की प्रक्रिया रुकेगी और बिना भेजा ड्राफ़्ट हटेगा।"))
+                .setNegativeButton(tr("Keep current chat","मौजूदा चैट रखें"),null)
+                .setPositiveButton(pending!=null?safety("Stop routine and start","रूटीन रोककर शुरू करें"):safety("Start new chat","नई चैट शुरू करें"),(d,w)->{
+                    if(!foreground||activeDialog!=d||workflow!=pending||routineCheckpoint!=marker||teaching!=null)return;
+                    if(pending!=null&&!stopRoutine())return;
+                    finishNewChat();
+                }).create();
+            activeDialog=dialog;dialog.show();return;
+        }
+        finishNewChat();
+    }
+    private void finishNewChat(){
         if(messages.length()>0)store.saveChat(messages);
-        if(workflow!=null&&!stopRoutine())return;
         messages=new JSONArray();persist();draft="";sharedDraft=false;researchSource="";go("home");
     }
     AlertDialog.Builder dialogBuilder(){return new AlertDialog.Builder(this,design.dark?AlertDialog.THEME_DEVICE_DEFAULT_DARK:AlertDialog.THEME_DEVICE_DEFAULT_LIGHT);}
@@ -379,26 +465,86 @@ public class MainActivity extends Activity {
         if(menuDrawer!=null&&menuDrawer.isShowing())return;
         Dialog drawer=new Dialog(this,design.dark?android.R.style.Theme_Material_NoActionBar:android.R.style.Theme_Material_Light_NoActionBar);
         menuDrawer=drawer;
-        LinearLayout rail=vertical();rail.setBackgroundColor(design.surface);rail.setPadding(dp(18),dp(22),dp(18),dp(22));
+        LinearLayout rail=vertical();rail.setBackgroundColor(design.surface);rail.setPadding(dp(18),dp(18),dp(18),dp(18));
         rail.setLayoutDirection(root.getLayoutDirection());
-        LinearLayout brand=horizontal();GlowOrb logo=new GlowOrb(this);brand.addView(logo,new LinearLayout.LayoutParams(dp(56),dp(56)));
-        TextView title=ScreenWidgets.heading(this,"Phonei");brand.addView(title,new LinearLayout.LayoutParams(0,-2,1));rail.addView(brand);gap(rail,24);
+        TextView title=ScreenWidgets.heading(this,"Phonei");rail.addView(title);gap(rail,12);
         fullButton(rail,tr("New chat","नई चैट"),true,v->{drawer.dismiss();newChat();});
-        fullButton(rail,tr("Past chats","पुरानी चैट"),false,v->{drawer.dismiss();go("history");});
-        fullButton(rail,tr("Settings","सेटिंग्स"),false,v->{drawer.dismiss();go("settings");});
-        rail.addView(new View(this),new LinearLayout.LayoutParams(1,0,1));
+        fullButton(rail,tr("Past chats","पुरानी चैट"),false,v->{drawer.dismiss();navigateDestination("history");});
+        fullButton(rail,tr("Phone","फ़ोन"),false,v->{drawer.dismiss();navigateDestination("device");});
+        fullButton(rail,tr("Tasks","काम"),false,v->{drawer.dismiss();navigateDestination("automate");});
+        fullButton(rail,tr("Research","खोज"),false,v->{drawer.dismiss();navigateDestination("research");});
+        fullButton(rail,tr("Voice & wake word","आवाज़ और वेक वर्ड"),false,v->{drawer.dismiss();navigateDestination("voice");});
+        fullButton(rail,tr("Settings","सेटिंग्स"),false,v->{drawer.dismiss();navigateDestination("settings");});
         fullButton(rail,tr("Close","बंद करें"),false,v->drawer.dismiss());
-        drawer.setContentView(rail);Window window=drawer.getWindow();if(window!=null){window.setBackgroundDrawableResource(android.R.color.transparent);}
+        ScrollView drawerScroll=new ScrollView(this);drawerScroll.setFillViewport(true);drawerScroll.addView(rail);
+        drawer.setContentView(drawerScroll);Window window=drawer.getWindow();if(window!=null){window.setBackgroundDrawableResource(android.R.color.transparent);}
         drawer.show();
         if(window!=null){window.setLayout(dp(Math.min(320,Math.max(220,availableWidth()-38))),WindowManager.LayoutParams.MATCH_PARENT);
             window.setGravity(Gravity.TOP|Gravity.START);window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);window.setDimAmount(.45f);}
     }
     void home(){HomeScreen.render(this);}
+    private boolean offlineMode(){return store.str("mode","Cloud").equals("Offline");}
+    private boolean configuredDevSession(){return devProviderEnabled()&&devProviderSession.review()!=null;}
+    private boolean configuredGatewaySession(){
+        String origin=store.str("server","");
+        return GatewaySession.originOf(origin)!=null&&!gatewaySession.tokenFor(origin).isEmpty();
+    }
+    private boolean gatewayExpiryPassed(){return gatewayExpiry!=null&&!java.time.Instant.now().isBefore(gatewayExpiry);}
+    boolean connectionNeedsSetup(){return !offlineMode()&&(!configuredAiSession()||
+        (!configuredDevSession()&&(gatewayExpiryPassed()||gatewayCheck==GatewayCheck.REAUTHENTICATE)));}
+    private boolean configuredAiSession(){return configuredDevSession()||configuredGatewaySession();}
     String modeStatus(){
-        if(store.str("mode","Cloud").equals("Offline"))return tr("Offline commands","ऑफ़लाइन कमांड");
-        if(devProviderEnabled())return safety("Development AI session · confirm every request","डेवलपमेंट AI सेशन · हर अनुरोध की पुष्टि");
-        if(CloudClient.validEndpoint(store.str("server","")))return tr("Cloud configured · confirm before sending","क्लाउड सेटअप · भेजने से पहले पुष्टि");
-        return tr("Local commands ready · cloud needs setup","लोकल कमांड तैयार · क्लाउड सेटअप बाकी");
+        if(offlineMode())return tr("Offline mode","ऑफ़लाइन मोड");
+        if(configuredDevSession())return tr("Dev AI session configured","डेवलपमेंट AI सेशन सेट है");
+        if(configuredGatewaySession()){
+            if(gatewayExpiryPassed())return tr("AI token expiry passed","AI टोकन की अवधि बीत गई");
+            if(gatewayCheck==GatewayCheck.REAUTHENTICATE)return tr("AI token needs review","AI टोकन की समीक्षा चाहिए");
+            return tr("AI session configured","AI सेशन सेट है");
+        }
+        if(GatewaySession.originOf(store.str("server",""))!=null)return tr("AI token missing","AI टोकन बाकी है");
+        return tr("Local commands ready","लोकल कमांड तैयार");
+    }
+    void clearDevEndpointEvidence(){devEvidenceReview=null;devCatalogObserved=false;devEndpointTest=EndpointTest.NOT_RUN;}
+    void noteDevEndpointEvidence(boolean catalog,EndpointTest test){
+        // Bind only nonsecret observations to the exact enabled session generation.
+        devEvidenceReview=devProviderSession.review();devCatalogObserved=catalog;devEndpointTest=test;
+    }
+    private void resetGatewayObservation(java.time.Instant expiry){
+        gatewayCheck=GatewayCheck.NOT_RUN;gatewayExpiry=expiry;
+    }
+    private String connectionDetail(){
+        DevProviderSession.Review active=devProviderEnabled()?devProviderSession.review():null;
+        if(active!=null){
+            boolean same=devProviderSession.stillCurrent(devEvidenceReview);
+            String endpoint=devProviderSession.redactDraft(active.target.endpoint(active.model));
+            String list=devProviderSession.redactDraft(active.target.listEndpoint());
+            String model=devProviderSession.redactDraft(active.model);
+            String discovered=same&&devCatalogObserved?tr("Model list fetched (not authentication proof)","मॉडल सूची मिली (पहचान का प्रमाण नहीं)")
+                :tr("Model discovery not recorded","मॉडल सूची जाँच दर्ज नहीं है");
+            String tested=same&&devEndpointTest==EndpointTest.RETURNED_TEXT?tr("Generation test returned text (untrusted)","जनरेशन परीक्षण में टेक्स्ट मिला (अविश्वसनीय)")
+                :same&&devEndpointTest==EndpointTest.FAILED?tr("Generation test failed","जनरेशन परीक्षण विफल")
+                :tr("Generation test not recorded","जनरेशन परीक्षण दर्ज नहीं है");
+            return active.target.provider.label+"\n"+tr("Model","मॉडल")+": "+model+"\nGET "+list+"\nPOST "+endpoint+"\n"+discovered+"\n"+tested;
+        }
+        String origin=GatewaySession.originOf(store.str("server",""));
+        if(origin==null)return tr("No AI endpoint configured","AI एंडपॉइंट सेट नहीं है");
+        String token=gatewaySession.tokenFor(origin);
+        String safeOrigin=!token.isEmpty()&&origin.contains(token)?tr("Endpoint hidden","एंडपॉइंट छिपाया गया"):origin;
+        String observation=gatewayCheck==GatewayCheck.ACTIVE_SNAPSHOT?tr("Last status check: active snapshot","पिछली स्थिति जाँच: सक्रिय स्नैपशॉट")
+            :gatewayCheck==GatewayCheck.REAUTHENTICATE?tr("Last status check: reauthentication required","पिछली स्थिति जाँच: दोबारा पहचान चाहिए")
+            :gatewayCheck==GatewayCheck.UNAVAILABLE?tr("Last status check: unavailable","पिछली स्थिति जाँच: उपलब्ध नहीं")
+            :tr("Status check not run","स्थिति जाँच नहीं हुई");
+        return tr("Phonei gateway","Phonei गेटवे")+"\n"+tr("Model chosen by server","मॉडल सर्वर तय करता है")
+            +"\nPOST "+safeOrigin+"/v1/ai/respond\nGET "+safeOrigin+"/v1/session/status\n"+observation
+            +(gatewayExpiry==null?"":"\n"+tr("Expires (UTC): ","समाप्ति (UTC): ")+gatewayExpiry)
+            +"\n"+tr("Generation test not recorded","जनरेशन परीक्षण दर्ज नहीं है");
+    }
+    void refreshConnectionStatus(){
+        if(devEvidenceReview!=null&&!devProviderSession.stillCurrent(devEvidenceReview))clearDevEndpointEvidence();
+        if(!page.equals("ai")||aiStatus==null)return;
+        aiStatus.setText(modeStatus());
+        if(aiDetail!=null)aiDetail.setText(connectionDetail());
+        if(useAiInChat!=null)useAiInChat.setVisibility(offlineMode()&&configuredAiSession()?View.VISIBLE:View.GONE);
     }
     void updateState(String s){
         if(page.equals("home")&&state!=null){
@@ -407,16 +553,7 @@ public class MainActivity extends Activity {
             state.setTextColor(busy?design.primary:muted);
             if(activityIndicator!=null)activityIndicator.setVisibility(busy?View.VISIBLE:View.GONE);
             boolean voiceActive=speech!=null||speechSession.handoffPending()||capturingWake;
-            if(heroTitle!=null){heroTitle.setText(voiceActive?tr("Listening…","सुन रहा है…"):tr("Hey, how can I help?","नमस्ते, कैसे मदद करूँ?"));
-                heroSubtitle.setText(voiceActive?tr("Foreground voice session","फ़ोरग्राउंड आवाज़ सत्र"):tr("Your personal AI agent","आपका निजी AI एजेंट"));
-                heroStatus.setText(voiceActive?tr("Microphone active","माइक्रोफ़ोन सक्रिय"):"●  "+tr("Ready","तैयार"));
-                if(homeQuickActions!=null)homeQuickActions.setVisibility(voiceActive?View.GONE:View.VISIBLE);
-                if(heroOrb!=null){
-                    int size=dp(voiceActive&&getResources().getConfiguration().screenHeightDp>=650&&getResources().getConfiguration().fontScale<=1.2f?220:140);
-                    if(heroOrb.getLayoutParams().width!=size){heroOrb.getLayoutParams().width=size;heroOrb.getLayoutParams().height=size;heroOrb.requestLayout();}
-                }
-                content.setGravity(voiceActive?Gravity.CENTER:Gravity.TOP);
-            }
+            if(connectAi!=null)connectAi.setVisibility(!busy&&!sharedDraft&&connectionNeedsSetup()?View.VISIBLE:View.GONE);
             if(normalComposerControls!=null)normalComposerControls.setVisibility(voiceActive?View.GONE:View.VISIBLE);
             if(voiceStop!=null)voiceStop.setVisibility(voiceActive?View.VISIBLE:View.GONE);
             if(input!=null)input.setHint(voiceActive?tr("Transcript will appear here","ट्रांसक्रिप्ट यहाँ आएगा"):tr("Ask Phonei anything…","Phonei से कुछ भी पूछें…"));
@@ -424,15 +561,15 @@ public class MainActivity extends Activity {
         }
     }
     void renderMessages(){
-        transcript.removeAllViews();heroTitle=null;heroSubtitle=null;heroStatus=null;heroOrb=null;homeQuickActions=null;content.setGravity(Gravity.TOP);
+        transcript.removeAllViews();content.setGravity(Gravity.TOP);
         for(int i=0;i<messages.length();i++){
             JSONObject m=messages.optJSONObject(i);if(m==null)continue;
             boolean user=m.optString("role").equals("user");
-            LinearLayout bubble=vertical();bubble.setPadding(dp(14),dp(11),dp(14),dp(11));
-            if(user)bubble.setBackground(round(panel,19));
-            TextView who=txt(user?tr("You","आप"):"Phonei",12,muted);bubble.addView(who);gap(bubble,4);
-            TextView body=txt(m.optString("text"),16,fg);body.setTextIsSelectable(true);bubble.addView(body);
-            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMarginStart(user?dp(36):0);lp.setMarginEnd(user?0:dp(16));lp.topMargin=dp(6);lp.bottomMargin=dp(6);transcript.addView(bubble,lp);
+            LinearLayout bubble=vertical();bubble.setPadding(dp(12),dp(10),dp(12),dp(10));
+            if(user)bubble.setBackground(ScreenWidgets.surface(this,design.elevated,design.border,18));
+            TextView who=txt(user?tr("You","आप"):"Phonei",13,muted);who.setTypeface(Typeface.DEFAULT_BOLD);bubble.addView(who);gap(bubble,4);
+            TextView body=txt(m.optString("text"),16,fg);body.setTextIsSelectable(true);body.setLineSpacing(dp(4),1);bubble.addView(body);
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMarginStart(user?dp(24):0);lp.setMarginEnd(user?0:dp(8));lp.topMargin=dp(6);lp.bottomMargin=dp(6);transcript.addView(bubble,lp);
         }
         if(workflow!=null&&!workflow.done()){
             gap(transcript,12);
@@ -661,7 +798,7 @@ public class MainActivity extends Activity {
             case OFFLINE_ONLY:
                 sessionUnknown++;handleOfflineSkill(raw,analysis);return;
             case CLOUD_SETUP:
-                sessionUnknown++;append("assistant",tr("Cloud AI is not configured yet. Local commands work now. Configure the development server in Settings → Intelligence router.","क्लाउड AI का सेटअप बाकी है। लोकल कमांड चल रहे हैं। सेटिंग्स में सर्वर कॉन्फ़िगर करें।"));return;
+                sessionUnknown++;append("assistant",tr("AI is not connected yet. Local commands still work. Tap Connect AI. Nothing was sent.","AI अभी जुड़ा नहीं है। लोकल कमांड काम करते हैं। AI जोड़ें दबाएँ। कुछ नहीं भेजा गया।"));return;
             default:
                 sessionUnknown++;cloudPrompt(raw,plan.route==RequestRouter.Route.CLOUD_ANALYSIS?"analyze":"respond",sourceHost);
         }
@@ -695,6 +832,10 @@ public class MainActivity extends Activity {
         activeDialog=dialog;dialog.show();
     }
     void cloudPrompt(String prompt,String role,String sourceHost){
+        if(offlineMode()||!configuredAiSession()){
+            append("assistant",tr("AI session no longer configured. Nothing was sent.","AI सेशन अब सेट नहीं है। कुछ नहीं भेजा गया।"));
+            return;
+        }
         if(devProviderEnabled()){
             DevProviderSession.Review reviewed=devProviderSession.review();
             if(reviewed==null)return;
@@ -737,9 +878,9 @@ public class MainActivity extends Activity {
             append("assistant",safety("Development request not sent. Check the session or shorten the text.","डेवलपमेंट अनुरोध नहीं भेजा गया। सेशन या टेक्स्ट की लंबाई जाँचें।"));}
     }
     void askCloud(String server,String prompt,String role){
-        if(!foreground||getSystemService(KeyguardManager.class).isDeviceLocked())return;
+        if(!foreground||!page.equals("home")||offlineMode()||getSystemService(KeyguardManager.class).isDeviceLocked())return;
         if(!GatewaySession.sameOrigin(server,store.str("server",""))||gatewaySession.tokenFor(server).isEmpty()){
-            append("assistant",tr("Cloud AI is not configured yet. Local commands work now. Configure the development server in Settings → Intelligence router.","क्लाउड AI का सेटअप बाकी है। लोकल कमांड चल रहे हैं। सेटिंग्स में सर्वर कॉन्फ़िगर करें।"));
+            append("assistant",tr("AI session no longer configured. Nothing was sent.","AI सेशन अब सेट नहीं है। कुछ नहीं भेजा गया।"));
             return;
         }
         activeCloud=true;send.setText(tr("Stop","रोकें"));updateState(tr("Thinking…","सोच रहा है…"));
@@ -784,6 +925,13 @@ public class MainActivity extends Activity {
         }
         activeDialog = review.create();
         activeDialog.show();
+        // Primary one-time approval is visually distinct; saved permission remains a separate review.
+        Button allow=activeDialog.getButton(AlertDialog.BUTTON_POSITIVE);
+        if(allow!=null){allow.setTextColor(onAccent);allow.setBackground(round(accent,12));allow.setMinHeight(dp(48));allow.setMinimumHeight(dp(48));}
+        Button cancel=activeDialog.getButton(AlertDialog.BUTTON_NEGATIVE);
+        if(cancel!=null){cancel.setMinHeight(dp(48));cancel.setMinimumHeight(dp(48));}
+        Button remember=activeDialog.getButton(AlertDialog.BUTTON_NEUTRAL);
+        if(remember!=null){remember.setMinHeight(dp(48));remember.setMinimumHeight(dp(48));}
     }
 
     private void confirmActionApproval(Command command, DeviceActionFactory.Action action) {
@@ -1015,21 +1163,18 @@ public class MainActivity extends Activity {
                 break;
             case "voice":
                 base(tr("Voice & wake word","आवाज़ और वेक वर्ड"),false);gap(content,4);
-                row(tr("Android assistant shortcut","Android सहायक शॉर्टकट"),
-                    tr("Choose a default assistant in Android settings, if supported.","अगर उपलब्ध हो तो Android सेटिंग्स में डिफ़ॉल्ट सहायक चुनें।"),()->assistantShortcutDialog());
-                row(tr("Assistant voice session after wake","वेक के बाद सहायक आवाज़ सत्र"),
-                    PhoneiVoiceService.optedIn(this)?tr("Opted in; Android selection and microphone are still required.","सहमति है; Android चयन और माइक्रोफ़ोन अभी भी आवश्यक हैं।"):tr("Off · optional Android-managed local speech after a wake.","बंद · वेक के बाद वैकल्पिक Android लोकल स्पीच।"),()->wakeSessionDialog());
-                row(tr("Hands-free wake listener","हैंड्स-फ़्री वेक सुनना"),
-                    tr("Start or stop local background wake detection and check its status.","लोकल बैकग्राउंड वेक सुनना शुरू या बंद करें और स्थिति जाँचें।"),()->backgroundWakeDialog());
+                ScreenWidgets.group(this,content,tr("Talk now","अभी बोलें"));
                 row(tr("Local speech","लोकल स्पीच"),hasOnDeviceSpeech()?tr("On-device recognizer available","ऑन-डिवाइस पहचान उपलब्ध"):tr("Not available on this device. Typing remains available.","इस डिवाइस पर उपलब्ध नहीं। लिखकर उपयोग करें।"),()->{
                     go("home");if(hasOnDeviceSpeech())requestSpeech(false);
                 });
                 row(tr("Check offline speech language","ऑफ़लाइन आवाज़ की भाषा जाँचें"),
                     tr("Check the selected local language model without recording or downloading.","बिना रिकॉर्डिंग या डाउनलोड के चुनी हुई भाषा का लोकल मॉडल जाँचें।"),()->checkSpeechCapability());
+                chooseLanguage(tr("Voice language","आवाज़ की भाषा"),"voiceLang");
+                toggle(tr("Read replies aloud","उत्तर बोलें"),tr("Uses installed non-network TTS voices when available.","उपलब्ध ऑफ़लाइन TTS आवाज़ का उपयोग।"),"tts",false);
+                gap(content,14);ScreenWidgets.group(this,content,tr("Personal wake phrase","अपना वेक वर्ड"));
                 boolean trained=PersonalWake.load(store).length==3;
                 WakeLaunchPolicy.Entry wakeEntry=WakeLaunchPolicy.entry(hasOnDeviceSpeech(),trained);
                 if(wakeEntry!=WakeLaunchPolicy.Entry.UNAVAILABLE){
-                    chooseLanguage(tr("Voice language","आवाज़ की भाषा"),"voiceLang");
                     boolean trainedWake=wakeEntry==WakeLaunchPolicy.Entry.TRAINED;
                     row("Hey Phonei",trainedWake?tr("Three voice feature samples saved","तीन आवाज़ फीचर सहेजे गए")
                         :tr("One-shot foreground wake phrase test","फ़ोरग्राउंड वेक वर्ड टेस्ट"),()->{
@@ -1039,10 +1184,27 @@ public class MainActivity extends Activity {
                 }
                 row(tr("Train personal wake word","अपना वेक वर्ड सिखाएँ"),trained?tr("Three voice feature samples saved","तीन आवाज़ फीचर सहेजे गए"):tr("Record three samples of Hey Phonei","Hey Phonei के तीन नमूने रिकॉर्ड करें"),()->enrollWake());
                 row(tr("Delete wake training","वेक प्रशिक्षण मिटाएँ"),tr("Remove voice feature samples from this device","फ़ोन से आवाज़ फीचर मिटाएँ"),()->{if(backgroundMicBusy())return;store.set("wakeTemplates","[]");section("voice");});
-                toggle(tr("Read replies aloud","उत्तर बोलें"),tr("Uses installed non-network TTS voices when available.","उपलब्ध ऑफ़लाइन TTS आवाज़ का उपयोग।"),"tts",false);
+                gap(content,14);ScreenWidgets.group(this,content,tr("Hands-free listening","हैंड्स-फ़्री सुनना"));
+                row(tr("Hands-free wake listener","हैंड्स-फ़्री वेक सुनना"),
+                    tr("Start or stop local background wake detection and check its status.","लोकल बैकग्राउंड वेक सुनना शुरू या बंद करें और स्थिति जाँचें।"),()->backgroundWakeDialog());
+                gap(content,14);ScreenWidgets.group(this,content,tr("Android assistant integration","Android सहायक से जोड़ें"));
+                row(tr("Android assistant shortcut","Android सहायक शॉर्टकट"),
+                    tr("Choose a default assistant in Android settings, if supported.","अगर उपलब्ध हो तो Android सेटिंग्स में डिफ़ॉल्ट सहायक चुनें।"),()->assistantShortcutDialog());
+                row(tr("Assistant voice session after wake","वेक के बाद सहायक आवाज़ सत्र"),
+                    PhoneiVoiceService.optedIn(this)?tr("Opted in; Android selection and microphone are still required.","सहमति है; Android चयन और माइक्रोफ़ोन अभी भी आवश्यक हैं।"):tr("Off · optional Android-managed local speech after a wake.","बंद · वेक के बाद वैकल्पिक Android लोकल स्पीच।"),()->wakeSessionDialog());
                 break;
             case "ai":
-                base(tr("Intelligence router","इंटेलिजेंस राउटर"),false);
+                base(tr("AI & offline","AI और ऑफ़लाइन"),false);
+                aiStatus=txt(modeStatus(),17,fg);aiStatus.setTypeface(Typeface.DEFAULT_BOLD);
+                aiStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);content.addView(aiStatus);
+                label(content,tr("Local commands work without an AI connection. A configured session is not a connection test; every AI request requires review.","लोकल कमांड बिना AI कनेक्शन काम करते हैं। सेट किया सेशन कनेक्शन परीक्षण नहीं है; हर AI अनुरोध की समीक्षा होगी।"),14,muted);gap(content,10);
+                fullButton(content,tr("Return to chat","चैट पर लौटें"),false,v->navigateDestination("home"));
+                useAiInChat=button(tr("Use AI in chat","चैट में AI इस्तेमाल करें"),true,v->{
+                    if(configuredAiSession()&&offlineMode()){store.set("mode","Cloud");navigateDestination("home");}
+                });
+                content.addView(useAiInChat,new LinearLayout.LayoutParams(-1,-2));
+                aiDetail=txt(connectionDetail(),14,muted);aiDetail.setTextIsSelectable(true);content.addView(aiDetail);gap(content,8);
+                refreshConnectionStatus();
                 choose(tr("Intelligence mode","बुद्धिमत्ता मोड"),"mode",new String[]{"Cloud","Offline"},"Cloud");
                 row(tr("Offline skills","ऑफ़लाइन कौशल"),OfflineSkillRouter.VERSION+" · "+tr("Built-in arithmetic, unit conversions and reviewed suggestions","बिल्ट-इन गणना, इकाई बदलना और समीक्षा वाले सुझाव"),()->{
                     activeDialog=dialogBuilder().setTitle(tr("Offline skills","ऑफ़लाइन कौशल"))
@@ -1070,7 +1232,7 @@ public class MainActivity extends Activity {
                 row(tr("Manage learned routes","सीखी रूटीन प्रबंधित करें"),tr("Teach and edit offline routines","ऑफ़लाइन रूटीन सिखाएँ और बदलें"),()->go("actions"));
                 break;
             case "actions":
-                base(tr("Action engine","एक्शन इंजन"),false);
+                base(tr("Routines & approvals","रूटीन और अनुमतियाँ"),false);
                 label(content,tr("Saved routines ask for approval and a result check at each step. You can save approval for selected commands you request directly.","सहेजी रूटीन हर चरण की अनुमति और नतीजे की पुष्टि माँगती है। सीधे दिए गए चुनिंदा कमांड की अनुमति आप सहेज सकते हैं।"),14,muted);gap(content,12);
                 row(tr("Action approvals","कार्रवाई की अनुमतियाँ"),tr("Review saved approvals","सहेजी अनुमतियाँ देखें"),()->go("approvals"));
                 row(tr("Teach a command","कमांड सिखाएँ"),tr("Create an offline alias for a supported action","समर्थित कार्रवाई का ऑफ़लाइन नाम बनाएँ"),()->teachDialog());
@@ -1080,7 +1242,7 @@ public class MainActivity extends Activity {
                 }
                 break;
             case "browser":
-                base(tr("Browser engine","ब्राउज़र इंजन"),false);
+                base(tr("Web & research","वेब और खोज"),false);
                 label(content,tr("Phone-side search, map and weather handoffs. Static public HTTPS pages can be previewed on your device. No hidden login or automatic cloud upload.","फ़ोन पर खोज, मैप और मौसम ऐप खुलते हैं। सार्वजनिक HTTPS पेज फ़ोन पर देख सकते हैं। छिपा लॉगिन या अपने आप क्लाउड अपलोड नहीं होता।"),14,muted);gap(content,12);
                 row(tr("Research anything","कुछ भी खोजें"),tr("Open research workspace","खोज कार्यक्षेत्र खोलें"),()->go("research"));
                 break;
@@ -1101,7 +1263,7 @@ public class MainActivity extends Activity {
                 label(content,tr("No accessibility access, contact database access, automatic telemetry or notification reading in this build. AI text is sent only after confirmation.","इस बिल्ड में एक्सेसिबिलिटी, संपर्क डेटाबेस, टेलीमेट्री या नोटिफिकेशन पढ़ना नहीं है। AI टेक्स्ट पुष्टि के बाद ही भेजा जाता है।"),14,muted);
                 break;
             default:
-                base(tr("Device engine","डिवाइस इंजन"),false);
+                base(tr("Device diagnostics","डिवाइस की जाँच"),false);
                 row(tr("Control my phone","मेरा फ़ोन नियंत्रित करें"),tr("Open device workspace","डिवाइस कार्यक्षेत्र खोलें"),()->go("device"));
                 ActivityManager manager=(ActivityManager)getSystemService(ACTIVITY_SERVICE);ActivityManager.MemoryInfo info=new ActivityManager.MemoryInfo();manager.getMemoryInfo(info);
                 label(content,Build.MANUFACTURER+" "+Build.MODEL,20,fg);gap(content,12);
@@ -1278,17 +1440,20 @@ public class MainActivity extends Activity {
                 ||store.str("mode","Cloud").equals("Offline"))return;
             String message;
             if(status!=null){
+                gatewayCheck=GatewayCheck.ACTIVE_SNAPSHOT;gatewayExpiry=status.expiresAt;
                 message=tr("Active · status snapshot","सक्रिय · स्थिति का स्नैपशॉट")
                     +"\n\n"+tr("Expires (UTC): ","समाप्ति (UTC): ")+status.expiresAt
                     +"\n"+tr("Remaining AI calls: ","बची AI कॉल: ")+status.remainingCalls
                     +"\n"+tr("Quota resets (UTC): ","कोटा रीसेट (UTC): ")+status.quotaResetsAt
                     +"\n\n"+tr("The server checks actual quota when you use AI.","AI उपयोग पर सर्वर वास्तविक कोटा जाँचता है।");
             }else if(error==GatewayOnboarding.Code.REAUTHENTICATE||error==GatewayOnboarding.Code.INSTALLATION_REQUIRED){
+                gatewayCheck=error==GatewayOnboarding.Code.REAUTHENTICATE?GatewayCheck.REAUTHENTICATE:GatewayCheck.UNAVAILABLE;
                 message=tr("A valid installation token is required. Ask your server operator. Shared staging tokens do not support status checks.","वैध इंस्टॉलेशन टोकन चाहिए। सर्वर ऑपरेटर से पूछें। साझा स्टेजिंग टोकन से स्थिति नहीं जाँची जा सकती।");
             }else{
+                gatewayCheck=GatewayCheck.UNAVAILABLE;
                 message=tr("Session status unavailable. Check your connection and try again manually.","सेशन की स्थिति नहीं मिली। कनेक्शन जाँचें और फिर से स्वयं कोशिश करें।");
             }
-            dialog.setMessage(message);
+            dialog.setMessage(message);refreshConnectionStatus();
         });
     }
     void activateGatewayInvitation(){
@@ -1347,7 +1512,7 @@ public class MainActivity extends Activity {
                     try {
                         String installed=credential.takeFor(current);
                         cancelCloud();cancelPack();cloud.cancel();
-                        gatewaySession.set(current,installed);
+                        gatewaySession.set(current,installed);resetGatewayObservation(credential.expiresAt);refreshConnectionStatus();
                         notice.setText(tr("Installation token activated in memory. It expires (UTC): ","इंस्टॉलेशन टोकन मेमोरी में सक्रिय है। समाप्ति (UTC): ")+credential.expiresAt
                             +"\n\n"+tr("You can check session status manually. Your token is not saved.","सेशन की स्थिति स्वयं जाँच सकते हैं। टोकन सहेजा नहीं गया है।"));
                         return;
@@ -1382,7 +1547,7 @@ public class MainActivity extends Activity {
                 token.setError("Invalid token");return;
             }
             cancelCloud();cancelPack();cloud.cancel();
-            gatewaySession.set(url,temp);store.set("server",url);dialog.dismiss();section("ai");
+            gatewaySession.set(url,temp);resetGatewayObservation(null);store.set("server",url);dialog.dismiss();section("ai");
         }));dialog.show();
     }
     String reminderStatus(RoutineReminder reminder){

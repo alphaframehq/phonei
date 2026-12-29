@@ -4,7 +4,7 @@ Create and edit routines on the phone. Saving only changes the local definition.
 
 ## Teach a phrase
 
-1. Open **Automate my tasks → Teach a command**.
+1. Open **Tasks → Teach a command**.
 2. Enter a custom phrase such as **Focus setup**. Choose a phrase that is not already saved or a built-in command.
 3. Add up to five supported commands on separate lines or separated by semicolons. For example:
 
@@ -15,7 +15,7 @@ Create and edit routines on the phone. Saving only changes the local definition.
 
 ## Edit and run
 
-- In **Automate my tasks**, tap **Edit steps** on a saved routine. You can also open **Settings → Action engine →** the saved phrase **→ Edit steps**.
+- In **Automate my tasks**, tap **Edit steps** on a saved routine. You can also open **Settings → Routines & approvals →** the saved phrase **→ Edit steps**.
 - Change, add, remove, or reorder the steps, then tap **Save**. The trigger phrase stays the same. **Cancel** leaves the saved version untouched. Finish or stop an active routine before editing.
 - Tap **Review routine** to put the phrase in the chat composer. Send it to see the routine. Review and explicitly allow each action; confirm the result after returning to Phonei to advance. A single-command phrase goes to its one-action review instead.
 - If a compatible app is unavailable, review the pending step again or stop the routine. If an action opens but the result fails, choose **Step failed · stop**. Phonei does not skip or automatically replay a step. If reopened, the saved review marker shows either the next review or a check of the previous result. Confirm only what you verified in the other app, or stop. Starting a new routine starts at step one; check for already-completed effects before restarting.

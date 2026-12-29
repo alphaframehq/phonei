@@ -7,7 +7,8 @@ import subprocess
 import sys
 import zlib
 
-UX = {"compact-light", "compact-dark-large-font", "expanded-light", "expanded-dark-large-font"}
+UX = {"compact-light", "compact-dark-large-font", "expanded-light", "expanded-dark-large-font",
+      "compact-short-dark-large-font", "compact-light-large-font", "phone-landscape-dark-large-font"}
 VOICE = {"voice-deny", "voice-once"}
 CAPABILITY = {"voice-capability"}
 ASSISTANT = {"assistant-entry"}
@@ -20,7 +21,7 @@ CAPABILITY_OUTCOMES = {"CAPABILITY_NO_SERVICE", "CAPABILITY_LEGACY_UNKNOWN", "CA
                        "CAPABILITY_DOWNLOAD_PENDING", "CAPABILITY_DOWNLOADABLE", "CAPABILITY_ONLINE_ONLY",
                        "CAPABILITY_NOT_REPORTED", "CAPABILITY_UNKNOWN"}
 UX_SHOTS = {"home", "home-device-target", "device", "device-tools", "research", "research-dialog", "automation",
-            "settings", "settings-privacy", "approval"}
+            "settings", "settings-privacy", "approval", "ai-setup", "conversation-return"}
 VOICE_SHOTS = {"voice-unavailable", "trained-entry", "permission-dialog", "denied", "grant-no-auto-arm",
                "active", "stopped", "resumed-no-rearm", "capture-unavailable"}
 OUTCOMES = {"NOT_REQUESTED", "NO_ON_DEVICE_SERVICE", "DENIAL_VERIFIED",
