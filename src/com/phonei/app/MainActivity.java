@@ -813,7 +813,7 @@ public class MainActivity extends Activity {
                 choose(tr("Theme","थीम"),"theme",new String[]{"System","Light","Dark"},"System");
                 break;
             case "voice":
-                base(tr("Voice & wake word","आवाज़ और वेक वर्ड"),false);
+                base(tr("Voice & wake word","आवाज़ और वेक वर्ड"),false);gap(content,4);
                 row(tr("Android assistant shortcut","Android सहायक शॉर्टकट"),
                     tr("Choose a default assistant in Android settings, if supported.","अगर उपलब्ध हो तो Android सेटिंग्स में डिफ़ॉल्ट सहायक चुनें।"),()->assistantShortcutDialog());
                 row(tr("Local speech","लोकल स्पीच"),hasOnDeviceSpeech()?tr("On-device recognizer available","ऑन-डिवाइस पहचान उपलब्ध"):tr("Not available on this device. Typing remains available.","इस डिवाइस पर उपलब्ध नहीं। लिखकर उपयोग करें।"),()->{
