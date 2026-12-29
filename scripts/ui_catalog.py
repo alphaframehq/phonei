@@ -10,6 +10,15 @@ source = "\n".join(p.read_text(encoding="utf-8") for p in sorted((ROOT/"src/com/
 strings = sorted({json.loads(m.group(1)) for m in re.finditer(r'\b(?:tr|safety|translate\.label)\(\s*("(?:[^"\\]|\\.)*")\s*,\s*("(?:[^"\\]|\\.)*")\s*\)', source)})
 # Roman Hindi UI phrases use commonly understood technical vocabulary; other labels keep English.
 hinglish = {
+    "Your frequent shortcut": "Aapka pasandida shortcut",
+    "Review in Memory & learning": "Memory aur learning mein dekhein",
+    "Device settings": "Device settings",
+    "Open settings": "Settings kholo",
+    "Open display settings": "Display settings kholo",
+    "Open sound settings": "Sound settings kholo",
+    "Open battery settings": "Battery settings kholo",
+    "Open storage settings": "Storage settings kholo",
+    "Weather": "Mausam",
     "Notifications": "Notifications",
     "App events, updates and suggestions": "App events, updates aur suggestions",
     "Android notifications allowed": "Android notifications ki permission hai",
@@ -28,8 +37,6 @@ hinglish = {
     "Your downloaded language pack is available offline.": "Download kiya language pack offline available hai.",
     "Phonei updated": "Phonei update hua",
     "The installed update is ready to use.": "Install hua update use kar sakte hain.",
-    "A shortcut you might like": "Aapke liye ek shortcut",
-    "Review a frequent action in Memory & learning.": "Memory aur learning mein aksar use hone wali action dekhein.",
     "AI needs a valid temporary token. Tap Connect AI. Nothing was sent.": "AI ko valid temporary token chahiye. AI jodein dabayein. Kuch nahi bheja gaya.",
     "Ask AI instead": "Iske bajay AI se poochhein",
     "Authenticated catalog response (generation separate)": "Authenticated model list mili (generation alag hai)",

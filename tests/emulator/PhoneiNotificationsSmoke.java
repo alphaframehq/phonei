@@ -75,9 +75,9 @@ public final class PhoneiNotificationsSmoke extends Instrumentation {
             for (int i=0;i<2;i++) invokeOnMain(notifications,"observeAction",new Class<?>[]{kind},settings);
             require(findNotification("phonei_app_suggestions") == null);
             invokeOnMain(notifications,"observeAction",new Class<?>[]{kind},settings);
-            requirePrivate(awaitNotification("phonei_app_suggestions"),"A shortcut you might like");
-            require(!findNotification("phonei_app_suggestions").extras.getCharSequence(Notification.EXTRA_TEXT)
-                .toString().contains("Open settings"));
+            Notification suggestion=awaitNotification("phonei_app_suggestions");
+            requirePrivate(suggestion,"Your frequent shortcut");
+            require("Open settings · Review in Memory & learning".contentEquals(suggestion.extras.getCharSequence(Notification.EXTRA_TEXT)));
 
             phase = "disable_suggestions";
             tap("Smart suggestions");
@@ -160,13 +160,19 @@ public final class PhoneiNotificationsSmoke extends Instrumentation {
     private static AccessibilityNodeInfo find(AccessibilityNodeInfo node,String label) {
         if (node==null) return null;
         if (node.isVisibleToUser() && (label.equals(String.valueOf(node.getText()))
-                || label.equals(String.valueOf(node.getContentDescription()))
+                || matches(node.getContentDescription(),label)
                 || node.isCheckable() && (label + (node.isChecked()?" ON":" OFF")).equals(String.valueOf(node.getText())))) return node;
         for (int i=0;i<node.getChildCount();i++) {
             AccessibilityNodeInfo child=find(node.getChild(i),label);
             if (child!=null) return child;
         }
         return null;
+    }
+
+    private static boolean matches(CharSequence value,String label) {
+        if (value==null) return false;
+        String text=value.toString();
+        return text.equals(label) || text.startsWith(label+", ");
     }
 
     private static AccessibilityNodeInfo scrollable(AccessibilityNodeInfo node) {

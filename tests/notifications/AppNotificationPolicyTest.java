@@ -15,6 +15,7 @@ public final class AppNotificationPolicyTest {
         check(AppNotificationPolicy.newSuggestion(null, "Open settings"), "new confident action");
         check(!AppNotificationPolicy.newSuggestion("Open settings", "Open settings"), "repeated action");
         check(!AppNotificationPolicy.newSuggestion("Open settings", null), "withdrawn recommendation");
+        check(!AppNotificationPolicy.newSuggestion("SETTINGS", ""), "no confident action");
         System.out.println("App notification policy checks passed.");
     }
 

@@ -16,7 +16,7 @@ final class AppNotificationPolicy {
     }
 
     static boolean newSuggestion(String previous, String current) {
-        return current != null && !Objects.equals(previous, current);
+        return current != null && !current.isEmpty() && !Objects.equals(previous, current);
     }
 
     private AppNotificationPolicy() {}

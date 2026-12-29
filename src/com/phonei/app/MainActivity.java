@@ -1484,6 +1484,14 @@ public class MainActivity extends Activity {
             refreshNotificationStatus();
         });
     }
+    void showFrequentAction(boolean research){
+        String kind=store.preferredShortcutKind();
+        if(kind.isEmpty()||research!=kind.equals("WEATHER"))return;
+        String command=PreferenceProfile.SHORTCUTS.get(kind);
+        String title=notifications.shortcutLabel(kind);
+        if(command!=null&&title!=null)
+            row(tr("Frequent action","अक्सर उपयोग"),title,()->prepareDraft(command));
+    }
     private void notificationSettings(){
         base(tr("Notifications","नोटिफिकेशन"),false);
         notificationStatus=txt("",14,muted);
@@ -1584,8 +1592,10 @@ public class MainActivity extends Activity {
                 toggle(tr("Keep chat history on this device","चैट इतिहास इस डिवाइस पर रखें"),tr("Off deletes saved chats. No automatic backup or upload.","बंद करने पर सहेजी गई चैट मिटेंगी। बैकअप या अपलोड नहीं।"),"historyEnabled",false);
                 toggle(tr("Adaptive preferences","अपने आप पसंद सीखें"),tr("Learn language and frequent safe actions locally. No raw text or usage upload. Turning off clears learned preferences.","भाषा और अक्सर उपयोग की सुरक्षित कार्रवाई फ़ोन पर सीखें। टेक्स्ट या उपयोग अपलोड नहीं। बंद करने पर सीखी पसंद मिटेगी।"),"personalize",true);
                 String learned=store.preferredLanguage();String shortcut=store.preferredShortcut();
-                // Keep the existing personalized prepared action, without a fourth welcome entry.
-                if(shortcut!=null)row(tr("Frequent action","अक्सर उपयोग"),shortcut,()->prepareDraft(shortcut));
+                if(shortcut!=null){
+                    String title=notifications.shortcutLabel(store.preferredShortcutKind());
+                    if(title!=null)row(tr("Frequent action","अक्सर उपयोग"),title,()->prepareDraft(shortcut));
+                }
                 row(tr("Reset learned preferences","सीखी पसंद रीसेट करें"),(learned.isEmpty()?tr("Learning locally","फ़ोन पर सीख रहा है"):LanguageEngine.name(learned))+(shortcut==null?"":" · "+shortcut),()->{if(!store.clearProfile())privacyChangeFailed();notifications.clearSuggestion();section("memory");});
                 row(tr("Manage learned routes","सीखी रूटीन प्रबंधित करें"),tr("Teach and edit offline routines","ऑफ़लाइन रूटीन सिखाएँ और बदलें"),()->go("actions"));
                 break;

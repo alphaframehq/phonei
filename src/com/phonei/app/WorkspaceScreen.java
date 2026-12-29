@@ -3,6 +3,7 @@ package com.phonei.app;
 import android.app.AlertDialog;
 import android.text.InputType;
 import android.view.View;
+import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
 import android.widget.TextView;
 import android.widget.LinearLayout;
@@ -24,7 +25,10 @@ final class WorkspaceScreen {
                     shortcut(a,"wifi",a.tr("Wi-Fi","वाई-फ़ाई"),a.tr("Open Android Wi-Fi settings","Android वाई-फ़ाई सेटिंग्स खोलें"),Command.Kind.WIFI,UiDesign.Tone.DEVICE),
                     shortcut(a,"bluetooth",a.tr("Bluetooth","ब्लूटूथ"),a.tr("Open Android Bluetooth settings","Android ब्लूटूथ सेटिंग्स खोलें"),Command.Kind.BLUETOOTH,UiDesign.Tone.DEVICE),
                     shortcut(a,"☼",a.tr("Display","डिस्प्ले"),a.tr("Brightness and screen settings","चमक और स्क्रीन सेटिंग्स"),Command.Kind.DISPLAY,UiDesign.Tone.DEVICE),
-                    shortcut(a,"♪",a.tr("Sound","आवाज़"),a.tr("Volume and sound settings","वॉल्यूम और आवाज़ सेटिंग्स"),Command.Kind.SOUND,UiDesign.Tone.DEVICE),
+                    shortcut(a,"♪",a.tr("Sound","आवाज़"),a.tr("Volume and sound settings","वॉल्यूम और आवाज़ सेटिंग्स"),Command.Kind.SOUND,UiDesign.Tone.DEVICE));
+                a.showFrequentAction(false);
+                ScreenWidgets.group(a,a.content,a.tr("Device settings","डिवाइस सेटिंग्स"));
+                ScreenWidgets.tiles(a,a.content,
                     shortcut(a,"▰",a.tr("Battery","बैटरी"),a.tr("Open battery settings","बैटरी सेटिंग्स खोलें"),Command.Kind.BATTERY,UiDesign.Tone.DEVICE),
                     shortcut(a,"⌑",a.tr("Storage","स्टोरेज"),a.tr("Open storage settings","स्टोरेज सेटिंग्स खोलें"),Command.Kind.STORAGE,UiDesign.Tone.DEVICE),
                     shortcut(a,"◷",a.tr("Date & time","तारीख और समय"),a.tr("Open date and time settings","समय सेटिंग्स खोलें"),Command.Kind.DATE_TIME,UiDesign.Tone.DEVICE),
@@ -51,12 +55,20 @@ final class WorkspaceScreen {
                 }else search.setHint(prompt);
                 search.setBackground(ScreenWidgets.surface(a,a.design.surface,a.design.border,16));search.setPadding(a.dp(14),a.dp(12),a.dp(14),a.dp(12));
                 a.content.addView(search,new android.widget.LinearLayout.LayoutParams(-1,-2));a.gap(a.content,10);
-                a.fullButton(a.content,a.tr("Prepare search","खोज तैयार करें"),true,v->{
+                Runnable prepareSearch=()->{
                     String query=search.getText().toString().trim();
                     if(query.isEmpty()){search.setError(a.tr("Enter a search topic","खोज का विषय लिखें"));return;}
                     if(query.length()>400){search.setError(a.tr("Use up to 400 characters","अधिकतम 400 अक्षर लिखें"));return;}
                     a.prepareDraft("Search for "+query);
+                };
+                search.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
+                search.setOnEditorActionListener((v,action,event)->{
+                    if(action!=EditorInfo.IME_ACTION_SEARCH)return false;
+                    prepareSearch.run();
+                    return true;
                 });
+                a.fullButton(a.content,a.tr("Prepare search","खोज तैयार करें"),true,v->prepareSearch.run());
+                a.showFrequentAction(true);
                 ScreenWidgets.cards(a,a.content,
                     new ScreenWidgets.Card("↗",a.tr("Read a public page","सार्वजनिक पेज पढ़ें"),a.tr("HTTPS text preview on this phone","इस फ़ोन पर HTTPS टेक्स्ट देखें"),UiDesign.Tone.RESEARCH,()->askUrl(a)),
                     draft(a,"☁",a.tr("Weather","मौसम"),a.tr("Open weather search, not a live reading","मौसम खोज खोलें, लाइव रीडिंग नहीं"),"Weather",UiDesign.Tone.RESEARCH),
@@ -65,8 +77,17 @@ final class WorkspaceScreen {
                 break;
             default:
                 a.base(a.tr("Automate my tasks","मेरे काम ऑटोमेट करें"),false);
-                a.fullButton(a.content,a.tr("Teach a command","कमांड सिखाएँ"),true,v->a.teachDialog());
-                a.fullButton(a.content,a.tr("Teach by doing","करके सिखाएँ"),false,v->a.startTeachByDoing());
+                // Keep routine creation above the review list. Wide layouts can show both ways side by side.
+                LinearLayout authoring=a.getResources().getConfiguration().fontScale<=1.25f&&a.availableWidth()>=560
+                    ?a.horizontal():a.vertical();
+                boolean horizontal=authoring.getOrientation()==LinearLayout.HORIZONTAL;
+                authoring.addView(a.button(a.tr("Teach a command","कमांड सिखाएँ"),true,v->a.teachDialog()),
+                    horizontal?new LinearLayout.LayoutParams(0,-2,1):new LinearLayout.LayoutParams(-1,-2));
+                if(horizontal)authoring.addView(new View(a),new LinearLayout.LayoutParams(a.dp(8),1));
+                else a.gap(authoring,8);
+                authoring.addView(a.button(a.tr("Teach by doing","करके सिखाएँ"),false,v->a.startTeachByDoing()),
+                    horizontal?new LinearLayout.LayoutParams(0,-2,1):new LinearLayout.LayoutParams(-1,-2));
+                a.content.addView(authoring,new LinearLayout.LayoutParams(-1,-2));a.gap(a.content,8);
                 ScreenWidgets.group(a,a.content,a.tr("Your offline routines","आपकी ऑफ़लाइन रूटीन"));
                 Map<String,String> routes=a.store.routes();
                 Map<String,RoutineReminder> reminders=a.store.savedReminders();

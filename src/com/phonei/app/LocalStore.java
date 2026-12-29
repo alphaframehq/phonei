@@ -73,10 +73,10 @@ final class LocalStore {
         }
     }
     String preferredLanguage(){return bool("personalize",true)?PreferenceProfile.winner(str("profileLanguages",""),PreferenceProfile.LANGUAGES):"";}
-    String preferredShortcut(){
-        String winner=bool("personalize",true)?PreferenceProfile.winner(str("profileActions",""),PreferenceProfile.SHORTCUTS.keySet()):"";
-        return PreferenceProfile.SHORTCUTS.get(winner);
+    String preferredShortcutKind(){
+        return bool("personalize",true)?PreferenceProfile.winner(str("profileActions",""),PreferenceProfile.SHORTCUTS.keySet()):"";
     }
+    String preferredShortcut(){return PreferenceProfile.SHORTCUTS.get(preferredShortcutKind());}
     boolean clearProfile(){return PRIVACY.clear(privacyStorage,PrivacyPreferencePolicy.LEARNING);}
     JSONObject feedback(){try{return new JSONObject(str("routineFeedback","{}"));}catch(JSONException e){return new JSONObject();}}
     void observeRoutine(String name,boolean success){

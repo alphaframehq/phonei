@@ -95,18 +95,35 @@ final class AppNotifications {
 
     void observeAction(Command.Kind kind) {
         boolean suggest = enabled(Category.SUGGESTIONS) && store.bool("personalize", true);
-        String previous = suggest ? store.preferredShortcut() : null;
+        String previous = suggest ? store.preferredShortcutKind() : null;
         store.observeAction(kind);
         if (!suggest) return;
-        String current = store.preferredShortcut();
+        String current = store.preferredShortcutKind();
         if (Objects.equals(previous, current)) return;
         cancel(Category.SUGGESTIONS);
         long now = System.currentTimeMillis();
         if (AppNotificationPolicy.newSuggestion(previous, current)
                 && AppNotificationPolicy.due(now, last(LAST_SUGGESTION), AppNotificationPolicy.SUGGESTION_INTERVAL_MS)) {
-            post(Category.SUGGESTIONS, LAST_SUGGESTION, now,
-                tr("A shortcut you might like", "आपके लिए एक शॉर्टकट"),
-                tr("Review a frequent action in Memory & learning.", "मेमोरी और सीखना में अक्सर इस्तेमाल होने वाली कार्रवाई देखें।"));
+            String title=shortcutLabel(current);
+            if(title!=null)post(Category.SUGGESTIONS, LAST_SUGGESTION, now,
+                tr("Your frequent shortcut", "आपका पसंदीदा शॉर्टकट"),
+                title + " · " + tr("Review in Memory & learning", "मेमोरी और सीखना में देखें"));
+        }
+    }
+
+    String shortcutLabel(String kind) {
+        switch (kind) {
+            case "WIFI": return tr("Open Wi-Fi settings", "वाई-फ़ाई सेटिंग्स खोलें");
+            case "BLUETOOTH": return tr("Open Bluetooth settings", "ब्लूटूथ सेटिंग्स खोलें");
+            case "SETTINGS": return tr("Open settings", "सेटिंग्स खोलें");
+            case "CAMERA": return tr("Open camera", "कैमरा खोलें");
+            case "DISPLAY": return tr("Open display settings", "डिस्प्ले सेटिंग्स खोलें");
+            case "SOUND": return tr("Open sound settings", "आवाज़ सेटिंग्स खोलें");
+            case "BATTERY": return tr("Open battery settings", "बैटरी सेटिंग्स खोलें");
+            case "STORAGE": return tr("Open storage settings", "स्टोरेज सेटिंग्स खोलें");
+            case "CALCULATOR": return tr("Open calculator", "कैलकुलेटर खोलें");
+            case "WEATHER": return tr("Weather", "मौसम");
+            default: return null;
         }
     }
 

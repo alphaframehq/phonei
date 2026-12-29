@@ -1,4 +1,4 @@
-name: Android local notifications
+name: Android notifications and workspace UX
 
 on:
   push:
@@ -8,10 +8,18 @@ permissions:
   contents: read
 
 jobs:
-  installed-notifications:
-    name: App events, suggestions and actual package replacement (API 36)
+  installed:
+    name: ${{ matrix.label }}
     runs-on: ubuntu-latest
     timeout-minutes: 24
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: App events, suggestions and actual package replacement (API 36)
+            mode: --notifications-only
+          - label: Responsive Phonei workspaces (API 36)
+            mode: --ux-only
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -24,6 +32,7 @@ jobs:
         with:
           packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
       - name: Verify source and notification policy
+        if: matrix.mode == '--notifications-only'
         run: bash check.sh
       - name: Allow the runner to access KVM
         run: |
@@ -33,6 +42,9 @@ jobs:
           sudo udevadm settle --timeout=15
           test -r /dev/kvm && test -w /dev/kvm
       - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        env:
+          PHONEI_RESPONSIVE_UX: ${{ matrix.mode == '--ux-only' }}
+          PHONEI_KEYBOARD_QA: ${{ matrix.mode == '--ux-only' }}
         with:
           api-level: 36
           target: google_apis
@@ -40,4 +52,14 @@ jobs:
           profile: pixel_6
           disable-animations: true
           enable-hw-keyboard: true
-          script: bash scripts/emulator-smoke.sh --notifications-only
+          script: bash scripts/emulator-smoke.sh ${{ matrix.mode }}
+      - name: Upload synthetic workspace screenshots
+        if: always() && matrix.mode == '--ux-only'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: phonei-workspace-ux-api36
+          path: |
+            qa-artifacts/**/*.png
+            qa-artifacts/**/metadata.json
+          if-no-files-found: warn
+          retention-days: 7
