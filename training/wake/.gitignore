@@ -1,0 +1,7 @@
+tts_cache/
+run*/
+*.npy
+*.npz
+__pycache__/
+*.onnx
+*.bin

@@ -1,0 +1,23 @@
+{
+  "schema": "phonei-kws-synthetic-stream-report-v1",
+  "model_sha256": "7d12e4175258b1d660ab0d12c99d0e1a701b1fe8c5e7b8f8cfbc4b8a2c8a2b9e",
+  "seed": 66006,
+  "voices": [
+    "awb"
+  ],
+  "negative_stream_seconds": 600,
+  "negative_stream_description": "Procedural noise and held-out synthetic ordinary and near-phrase speech, including overlapping voices/TV-like mix; no real audio",
+  "inference_windows": 5986,
+  "stride_ms": 100,
+  "consecutive_windows": 2,
+  "raw_false_detection_events": 51,
+  "raw_false_events_per_simulated_hour": 306.0,
+  "service_cooldown_seconds": 30,
+  "cooldown_limited_false_events": 16,
+  "cooldown_false_events_per_simulated_hour": 96.0,
+  "positive_simulated_events": 150,
+  "positive_detected_events": 21,
+  "positive_event_recall": 0.14,
+  "positive_event_false_reject_rate": 0.86,
+  "limitation": "Synthetic stream, not human/real-world FAR or device test. Event recall uses independently inserted synthetic positive clips with detector reset between events; not a continuous human-use estimate."
+}
