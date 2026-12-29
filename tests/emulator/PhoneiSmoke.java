@@ -116,10 +116,29 @@ public final class PhoneiSmoke extends Instrumentation {
         setField(0, "शुरू काम");
         setField(1, "Open Wi-Fi settings; abre los ajustes");
         tap("Save");
-        tap("Review routine");
+
+        tapWithScroll("Edit steps");
+        expect("Edit routine steps");
+        setField(0, "Open camera; abre los ajustes");
+        tap("Cancel");
+        expect("Open Wi-Fi settings");
+
+        tapWithScroll("Edit steps");
+        expect("Edit routine steps");
+        setField(0, "Call 1234567890");
+        tap("Save");
+        // A rejected edit leaves the same dialog open for correction.
+        expect("Edit routine steps");
+        setField(0, "Open settings; abre los ajustes");
+        tap("Save");
+        expect("Open settings");
+        waitPackage(PHONEI);
+
+        tapWithScroll("Review routine");
         send("शुरू काम", "Send ↑");
         expectContaining("Your learned offline routine is ready.");
         tapWithScroll("Review next step");
+        expect("Open system settings");
         tap("Allow once");
         returnFromSettings();
         tapWithScroll("Step succeeded · continue");
@@ -129,7 +148,7 @@ public final class PhoneiSmoke extends Instrumentation {
         tap("Cancel");
         tapWithScroll("Cancel routine");
         expectContaining("Routine stopped.");
-        pass("Device-local taught Hindi phrase and English/Spanish steps with result confirmation");
+        pass("Device-local Hindi routine, validated English/Spanish step edits and result confirmation");
     }
 
     private void verifyReview(String phrase, String title) {
