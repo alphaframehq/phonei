@@ -200,6 +200,53 @@ public class CommandTest {
             "पाच मिनिटांचा टायमर सेट करा","५ मिनिटांचा"}){
             check(rejected,"UNKNOWN:0");
         }
+        String[][] dravidianTimers={
+            {"௧ நிமிடத்திற்கு டைமரை செட் பண்ணு","TIMER:1","ta"},
+            {"௨ நிமிடங்களுக்கு டைமரை செட் பண்ணு","TIMER:2","ta"},
+            {"௫ நிமிடங்களுக்கு டைமரை செட் பண்ணு","TIMER:5","ta"},
+            {"10 நிமிடங்களுக்கு டைமரை செட் பண்ணு","TIMER:10","ta"},
+            {"௧௭௯ நிமிடங்களுக்கு டைமரை செட் பண்ணு","TIMER:179","ta"},
+            {"௧௮௦ நிமிடங்களுக்கு டைமரை செட் பண்ணு","TIMER:180","ta"},
+            {"టైమర్\u200cను ౧ నిమిషానికి సెట్ చేయండి","TIMER:1","te"},
+            {"టైమర్ను ౨ నిమిషాలకు సెట్ చేయండి","TIMER:2","te"},
+            {"టైమర్\u200cను ౫ నిమిషాలకు సెట్ చేయండి","TIMER:5","te"},
+            {"టైమర్\u200cను 10 నిమిషాలకు సెట్ చేయండి","TIMER:10","te"},
+            {"టైమర్\u200cను ౧౭౯ నిమిషాలకు సెట్ చేయండి","TIMER:179","te"},
+            {"టైమర్\u200cను ౧౮౦ నిమిషాలకు సెట్ చేయండి","TIMER:180","te"}};
+        for(String[] sample:dravidianTimers){
+            check(sample[0],sample[1]);
+            if(!LanguageEngine.detect(sample[0],"Auto").equals(sample[2]))
+                throw new AssertionError("Tamil/Telugu exact numeric timer evidence");
+            RequestRouter.Decision review=RequestRouter.plan(sample[0],false,
+                java.util.Collections.emptyMap(),java.util.Collections.emptyMap(),true,false);
+            RequestRouter.Decision external=RequestRouter.plan(sample[0],true,
+                java.util.Collections.emptyMap(),java.util.Collections.emptyMap(),false,true);
+            if(review.route!=RequestRouter.Route.ACTION_REVIEW
+                ||ActionApproval.canRemember(review.command,review.directAction,false)
+                ||external.route!=RequestRouter.Route.CLOUD_ANALYSIS)
+                throw new AssertionError("Tamil/Telugu timer requires reviewed action and external isolation");
+        }
+        for(String rejected:new String[]{
+            "௦ நிமிடத்திற்கு டைமரை செட் பண்ணு","௧௮௧ நிமிடங்களுக்கு டைமரை செட் பண்ணு",
+            "1000 நிமிடங்களுக்கு டைமரை செட் பண்ணு","-௫ நிமிடங்களுக்கு டைமரை செட் பண்ணு",
+            "௫ வினாடிகளுக்கு டைமரை செட் பண்ணு","௧ நிமிடங்களுக்கு டைமரை செட் பண்ணு",
+            "௫ நிமிடத்திற்கு டைமரை செட் பண்ணு","௫ நிமிடங்களுக்கு டைமரை செட் பண்ணாதே",
+            "௫ நிமிடங்களுக்கு டைமரை செட் பண்ணு; கேமராவை திற",
+            "ஐந்து நிமிடங்களுக்கு டைமரை செட் பண்ணு","௫ நிமிடங்களுக்கு மற்றொரு டைமரைச் சேர்",
+            "టైమర్\u200cను ౦ నిమిషానికి సెట్ చేయండి","టైమర్\u200cను ౧౮౧ నిమిషాలకు సెట్ చేయండి",
+            "టైమర్\u200cను 1000 నిమిషాలకు సెట్ చేయండి","టైమర్\u200cను -౫ నిమిషాలకు సెట్ చేయండి",
+            "టైమర్\u200cను ౫ సెకన్లకు సెట్ చేయండి","టైమర్\u200cను ౧ నిమిషాలకు సెట్ చేయండి",
+            "టైమర్\u200cను ౫ నిమిషానికి సెట్ చేయండి","టైమర్\u200cను ౫ నిమిషాలకు సెట్ చేయవద్దు",
+            "టైమర్\u200cను ౫ నిమిషాలకు సెట్ చేయండి; కెమెరా తెరువు",
+            "టైమర్\u200cను ఐదు నిమిషాలకు సెట్ చేయండి","టైమర్\u200bను ౫ నిమిషాలకు సెట్ చేయండి"}){
+            check(rejected,"UNKNOWN:0");
+        }
+        if(!LanguageEngine.detect("௫ நிமிடங்களுக்கு டைமரை செட் பண்ணு","English").equals("English")
+            ||!LanguageEngine.detect("టైమర్\u200cను ౫ నిమిషాలకు సెట్ చేయండి","Hindi").equals("Hindi"))
+            throw new AssertionError("Tamil/Telugu evidence cannot override supplied language");
+        if(!Command.parse("Search for ௫ நிமிடங்களுக்கு டைமரை செட் பண்ணு").arg.equals("௫ நிமிடங்களுக்கு டைமரை செட் பண்ணு")
+            ||!Command.parse("SMS 5550100: టైమర్\u200cను ౫ నిమిషాలకు సెట్ చేయండి").body.equals("టైమర్\u200cను ౫ నిమిషాలకు సెట్ చేయండి"))
+            throw new AssertionError("Tamil/Telugu timer grammar must leave literal payloads unchanged");
         if(!LanguageEngine.detect("५ मिनिटांचा टायमर सेट करा","Hindi").equals("Hindi")
             ||!LanguageEngine.detect("৫ মিনিটের জন্য টাইমার সেট করো","as").equals("as"))
             throw new AssertionError("native timer evidence must not override supplied preferences");

@@ -18,6 +18,11 @@ final class LocalLexicon {
         "([0-9]{1,3}) মিনিটের জন্য (?:একটি )?টাইমার (?:সেট (?:করো|করুন)|চালু করুন)");
     private static final Pattern MARATHI_TIMER=Pattern.compile(
         "([0-9]{1,3}) (मिनिटाचा|मिनिटांचा|मिनिटांसाठी) टायमर सेट करा");
+    private static final Pattern TAMIL_TIMER=Pattern.compile(
+        "([0-9]{1,3}) (நிமிடத்திற்கு|நிமிடங்களுக்கு) டைமரை செட் பண்ணு");
+    // The Telugu object suffix can have the contextual nonjoiner used in localized text.
+    private static final Pattern TELUGU_TIMER=Pattern.compile(
+        "టైమర్\\u200c?ను ([0-9]{1,3}) (నిమిషానికి|నిమిషాలకు) సెట్ చేయండి");
     private static NativeTimer numericTimer(String normalized){
         Matcher bn=BENGALI_TIMER.matcher(normalized);
         if(bn.matches()){
@@ -31,6 +36,18 @@ final class LocalLexicon {
             boolean singular=mr.group(2).equals("मिनिटाचा");
             if(minutes>=1&&minutes<=180&&(minutes==1)==singular)
                 return new NativeTimer("mr",minutes);
+        }
+        Matcher ta=TAMIL_TIMER.matcher(normalized);
+        if(ta.matches()){
+            int minutes=Integer.parseInt(ta.group(1));
+            boolean singular=ta.group(2).equals("நிமிடத்திற்கு");
+            return minutes>=1&&minutes<=180&&(minutes==1)==singular?new NativeTimer("ta",minutes):null;
+        }
+        Matcher te=TELUGU_TIMER.matcher(normalized);
+        if(te.matches()){
+            int minutes=Integer.parseInt(te.group(1));
+            boolean singular=te.group(2).equals("నిమిషానికి");
+            return minutes>=1&&minutes<=180&&(minutes==1)==singular?new NativeTimer("te",minutes):null;
         }
         return null;
     }
