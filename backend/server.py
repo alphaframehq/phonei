@@ -19,6 +19,8 @@ from session_store import SessionStore, MAX_INVITE_ATTEMPTS
 from privacy_guard import sensitive
 from provider_protocol import (MAX_RESPONSE, ProviderError, ProviderTarget, encode_success,
                                public_error, read_json)
+from stream_protocol import StreamControl, StreamFault, gateway_frames
+from stream_transport import ChatUpstream, DisconnectWatch, validate_stream_target
 
 MAX_BODY = 16_384
 MAX_ACTIVATION_BODY = 1_024
@@ -155,7 +157,9 @@ class CompatibleProvider:
     def __init__(self, base, key, main_model, fast_model=None, analysis_model=None, *,
                  main_profile="chat_legacy", fast_profile=None, analysis_profile=None,
                  localize_model=None, localize_profile=None, timeout=20,
-                 response_tokens=512, localization_tokens=4096):
+                 response_tokens=512, localization_tokens=4096,
+                 main_stream_profile=None, fast_stream_profile=None, analysis_stream_profile=None,
+                 stream_connection_factory=None):
         self.base = validate_origin(base)
         if not key:
             raise ValueError("Set the provider API key")
@@ -172,6 +176,14 @@ class CompatibleProvider:
         self.response_tokens = response_tokens
         self.localization_tokens = localization_tokens
         self.opener = build_opener(NoRedirect)
+        self._stream_targets = ((self.main, main_stream_profile), (self.fast, fast_stream_profile),
+                                (self.analysis, analysis_stream_profile))
+        self._stream_factory = stream_connection_factory
+        for target, profile in self._stream_targets:
+            if profile is not None:
+                validate_stream_target(self.base,target,profile)
+                if not isinstance(key,str) or len(key)>4096 or any(ord(c)<33 or ord(c)>126 for c in key):
+                    raise ValueError("Invalid streaming provider credential")
 
     def pick_target(self, role, text):
         if role == "route":
@@ -181,6 +193,23 @@ class CompatibleProvider:
         if len(text) < 120:
             return self.fast
         return self.main
+
+    @property
+    def supports_streaming(self):
+        return any(profile is not None for _,profile in self._stream_targets)
+
+    def stream_target(self, text):
+        selected = self.pick_target("respond", text)
+        for target, profile in self._stream_targets:
+            if selected is target:
+                return (target, profile) if profile is not None else None
+        return None
+
+    def prepare_stream(self, selection, text, language, control):
+        target, profile = selection
+        system = "You are Phonei. " + ROLES["respond"] + " " + LANGUAGES[language] + " Return plain text, not executable commands."
+        options = {} if self._stream_factory is None else {"connection_factory":self._stream_factory}
+        return ChatUpstream(self.base,self.key,target,profile,system,text,self.response_tokens,control,**options)
 
     def pick_model(self, role, text):
         return self.pick_target(role, text).model
@@ -222,9 +251,12 @@ class CompatibleProvider:
 
 
 def handler_for(access_token, provider, budget, *, sessions=None,
-                invite_activation=False, invite_attempts=12):
+                invite_activation=False, invite_attempts=12, stream_enabled=False,
+                stream_control_factory=StreamControl):
     if invite_activation and sessions is None:
         raise ValueError("Invitation activation requires revocable installation mode")
+    if stream_enabled and (sessions is None or not provider.supports_streaming):
+        raise ValueError("Streaming requires revocable installation mode and an explicit target profile")
     if not isinstance(invite_attempts, int) or not 1 <= invite_attempts <= MAX_INVITE_ATTEMPTS:
         raise ValueError("Invalid invitation attempt limit")
     if sessions is None:
@@ -330,6 +362,48 @@ def handler_for(access_token, provider, budget, *, sessions=None,
             else:
                 self.reply(401, {"error": "Activation denied"})
 
+        def stream_reply(self, selection, text, language, request_id):
+            cancelled = threading.Event()
+            self.close_connection = True
+            try:
+                control = stream_control_factory(cancelled=cancelled.is_set)
+                upstream = provider.prepare_stream(selection,text,language,control)
+            except (ValueError,TypeError):
+                self.reply(503,{"error":"AI provider streaming unavailable"})
+                return
+            watch = DisconnectWatch(self.connection,upstream,control,cancelled)
+            try:
+                try:
+                    upstream.open()
+                except StreamFault as exc:
+                    if exc.code != "cancelled" and not cancelled.is_set():
+                        status = 504 if exc.code=="timeout" else 503 if exc.code=="rate_limit" else 502
+                        self.reply(status,{"error":"AI provider streaming unavailable"})
+                    return
+                frames = gateway_frames(request_id,upstream,selection[1],control=control)
+                try:
+                    self.send_response(200)
+                    self.send_header("Content-Type","application/x-ndjson; charset=utf-8")
+                    self.send_header("Cache-Control","no-store")
+                    self.send_header("X-Accel-Buffering","no")
+                    self.send_header("Connection","close")
+                    self.end_headers()
+                    for frame in frames:
+                        if cancelled.is_set():
+                            break
+                        # Bound a stalled consumer; terminal error gets at most a short grace.
+                        self.connection.settimeout(max(0.05,min(2,control.deadline-control.clock())))
+                        self.wfile.write(frame)
+                        self.wfile.flush()
+                except (OSError,StreamFault):
+                    cancelled.set()
+                    upstream.abort()
+                finally:
+                    frames.close()
+            finally:
+                watch.close()
+                upstream.close()
+
         def do_POST(self):
             if self.path == "/v1/session/activate":
                 if invite_activation:
@@ -337,8 +411,12 @@ def handler_for(access_token, provider, budget, *, sessions=None,
                 else:
                     self.reply(404, {"error": "Unknown endpoint"})
                 return
-            role = self.path.removeprefix("/v1/ai/")
-            if self.path != "/v1/ai/" + role or (role not in ROLES and role!="localize"):
+            streaming = self.path == "/v1/ai/respond/stream"
+            if streaming and not stream_enabled:
+                self.reply(404, {"error": "Unknown endpoint"})
+                return
+            role = "respond" if streaming else self.path.removeprefix("/v1/ai/")
+            if not streaming and (self.path != "/v1/ai/" + role or (role not in ROLES and role!="localize")):
                 self.reply(404, {"error": "Unknown endpoint"})
                 return
             tokens = self.headers.get_all("Authorization", [])
@@ -351,14 +429,20 @@ def handler_for(access_token, provider, budget, *, sessions=None,
             if not allowed:
                 self.reply(401, {"error": "Access denied"})
                 return
+            params = self.headers.get_params(header="Content-Type") or [] if streaming else []
+            stream_headers_invalid = streaming and (
+                self.headers.get_all("Expect",[]) or self.headers.get_all("Content-Encoding",[])
+                or len(params)>2 or len(params)==2 and (
+                    params[1][0].lower()!="charset" or not isinstance(params[1][1],str)
+                    or params[1][1].lower()!="utf-8"))
             if (self.headers.get_all("Transfer-Encoding", []) or
                     len(self.headers.get_all("Content-Type", [])) != 1 or
-                    self.headers.get_content_type() != "application/json"):
+                    self.headers.get_content_type() != "application/json" or stream_headers_invalid):
                 self.reply(415, {"error": "Expected JSON with Content-Length"})
                 return
             try:
                 lengths = self.headers.get_all("Content-Length", [])
-                if len(lengths) != 1 or not lengths[0].isdigit():
+                if len(lengths) != 1 or not lengths[0].isdigit() or streaming and not lengths[0].isascii():
                     raise InputError("Content-Length required")
                 length = int(lengths[0])
                 if not 0 < length <= MAX_BODY:
@@ -366,13 +450,34 @@ def handler_for(access_token, provider, budget, *, sessions=None,
                     return
                 raw = read_request_body(self.rfile, self.connection, length, MAX_BODY,
                                         timeout=self.body_timeout)
-                text, language, request_id = validate_request(json.loads(raw),role=="localize")
-            except (InputError, ValueError, UnicodeDecodeError, TimeoutError) as exc:
+                if streaming:
+                    def distinct(pairs):
+                        value={}
+                        for key,item in pairs:
+                            if key in value:
+                                raise ValueError("Duplicate JSON key")
+                            value[key]=item
+                        return value
+                    def reject_constant(_):
+                        raise ValueError("Invalid JSON constant")
+                    body=json.loads(raw.decode("utf-8"),object_pairs_hook=distinct,parse_constant=reject_constant)
+                else:
+                    body=json.loads(raw)
+                text, language, request_id = validate_request(body,role=="localize")
+            except (InputError, ValueError, UnicodeDecodeError, TimeoutError, RecursionError) as exc:
                 self.reply(400, {"error": str(exc) if isinstance(exc, InputError) else "Invalid JSON"})
                 return
 
+            selection = provider.stream_target(text) if streaming else None
+            if streaming and selection is None:
+                self.reply(422, {"error":"Selected model does not support streaming"})
+                return
+            lease = None
             try:
-                status = reserve(supplied, request_id)
+                if streaming:
+                    status, lease = sessions.reserve_stream(supplied,request_id)
+                else:
+                    status = reserve(supplied, request_id)
             except sqlite3.Error:
                 self.reply(503, {"error": "Session storage unavailable"})
                 return
@@ -380,6 +485,21 @@ def handler_for(access_token, provider, budget, *, sessions=None,
                 error = {401: "Access denied", 409: "Duplicate request", 429: "Usage limit reached"}
                 self.reply(status, {"error": error[status]})
                 return
+            if streaming:
+                try:
+                    self.stream_reply(selection,text,language,request_id)
+                except ProviderError as exc:
+                    status, message = public_error(exc)
+                    self.reply(status, {"error": message})
+                finally:
+                    sessions.release_stream(lease)
+                return
+
+            # The nonstream provider slot protects actual work, not the
+            # downstream socket write. Materialize the bounded response while
+            # holding capacity, release exactly once, and only then expose
+            # completion to the client. The durable reservation is retained.
+            status = 200
             try:
                 if role == "localize":
                     chunk = validate_localization(text, language)
@@ -387,12 +507,12 @@ def handler_for(access_token, provider, budget, *, sessions=None,
                 else:
                     answer = provider.complete(role, text, language)
                 data = encode_success(request_id, answer, 32000 if role=="localize" else 12000)
-                self.reply_bytes(200, data)
             except ProviderError as exc:
                 status, message = public_error(exc)
-                self.reply(status, {"error": message})
+                data = json.dumps({"error": message}, ensure_ascii=False).encode("utf-8")
             finally:
                 release()
+            self.reply_bytes(status, data)
 
     return Handler
 
@@ -410,6 +530,9 @@ def main():
         timeout=int(os.getenv("PHONEI_PROVIDER_TIMEOUT_SECONDS", "20")),
         response_tokens=int(os.getenv("PHONEI_RESPONSE_TOKENS", "512")),
         localization_tokens=int(os.getenv("PHONEI_LOCALIZATION_TOKENS", "4096")),
+        main_stream_profile=os.getenv("PHONEI_MAIN_STREAM_PROFILE"),
+        fast_stream_profile=os.getenv("PHONEI_FAST_STREAM_PROFILE"),
+        analysis_stream_profile=os.getenv("PHONEI_ANALYSIS_STREAM_PROFILE"),
     )
     daily = int(os.getenv("PHONEI_DAILY_CALLS", "100"))
     db = os.getenv("PHONEI_SESSION_DB")
@@ -417,13 +540,18 @@ def main():
     if activation not in ("0", "1"):
         raise ValueError("PHONEI_ENABLE_INVITE_ACTIVATION must be 0 or 1")
     invite_attempts = int(os.getenv("PHONEI_INVITE_ATTEMPTS_PER_MINUTE", "12"))
+    streaming = os.getenv("PHONEI_ENABLE_TEXT_STREAMING","0")
+    if streaming not in ("0","1"):
+        raise ValueError("PHONEI_ENABLE_TEXT_STREAMING must be 0 or 1")
     if db:
         sessions = SessionStore(db, daily, int(os.getenv("PHONEI_INSTALL_DAILY_CALLS", "20")))
         handler = handler_for(None, provider, None, sessions=sessions,
-                              invite_activation=activation == "1", invite_attempts=invite_attempts)
+                              invite_activation=activation == "1", invite_attempts=invite_attempts,
+                              stream_enabled=streaming=="1")
     else:
         handler = handler_for(os.environ["PHONEI_ACCESS_TOKEN"], provider, Budget(daily),
-                              invite_activation=activation == "1", invite_attempts=invite_attempts)
+                              invite_activation=activation == "1", invite_attempts=invite_attempts,
+                              stream_enabled=streaming=="1")
     port = int(os.getenv("PORT", "8080"))
     server = ThreadingHTTPServer(("127.0.0.1", port), handler)
     print(f"Phonei staging gateway listening on loopback:{port}", flush=True)

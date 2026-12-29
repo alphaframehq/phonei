@@ -9,6 +9,10 @@ on:
         description: Include expanded-screen UX profiles
         type: boolean
         default: false
+      locale_ux:
+        description: Include installed Hindi and Arabic synthetic cache UX profiles
+        type: boolean
+        default: false
       speech_capability:
         description: Include installed offline speech capability QA
         type: boolean
@@ -128,6 +132,7 @@ jobs:
       - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         env:
           PHONEI_FULL_UX: ${{ inputs.full_ux || false }}
+          PHONEI_LOCALE_QA: ${{ matrix.api == 36 && inputs.locale_ux || false }}
           PHONEI_CAPABILITY_QA: ${{ inputs.speech_capability || false }}
           PHONEI_RESPONSIVE_UX: ${{ matrix.api == 36 && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/phonei/next-batch') && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
           PHONEI_KEYBOARD_QA: ${{ matrix.api == 36 && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/phonei/next-batch') && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}

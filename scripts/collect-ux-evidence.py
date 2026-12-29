@@ -9,6 +9,11 @@ import zlib
 
 UX = {"compact-light", "compact-dark-large-font", "expanded-light", "expanded-dark-large-font",
       "compact-short-dark-large-font", "compact-light-large-font", "phone-landscape-dark-large-font"}
+LOCALIZED = {"compact-short-hindi-dark-large-font": ("Hindi", "BUILT_IN", "LTR"),
+             "compact-short-rtl-dark-large-font": ("ar", "COMPLETE_SYNTHETIC", "RTL"),
+             "compact-short-rtl-fallback-dark-large-font": ("ar", "INCOMPLETE_SYNTHETIC", "LTR")}
+LOCALIZED_SHOTS = {"localized-home", "localized-research-dialog", "localized-conversation-return"}
+KEYBOARD_PROFILES = {"compact-short-dark-large-font", "phone-landscape-dark-large-font"}
 VOICE = {"voice-deny", "voice-once"}
 CAPABILITY = {"voice-capability"}
 ASSISTANT = {"assistant-entry"}
@@ -58,13 +63,34 @@ def validate_png(path):
         raise ValueError("incomplete screenshot")
 
 
-def main(profile, sdk, log, destination):
-    if profile not in UX | VOICE | CAPABILITY | ASSISTANT | BACKGROUND or sdk not in {"30", "36"}:
+def check_marker(obj, expected):
+    if not isinstance(obj, dict) or set(obj) != set(expected) or type(obj.get("sdk")) is not int or any(obj.get(k) is not True for k, v in expected.items() if v is True) or obj != expected:
+        raise ValueError("invalid real QA evidence marker")
+    return expected
+
+
+def check_ime(obj, profile, sdk):
+    return check_marker(obj, {"profile": profile, "sdk": int(sdk), "type": "INPUT_METHOD", "composerAbove": True,
+                "sendAbove": True, "exactDraft": True, "navRestored": True})
+
+
+def check_locale(obj, profile, sdk):
+    language, fixture, direction = LOCALIZED[profile]
+    return check_marker(obj, {"profile": profile, "sdk": int(sdk), "language": language, "fixture": fixture,
+                "direction": direction, "navMirroringVerified": True, "draftExact": True,
+                "researchCancelVerified": True, "tasksReturnVerified": True})
+
+
+def main(profile, sdk, log, destination, keyboard_expected="false"):
+    if keyboard_expected not in {"true", "false"} or (keyboard_expected == "true" and (profile not in KEYBOARD_PROFILES or sdk != "36")):
+        raise ValueError("invalid keyboard evidence expectation")
+    if profile not in UX | VOICE | CAPABILITY | ASSISTANT | BACKGROUND | set(LOCALIZED) or sdk not in {"30", "36"} or (profile in LOCALIZED and sdk != "36"):
         raise ValueError("unexpected profile / API")
     destination = pathlib.Path(destination) / profile
     destination.mkdir(parents=True, exist_ok=False)
-    allowed = (UX_SHOTS | EXPANDED_SHOTS if profile.startswith("expanded-") else UX_SHOTS) if profile in UX else (CAPABILITY_SHOTS if profile in CAPABILITY else ASSISTANT_SHOTS if profile in ASSISTANT else BACKGROUND_SHOTS if profile in BACKGROUND else VOICE_SHOTS)
+    allowed = (UX_SHOTS | EXPANDED_SHOTS if profile.startswith("expanded-") else UX_SHOTS) if profile in UX else (LOCALIZED_SHOTS if profile in LOCALIZED else CAPABILITY_SHOTS if profile in CAPABILITY else ASSISTANT_SHOTS if profile in ASSISTANT else BACKGROUND_SHOTS if profile in BACKGROUND else VOICE_SHOTS)
     shots, config, targets, passed, capability, assistant, background, reentry = set(), None, [], None, None, None, None, None
+    keyboard, localized = None, None
     for line in pathlib.Path(log).read_text(encoding="utf-8", errors="replace").splitlines():
         if line.startswith("PHONEI_QA_SCREEN "):
             name = line.removeprefix("PHONEI_QA_SCREEN ").strip()
@@ -129,6 +155,14 @@ def main(profile, sdk, log, destination):
             if obj["sameProcess"] != (obj["beforePid"] == obj["afterPid"]):
                 raise ValueError("inconsistent process evidence")
             reentry = {k: obj[k] for k in ("profile", "sdk", "beforeExact", "launcherObserved", "afterExact", "sameProcess", "beforePid", "afterPid")}
+        if line.startswith("PHONEI_QA_IME "):
+            if keyboard_expected != "true" or keyboard is not None:
+                raise ValueError("unexpected or duplicate IME evidence")
+            keyboard = check_ime(json.loads(line.removeprefix("PHONEI_QA_IME ")), profile, sdk)
+        if line.startswith("PHONEI_QA_LOCALE "):
+            if profile not in LOCALIZED or localized is not None:
+                raise ValueError("unexpected or duplicate localized evidence")
+            localized = check_locale(json.loads(line.removeprefix("PHONEI_QA_LOCALE ")), profile, sdk)
         if line.startswith("PHONEI_QA_PASS "):
             match = re.fullmatch(r"PHONEI_QA_PASS profile=([a-z-]+) screenshots=(\d+) voice=([A-Z_]+)", line)
             if not match or match[1] != profile or match[3] not in OUTCOMES:
@@ -144,13 +178,20 @@ def main(profile, sdk, log, destination):
             temporary.unlink(missing_ok=True)
     metadata = {"profile": profile, "sdk": int(sdk), "configuration": config,
                 "targets": targets, "screenshots": sorted(shots), "outcome": passed,
-                "capability": capability, "assistant": assistant, "backgroundWake": background, "draftReentry": reentry}
+                "capability": capability, "assistant": assistant, "backgroundWake": background, "draftReentry": reentry,
+                "keyboard": keyboard, "localized": localized}
     (destination / "metadata.json").write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
     if passed:
         if len(shots) != passed["screenshots"]:
             raise ValueError("incorrect claimed screenshot count")
         if profile in UX and (config is None or not targets or len(shots) != len(allowed)):
             raise ValueError("incomplete responsive profile")
+        if keyboard_expected == "true" and keyboard is None:
+            raise ValueError("missing real IME evidence")
+        if profile in LOCALIZED and (localized is None or config is None or len(shots) != len(allowed)
+                                      or not (320 <= config["widthDp"] < 340 and config["heightDp"] <= 600)
+                                      or abs(config["fontScale"] - 2.0) > .05 or config["dark"] is not True):
+            raise ValueError("incomplete localized actual profile")
         if profile in CAPABILITY and (len(shots) != len(CAPABILITY_SHOTS) or capability is None or passed["voice"] != capability["status"]):
             raise ValueError("incomplete capability profile")
         if profile in ASSISTANT and (len(shots) != len(ASSISTANT_SHOTS) or assistant is None or passed["voice"] != "NOT_REQUESTED"):

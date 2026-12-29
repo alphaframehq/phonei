@@ -61,6 +61,10 @@ public final class DevProviderSmoke extends Instrumentation {
             stage="developer settings";
             tap("Settings");await("AI & language");
             tapReachable("AI & offline");await("Local commands ready");
+            // A nested Settings entry must return to Settings, unlike a direct Chat entry.
+            stage="nested settings back";tap("Back");await("AI & language");
+            tapReachable("AI & offline");await("Local commands ready");
+            stage="developer settings gateway profile";
             // A valid origin without a temporary installation token is not a connection.
             tapReachable("Connect Phonei server");await("Development server");
             AccessibilityNodeInfo originField=firstField(root());
@@ -93,17 +97,18 @@ public final class DevProviderSmoke extends Instrumentation {
             setNamed(MODEL_FIELD,MODEL,false);
 
             // Do NOT tap Fetch models, Fetch next page, Test selected model, or Send once.
-            stage="foreground enable review";
+            stage="foreground enable action";
             tapReachable("Enable reviewed AI chat for this session");
-            await("Enable this foreground AI session?");
+            stage="foreground enable review dialog";await("Enable this foreground AI session?");
             awaitContains(BASE+"/chat/completions");awaitContains(MODEL);
-            tap("Continue");
+            stage="foreground enable approval";tap("Continue");
             await("AI & offline");await("Dev AI session configured");
-            tapReachable("Connection details");awaitContains("OpenAI-compatible");
+            stage="foreground enabled detail";tapReachable("Connection details");awaitContains("OpenAI-compatible");
             awaitContains("Model: "+MODEL);awaitContains("POST "+BASE+"/chat/completions");
             awaitContains("Model discovery not recorded");awaitContains("Generation test not recorded");
             if(contains(root(),KEY))throw new AssertionError("Credential appeared in connection profile");
-            tap("Back");await("AI & language");tap("Back");await("Send ↑");
+            // This session was opened from the Chat Connect AI action, not Settings.
+            stage="direct AI entry back to chat";tap("Back");await("Send ↑");assertAbsent("AI & language",350);
 
             stage="local action stays local";
             setComposer("calculate 4+8");tap("Send ↑");awaitContains("4+8 = 12");assertAbsent("Send to development AI?",350);

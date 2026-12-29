@@ -72,7 +72,7 @@ public final class PhoneiUxSmoke extends Instrumentation {
             navDiagnostic=args!=null&&"true".equals(args.getString("nav_diagnostic","false"));
             if(navDiagnostic&&(!profile.equals("compact-dark-large-font")||Build.VERSION.SDK_INT<35))
                 throw new AssertionError("Navigation diagnostic requires compact dark API35+ emulator");
-            if(!voice&&!capability&&!assistant&&!background&&!session&&!profile.equals("compact-light")&&!profile.equals("compact-dark-large-font")&&
+            if(!localizedProfile()&&!voice&&!capability&&!assistant&&!background&&!session&&!profile.equals("compact-light")&&!profile.equals("compact-dark-large-font")&&
                 !profile.equals("expanded-light")&&!profile.equals("expanded-dark-large-font")&&!profile.equals("compact-short-dark-large-font")&&!profile.equals("compact-light-large-font")&&!profile.equals("phone-landscape-dark-large-font"))
                 throw new AssertionError("Unknown QA profile");
             Context context=getTargetContext();
@@ -80,14 +80,15 @@ public final class PhoneiUxSmoke extends Instrumentation {
             // The host clears this test app for each profile; never replace existing records.
             if(!prefs.getAll().isEmpty())throw new AssertionError("Fresh emulator app data required");
             SharedPreferences.Editor fixture=prefs.edit().putString("language","English").putString("theme","System");
+            if(localizedProfile())seedLanguageFixture(context,fixture);
             if(voice||background)fixture.putString("wakeTemplates",syntheticTemplates());
             if(capability)fixture.putString("voiceLang","English");
             if(!fixture.commit())throw new AssertionError("Could not seed test-only fixture");
             shell("mkdir -p "+DIR);
             launchElapsedAt=SystemClock.elapsedRealtime();
             if(assistant)verifyAssistantEntry();else{
-                launch();await("Send ↑");
-                if(capability)verifyCapabilityCheck();else if(voice)verifyVoice();else if(background)verifyBackgroundWake();else if(session)verifyAssistantSession();else verifyUx();
+                launch();await(localizedProfile()?localeLabel(5):"Send ↑");
+                if(localizedProfile())verifyLocalizedUx();else if(capability)verifyCapabilityCheck();else if(voice)verifyVoice();else if(background)verifyBackgroundWake();else if(session)verifyAssistantSession();else verifyUx();
             }
             report(result,"PHONEI_QA_PASS profile="+profile+" screenshots="+screenshots+" voice="+voiceOutcome);
             finish(Activity.RESULT_OK,result);
@@ -184,6 +185,89 @@ public final class PhoneiUxSmoke extends Instrumentation {
         if(!DRAFT.equals(fieldText()))throw new AssertionError("Keyboard changed draft");
         if(!ui.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK))throw new AssertionError("Could not dismiss IME");
         await("Chat");verifyInitialNavigation();
+        if(!DRAFT.equals(fieldText()))throw new AssertionError("IME dismissal changed draft");
+        evidence("PHONEI_QA_IME "+new JSONObject().put("profile",profile).put("sdk",Build.VERSION.SDK_INT)
+            .put("type","INPUT_METHOD").put("composerAbove",true).put("sendAbove",true)
+            .put("exactDraft",true).put("navRestored",true));
+    }
+
+    // Synthetic local fixtures only; all non-anchor values inherit real catalog English.
+    private static final String[] LOCALE_EN={"Chat","Phone","Tasks","Research","Settings","Send ↑",
+        "Prepare search","Read a public page","Public HTTPS page","Cancel","Teach a command"};
+    private static final String[] LOCALE_HI={"चैट","फ़ोन","काम","खोज","सेटिंग्स","भेजें ↑",
+        "खोज तैयार करें","सार्वजनिक पेज पढ़ें","सार्वजनिक HTTPS पेज","रद्द","कमांड सिखाएँ"};
+    private static final String[] LOCALE_AR={"دردشة","هاتف","مهام","بحث","إعدادات","إرسال ↑",
+        "إعداد البحث","قراءة صفحة عامة","صفحة HTTPS عامة","إلغاء","تعليم أمر"};
+    private boolean localizedProfile(){
+        return profile.equals("compact-short-hindi-dark-large-font")||
+            profile.equals("compact-short-rtl-dark-large-font")||
+            profile.equals("compact-short-rtl-fallback-dark-large-font");
+    }
+    private boolean rtlFixture(){return profile.equals("compact-short-rtl-dark-large-font");}
+    private boolean hindiFixture(){return profile.equals("compact-short-hindi-dark-large-font");}
+    private String localeLabel(int n){return hindiFixture()?LOCALE_HI[n]:rtlFixture()?LOCALE_AR[n]:LOCALE_EN[n];}
+    private void seedLanguageFixture(Context context,SharedPreferences.Editor fixture) throws Exception{
+        if(hindiFixture()){fixture.putString("language","Hindi");return;}
+        fixture.putString("language","ar");
+        JSONObject catalog;
+        try(InputStream in=context.getAssets().open("ui_catalog.json");ByteArrayOutputStream bytes=new ByteArrayOutputStream()){
+            byte[] buf=new byte[4096];int count;
+            while((count=in.read(buf))!=-1){if(bytes.size()+count>100000)throw new AssertionError("Unexpected catalog size");bytes.write(buf,0,count);}
+            catalog=new JSONObject(bytes.toString("UTF-8"));
+        }
+        String version=catalog.getString("version");
+        if(!version.matches("[0-9a-f]{16}"))throw new AssertionError("Invalid synthetic catalog version");
+        JSONObject pack=new JSONObject(),bad=new JSONObject();
+        boolean[] found=new boolean[LOCALE_EN.length];
+        JSONArray chunks=catalog.getJSONArray("chunks");
+        for(int i=0;i<chunks.length();i++){
+            JSONObject chunk=chunks.getJSONObject(i);
+            java.util.Iterator<String> keys=chunk.keys();
+            while(keys.hasNext()){
+                String id=keys.next(),original=chunk.getString(id),translated=original;
+                if(pack.has(id))throw new AssertionError("Duplicate synthetic catalog key");
+                for(int n=0;n<LOCALE_EN.length;n++)if(original.equals(LOCALE_EN[n])){translated=LOCALE_AR[n];found[n]=true;}
+                pack.put(id,translated);
+                if(original.equals(LOCALE_EN[0]))bad.put(id,translated);
+            }
+        }
+        for(boolean has:found)if(!has)throw new AssertionError("Missing catalog QA anchor");
+        fixture.putString("ui_pack_ar_"+version,(rtlFixture()?pack:bad).toString());
+    }
+    private void verifyLocalizedUx() throws Exception{
+        verifyConfiguration();
+        Configuration config=getTargetContext().getResources().getConfiguration();
+        if(config.screenWidthDp>=340||config.screenHeightDp>600)throw new AssertionError("Localization QA requires short 320dp profile");
+        // Narrow/two-row nav must mirror only for the complete installed RTL pack.
+        verifyLocalizedNavigation();
+        checkpoint("localized-home",localeLabel(5),false);
+        setField(DRAFT);
+        tap(localeLabel(3));await(localeLabel(6));
+        tapReachable(localeLabel(7));await(localeLabel(8));
+        checkpoint("localized-research-dialog",localeLabel(8),false);
+        tap(localeLabel(9));requireReadableTarget(localeLabel(6));
+        tap(localeLabel(0));await(localeLabel(5));
+        if(!DRAFT.equals(fieldText()))throw new AssertionError("Research changed localized draft");
+        tap(localeLabel(2));await(localeLabel(10));tap(localeLabel(0));await(localeLabel(5));
+        if(!DRAFT.equals(fieldText()))throw new AssertionError("Tasks changed localized draft");
+        verifyLocalizedNavigation();checkpoint("localized-conversation-return",localeLabel(5),false);
+        evidence("PHONEI_QA_LOCALE "+new JSONObject().put("profile",profile).put("sdk",Build.VERSION.SDK_INT)
+            .put("language",hindiFixture()?"Hindi":"ar").put("fixture",hindiFixture()?"BUILT_IN":rtlFixture()?"COMPLETE_SYNTHETIC":"INCOMPLETE_SYNTHETIC")
+            .put("direction",rtlFixture()?"RTL":"LTR").put("navMirroringVerified",true).put("draftExact",true)
+            .put("researchCancelVerified",true).put("tasksReturnVerified",true));
+    }
+    private void verifyLocalizedNavigation(){
+        waitPackage(APP);Rect viewport=new Rect();root().getBoundsInScreen(viewport);
+        Rect chat=completeExpandedAction(localeLabel(0),viewport),phone=completeExpandedAction(localeLabel(1),viewport),
+            tasks=completeExpandedAction(localeLabel(2),viewport),research=completeExpandedAction(localeLabel(3),viewport),
+            settings=completeExpandedAction(localeLabel(4),viewport),send=completeExpandedAction(localeLabel(5),viewport),
+            editor=visibleBounds(field(root()),viewport,100,48,"localized composer");
+        noOverlap(new Rect[]{chat,phone,tasks,research,settings,send,editor});
+        if((chat.centerX()>phone.centerX())!=rtlFixture()||(tasks.centerX()>research.centerX())!=rtlFixture())
+            throw new AssertionError("Localized navigation horizontal order wrong");
+        // Two-row location, not only relative X, must be visible.
+        if(chat.centerY()>=tasks.centerY()||phone.centerY()>=research.centerY())
+            throw new AssertionError("Localized narrow navigation did not reflow");
     }
 
     /** Diagnostic only: retain original early screenshot; compare a second untouched Home. */
@@ -851,7 +935,13 @@ public final class PhoneiUxSmoke extends Instrumentation {
         return launcher;
     }
     private void openTrainedWake(){
-        tap("Settings");tapReachable("Voice & wake word");tapReachable("Hey Phonei");
+        // Require the actual Settings/Voice destinations before attempting a card.
+        // On rapid retrigger after Stop, Android can briefly retain the old Home
+        // accessibility window even after ACTION_CLICK returns successfully.
+        settleWakeNavigation();
+        tap("Settings");await("AI & language");settleWakeNavigation();
+        tapReachable("Voice & wake word");await("Talk now");settleWakeNavigation();
+        tapReachable("Hey Phonei");
     }
 
     private static String syntheticTemplates() throws Exception{

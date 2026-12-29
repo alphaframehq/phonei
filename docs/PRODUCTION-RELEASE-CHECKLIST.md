@@ -37,3 +37,25 @@ build alone is not a production-ready release.
 Record exact candidate commit, workflow run, required-job and profile outcomes,
 artifact metadata and any unresolved release gate. Do not count a preview smoke
 or source-only test as verified live behavior.
+
+## Candidate streaming / release parity evidence
+The next combined source includes the real bounded NDJSON gateway, Android
+incremental transport, ordered queue, text segmenter, local TTS adapter and
+content-free diagnostics. The development streaming option is explicitly
+reviewed and debug-gated; it is not a production live-provider activation.
+
+Local source verification includes a disposable HTTPS fixture that waits for
+the first visible-projection event before releasing the remaining upstream
+text, checks cancellation and rejects incomplete/trailing/ambiguous response
+framing; the fixture is not installed-app or general real-network validation.
+The actual Android SDK 36 type-check measures compilation only. Installed
+Android stream/voice and physical accessibility tests remain separate gates.
+The production parity policy and AGP guards have synthetic checks; do not run
+a candidate AGP graph or claim official Material component migration without
+the unresolved trust review. No signing or deployment is authorized here.
+
+Prior combined CI run 52607706994 passed source and Android compilation but
+failed installed API36 UX reentry and development-provider navigation, plus
+the API37.2/preview teaching review visibility check. New navigation and
+evidence repairs must pass the actual exact-candidate emulator matrix before
+a main update.

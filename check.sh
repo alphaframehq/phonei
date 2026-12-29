@@ -4,6 +4,9 @@ set -eu
 cd "$(dirname "$0")"
 python3 scripts/ui_catalog.py --check
 python3 tests/privacy/test_backup_policy.py
+python3 -B tests/qa/qa-evidence-fixture-test.py scripts/collect-ux-evidence.py
+python3 -B build-parity/test_parity.py
+python3 -B build-parity/test_agp9_guard.py
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
 compile(){
@@ -12,11 +15,27 @@ compile(){
 }
 base=src/com/phonei/app
 reader_cp=$(python3 scripts/reader-deps.py prepare "$out/reader-deps")
-compile -encoding UTF-8 -classpath "$reader_cp" -d "$out/tests" "$base"/{Command,LanguageEngine,PreferenceProfile,WakeFeatures,WakeInputWatchdog,WakeLaunchPolicy,SpeechSession,OfflineSpeechCapabilities,SpeechCapabilityQuery,AssistantEntryPolicy,AssistantSessionGate,BackgroundWakePolicy,InputPresentationPolicy,LocalLexicon,GlobalCommands,RouteBook,OfflineSkillRouter,TeachSession,WorkflowSession,RoutineReminder,RoutineReminderBook,RoutineReminderLedger,RoutineReadiness,DeviceHandoff,ResearchPage,ResearchResponse,ResearchAddressPolicy,ResearchTransport,GatewaySession,GatewayOnboarding,GatewayStatusClient,DevProviderJson,DevProviderClient,DevProviderSession,ActionApproval,PhoneShortcutPolicy,HistoryBoundary,PrivacyPreferencePolicy,RequestRouter,UiDesign,PageTrail,UiPackPolicy}.java CommandTest.java SourceCheckTest.java GatewaySessionTest.java GatewayOnboardingTest.java GatewayStatusClientTest.java tests/provider/DevProviderClientTest.java tests/privacy/PrivacyPreferencePolicyTest.java tests/language/UiPackPolicyTest.java tests/routines/RoutineReminderBookTest.java tests/routines/TeachSessionTest.java tests/routines/OfflineSkillRouterTest.java tests/routines/RoutineReminderLedgerTest.java tests/routines/RoutineReadinessTest.java tests/wake/WakeStreamTest.java tests/wake/WakeInputWatchdogTest.java tests/wake/SpeechSessionTest.java tests/wake/OfflineSpeechCapabilitiesTest.java tests/wake/SpeechCapabilityQueryTest.java tests/wake/AssistantEntryTest.java tests/wake/AssistantSessionTest.java tests/wake/BackgroundWakeTest.java tests/ux/ResearchAccessibilityTest.java tests/reader/ResearchResponseTest.java tests/reader/ResearchAddressPolicyTest.java tests/reader/ResearchTransportTest.java
+compile -encoding UTF-8 -classpath "$reader_cp" -d "$out/tests" "$base"/{Command,LanguageEngine,PreferenceProfile,WakeFeatures,WakeInputWatchdog,WakeLaunchPolicy,SpeechSession,OfflineSpeechCapabilities,SpeechCapabilityQuery,AssistantEntryPolicy,AssistantSessionGate,BackgroundWakePolicy,InputPresentationPolicy,LocalLexicon,GlobalCommands,RouteBook,OfflineSkillRouter,TeachSession,WorkflowSession,RoutineReminder,RoutineReminderBook,RoutineReminderLedger,RoutineReadiness,DeviceHandoff,ResearchPage,ResearchResponse,ResearchAddressPolicy,ResearchTransport,GatewaySession,GatewayOnboarding,GatewayStatusClient,DevProviderJson,DevProviderClient,DevProviderSession,ActionApproval,PhoneShortcutPolicy,HistoryBoundary,PrivacyPreferencePolicy,RequestRouter,UiDesign,PageTrail,UiPackPolicy,ConversationChunkQueue,StreamingTextSegmenter,TtsPlaybackCoordinator,OfflineTtsVoicePolicy,StreamingTtsAdapter,ProcessingDiagnostics,NdjsonStreamBridge,ConversationReplyUi,GatewayNdjsonIngress,GatewayStreamingCall,LiveSpeechDraft,LiveReplySpeech}.java CommandTest.java SourceCheckTest.java GatewaySessionTest.java GatewayOnboardingTest.java GatewayStatusClientTest.java tests/provider/DevProviderClientTest.java tests/privacy/PrivacyPreferencePolicyTest.java tests/language/UiPackPolicyTest.java tests/pipeline/ConversationChunkQueueTest.java tests/pipeline/NdjsonStreamBridgeTest.java tests/pipeline/ConversationReplyUiTest.java tests/pipeline/GatewayNdjsonIngressTest.java tests/pipeline/GatewayTerminalBoundaryTest.java tests/pipeline/LiveSpeechDraftTest.java tests/pipeline/LiveReplySpeechTest.java tests/pipeline/GatewayStreamingCallTest.java tests/text/StreamingTextSegmenterTest.java tests/text/TtsPlaybackCoordinatorTest.java tests/text/TtsPlaybackQueueCompositionTest.java tests/text/StreamingTtsAdapterTest.java tests/processing/ProcessingDiagnosticsTest.java build-parity/ProductionGateTest.java tests/routines/RoutineReminderBookTest.java tests/routines/TeachSessionTest.java tests/routines/OfflineSkillRouterTest.java tests/routines/RoutineReminderLedgerTest.java tests/routines/RoutineReadinessTest.java tests/wake/WakeStreamTest.java tests/wake/WakeInputWatchdogTest.java tests/wake/SpeechSessionTest.java tests/wake/OfflineSpeechCapabilitiesTest.java tests/wake/SpeechCapabilityQueryTest.java tests/wake/AssistantEntryTest.java tests/wake/AssistantSessionTest.java tests/wake/BackgroundWakeTest.java tests/ux/ResearchAccessibilityTest.java tests/reader/ResearchResponseTest.java tests/reader/ResearchAddressPolicyTest.java tests/reader/ResearchTransportTest.java
 java -cp "$out/tests" com.phonei.app.CommandTest
 java -cp "$out/tests" com.phonei.app.SourceCheckTest
 java -cp "$out/tests" com.phonei.app.PrivacyPreferencePolicyTest
 java -cp "$out/tests" com.phonei.app.UiPackPolicyTest
+java -cp "$out/tests" com.phonei.app.ConversationChunkQueueTest
+java -cp "$out/tests" com.phonei.app.NdjsonStreamBridgeTest
+java -cp "$out/tests" com.phonei.app.ConversationReplyUiTest
+java -cp "$out/tests" com.phonei.app.GatewayNdjsonIngressTest
+java -cp "$out/tests" com.phonei.app.GatewayTerminalBoundaryTest
+java -cp "$out/tests" com.phonei.app.LiveSpeechDraftTest
+java -cp "$out/tests" com.phonei.app.LiveReplySpeechTest
+# Test-only TLS: ephemeral loopback certificate, no provider or production secrets.
+keytool -genkeypair -alias fixture -keyalg EC -groupname secp256r1 -validity 2 -storetype PKCS12 -keystore "$out/local-fixture.p12" -storepass fixture-ephemeral -keypass fixture-ephemeral -dname CN=localhost -ext SAN=IP:127.0.0.1,DNS:localhost >/dev/null 2>&1
+java -cp "$out/tests" com.phonei.app.GatewayStreamingCallTest "$out/local-fixture.p12"
+java -cp "$out/tests" com.phonei.app.StreamingTextSegmenterTest
+java -cp "$out/tests" com.phonei.app.TtsPlaybackCoordinatorTest
+java -cp "$out/tests" com.phonei.app.TtsPlaybackQueueCompositionTest
+java -cp "$out/tests" com.phonei.app.StreamingTtsAdapterTest
+java -cp "$out/tests" com.phonei.app.ProcessingDiagnosticsTest
+java -cp "$out/tests:$reader_cp" com.phonei.app.ProductionGateTest
 java -cp "$out/tests" com.phonei.app.WakeStreamTest
 java -cp "$out/tests" com.phonei.app.WakeInputWatchdogTest
 java -cp "$out/tests" com.phonei.app.ResearchResponseTest

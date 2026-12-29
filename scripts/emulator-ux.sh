@@ -52,7 +52,7 @@ run_profile() {
         adb logcat -d -v brief -s PhoneiWake:I '*:S' | grep -E 'PhoneiWake.*: (state=(IDLE|STARTING|LISTENING|STOPPING) reason=[A-Z_]+|preflight rejected=[A-Z_]+|preflight visible=(true|false) unlocked=(true|false) mic=(true|false) notifications=(true|false) trained=(true|false)|service start rejected: stale token)$' | tail -30 || true
     fi
     # Collect only fixed checkpoint files and validated JSON, including partial evidence on failure.
-    python3 scripts/collect-ux-evidence.py "$profile" "$sdk" "$log" qa-artifacts
+    python3 scripts/collect-ux-evidence.py "$profile" "$sdk" "$log" qa-artifacts "$keyboard"
     test "$status" -eq 0
     grep -Fq "PHONEI_QA_PASS profile=$profile " "$log"
     grep -Eq '^INSTRUMENTATION_CODE: -1[[:space:]]*$' "$log"
@@ -70,6 +70,11 @@ else
         run_profile compact-short-dark-large-font 640x1136 320 2.0 yes "${PHONEI_KEYBOARD_QA:-false}"
         run_profile compact-light-large-font 720x1440 320 2.0 no
         run_profile phone-landscape-dark-large-font 1136x640 320 2.0 yes "${PHONEI_KEYBOARD_QA:-false}"
+    fi
+    if [[ "${PHONEI_LOCALE_QA:-false}" = true ]]; then
+        run_profile compact-short-hindi-dark-large-font 640x1136 320 2.0 yes
+        run_profile compact-short-rtl-dark-large-font 640x1136 320 2.0 yes
+        run_profile compact-short-rtl-fallback-dark-large-font 640x1136 320 2.0 yes
     fi
     if [[ "${PHONEI_FULL_UX:-false}" = true || "${PHONEI_RESPONSIVE_UX:-false}" = true ]]; then
         run_profile expanded-light 1600x1200 240 1.0 no

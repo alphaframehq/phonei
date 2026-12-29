@@ -414,7 +414,8 @@ public final class PhoneiSmoke extends Instrumentation {
         tap("Allow once");returnFromSettings();
         // Stop before confirming the second handoff; it must not enter the saved draft.
         tapWithScroll("Stop and review");
-        expectContainingWithBackScroll("Confirmed steps: 1 / 5");
+        expectContainingWithBackScroll("Teaching stopped. Unconfirmed actions were not recorded.");
+        expectTeachingCount(1);
         tapWithScroll("Review and save teaching");
         expect("Save taught routine");
         expect("Open settings");
@@ -573,6 +574,32 @@ public final class PhoneiSmoke extends Instrumentation {
             SystemClock.sleep(180);
         }
         throw new AssertionError("Phonei did not rotate");
+    }
+
+    // The rebuilt transcript may restore an offset before OR after the teaching
+    // review card. Require the real visible exact count, searching both directions.
+    private void expectTeachingCount(int count){
+        String label="Confirmed steps: "+count+" / 5";
+        for(int direction:new int[]{AccessibilityNodeInfo.ACTION_SCROLL_FORWARD,AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD}){
+            for(int attempt=0;attempt<10;attempt++){
+                AccessibilityNodeInfo root=ui.getRootInActiveWindow();
+                AccessibilityNodeInfo found=find(root,label,false);
+                if(found!=null){
+                    android.graphics.Rect bounds=new android.graphics.Rect();
+                    found.getBoundsInScreen(bounds);
+                    if(!bounds.isEmpty())return;
+                }
+                AccessibilityNodeInfo scroll=findScrollable(root);
+                if(scroll==null)break;
+                boolean moved=scroll.performAction(direction);
+                SystemClock.sleep(250);
+                if(!moved)break;
+            }
+        }
+        AccessibilityNodeInfo last=waitNode(label,false);
+        android.graphics.Rect bounds=new android.graphics.Rect();
+        last.getBoundsInScreen(bounds);
+        if(bounds.isEmpty())throw new AssertionError("Teaching count exists but is not visible");
     }
 
     private void expectContainingWithBackScroll(String label){

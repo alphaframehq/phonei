@@ -107,7 +107,7 @@ class OpenAPIContractTest(unittest.TestCase):
 
     def test_schema_routes_version_auth_limits_and_language_sets(self):
         self.assertTrue(SPEC["openapi"].startswith("3.1."))
-        expected_paths = {"/healthz", "/v1/session/status", "/v1/session/activate"} | {
+        expected_paths = {"/healthz", "/v1/session/status", "/v1/session/activate", "/v1/ai/respond/stream"} | {
             "/v1/ai/" + role for role in set(ROLES) | {"localize"}
         }
         self.assertEqual(set(SPEC["paths"]), expected_paths)
@@ -127,6 +127,16 @@ class OpenAPIContractTest(unittest.TestCase):
             self.assertEqual(operation["x-phonei-max-response-body-bytes"], MAX_RESPONSE)
             self.assertEqual(operation["x-phonei-max-body-read-seconds"], REQUEST_BODY_TIMEOUT_SECONDS)
             self.assertEqual(set(operation["responses"]), {"200","400","401","409","413","415","429","502","503","504"})
+        stream = SPEC["paths"]["/v1/ai/respond/stream"]["post"]
+        self.assertEqual(stream["security"], [{"InstallationBearer":[]}])
+        self.assertIs(stream["x-phonei-enabled-by-default"], False)
+        self.assertEqual(set(stream["responses"]),{"200","400","401","404","409","413","415","422","429","502","503","504"})
+        from stream_protocol import MAX_FRAME_BYTES, MAX_FRAMES, MAX_WIRE_BYTES, MAX_TEXT_CHARS, MAX_TEXT_BYTES, MAX_DELTA_BYTES, ERROR_CODES
+        for key, expected in (("max-frame-bytes",MAX_FRAME_BYTES),("max-frames",MAX_FRAMES),
+                              ("max-response-body-bytes",MAX_WIRE_BYTES),("max-text-codepoints",MAX_TEXT_CHARS),
+                              ("max-text-utf8-bytes",MAX_TEXT_BYTES),("max-delta-utf8-bytes",MAX_DELTA_BYTES)):
+            self.assertEqual(stream["x-phonei-"+key],expected)
+        self.assertEqual(set(schemas["StreamError"]["properties"]["code"]["enum"]),ERROR_CODES)
         self.assertEqual(SPEC["paths"]["/healthz"]["get"]["security"], [])
         self.assertEqual(SPEC["paths"]["/v1/session/status"]["get"]["security"], [{"InstallationBearer":[]}])
         activation = SPEC["paths"]["/v1/session/activate"]["post"]
@@ -155,6 +165,7 @@ class OpenAPIContractTest(unittest.TestCase):
         self.call(server, "/healthz", method="GET", expected=200)
         self.call(server, "/v1/session/status", method="GET", token=TOKEN, expected=401)
         self.call(server, "/v1/session/activate", body={"invitation":"not-enabled"}, expected=404)
+        self.call(server, "/v1/ai/respond/stream", token=TOKEN, body=self.payload(), expected=404)
         self.call(server, "/v1/ai/respond", body=self.payload(), expected=401)
         self.call(server, "/v1/ai/respond", token=TOKEN, raw=b"{", expected=400)
         self.call(server, "/v1/ai/respond", token=TOKEN, body=self.payload("OTP TEST_ONLY"), expected=400)

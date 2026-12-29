@@ -1,6 +1,6 @@
-# Phonei private-staging Admin console
+# Phonei Admin console: isolated local and protected upstream transport
 
-This is the first working **local-only** web administration slice, not a hosted service or a production control plane. It requires the current gateway `session_store.py` schema and the companion `static/i18n.js` catalog. No real installation, operator account, provider call, or deployment is created by running the automated tests.
+The default console remains **local-only**. An explicit protected upstream transport is available as one production security release gate; it is not a hosted service or a complete production control plane. It requires the current gateway `session_store.py` schema and the companion `static/i18n.js` catalog. No real installation, operator account, provider call, or deployment is created by running the automated tests.
 
 ## Local operator onboarding
 
@@ -60,7 +60,109 @@ All routes are under `/admin/api/v1`; no browser database connection. Fixed sche
 | `/installations/revoke` | POST | owner/admin; recent auth; exact installation ID and confirm:true |
 | `/audit` | GET | owner/admin |
 
-Only the staging origin and Host are accepted on writes, and cross-origin reads, forwarded identity/host headers, duplicate selected headers/JSON fields, transfer encoding, non-JSON writes, and oversized bodies are rejected. No CORS grants. Auth sessions use independent randomly generated, server-side hashed handles, HttpOnly and SameSite=Strict cookies, bounded 15-minute absolute and 5-minute idle expiration, rotating CSRF/handle on reauthentication, and bounded login verification rate/concurrency. CSRF is held only in application memory. Static assets have a restrictive same-origin CSP and API responses are no-store. Password verification uses constant-time digest comparison; a gateway bearer does not authorize the console. Cookie Secure flag is not enabled for this local-only HTTP listener.
+Only the staging origin and Host are accepted on writes, and cross-origin reads, forwarded identity/host headers, duplicate selected headers/JSON fields, transfer encoding, non-JSON writes, and oversized bodies are rejected. No CORS grants. Auth sessions use independent randomly generated, server-side hashed handles, HttpOnly and SameSite=Strict cookies, bounded 15-minute absolute and 5-minute idle expiration, rotating CSRF/handle on reauthentication, and bounded login verification rate/concurrency. CSRF is held only in application memory. Static assets have a restrictive same-origin CSP and API responses are no-store. Password verification uses constant-time digest comparison; a gateway bearer does not authorize the console. Cookie Secure flag is not enabled for this local-only HTTP listener. It is mandatory in the separately configured protected transport below.
+
+## Protected upstream transport (production security gate, not a deployment)
+
+The default staging run above is unchanged: HTTP on `127.0.0.1`, exact
+loopback Host, no forwarding and no public access. Do not tunnel or proxy that
+default listener. The protected transport provides a separate opt-in mode for a
+future dedicated HTTPS admin origin behind a trusted reverse proxy. It still
+binds **only** to IPv4 loopback and never launches a public listener or changes a
+firewall, certificate, DNS record, proxy, VPS or operator identity.
+
+In a separately approved provisioning workflow, pass **all five** additional
+options together; illustrative names below are not active hosts or installed
+certificates:
+
+```text
+--https-origin https://admin.example.invalid
+--tls-cert <private-upstream-server-certificate-pem-path>
+--tls-key <private-upstream-server-key-pem-path>
+--proxy-client-ca <dedicated-proxy-client-ca-pem-path>
+--proxy-client-sha256 <64-lowercase-hex-SHA256-of-proxy-client-leaf-DER>
+```
+
+The origin must be a canonical lowercase ASCII DNS hostname at default HTTPS
+port, with no path, explicit port, credentials, query, fragment or trailing dot.
+Reserve it exclusively for Admin (cookies are not isolated by port). The three
+PEM paths point to existing regular non-symlink files owned by the process user,
+mode 0600 (or stricter) within a private directory; passphrase-protected key files
+are not supported by this unattended loader. No file contents or credential
+values should be passed as command arguments, committed, copied to browser UI,
+or logged. All options are mandatory if any is present; configuration errors
+fail before loading operator or session data. The proxy client leaf pin is
+obtained from the authorized certificate's DER-encoded SHA256, not a
+user-supplied header or arbitrary CA trust. It is an identifier, not the
+private key.
+
+The server requires TLS 1.2 or greater, a client certificate validated against the
+explicit dedicated CA, **and** an exact constant-time leaf fingerprint comparison
+before any HTTP handling. TLS handshakes occur in the existing 16-slot bounded
+worker pool with a five-second handshake deadline, not the main accept loop.
+Untrusted, absent, replaced or expired certificates and cleartext connections
+do not reach login/application endpoints. Pin rotation requires updating the
+authorized pin with the new CA/leaf configuration and restarting the upstream,
+which invalidates operator sessions. No automatic trust-on-first-use, broad
+system CA fallback, plain HTTP downgrade or stale certificate acceptance.
+
+Protected mode uses separate `__Host-phonei_admin_challenge` and
+`__Host-phonei_admin_session` cookie names and sends `Secure; Path=/; HttpOnly;
+SameSite=Strict` on issuance, rotation and deletion; no Domain attribute.
+It also sends HSTS (one year, no includeSubDomains/preload) with the existing
+no-store, CSP and browser security headers. Only the exact configured Host and
+Origin are accepted; state-changing requests require Origin and CSRF. Forwarded
+or proxy identity metadata is not trusted, and common forwarding/identity
+headers are rejected. The mTLS client is the infrastructure proxy, not a
+human operator: operator authentication, role/step-up and audit remain independent.
+
+### Required future edge configuration, not included or activated here
+
+- Use a dedicated externally verified HTTPS admin hostname with restricted
+  authorized ingress. Reject unknown host/SNI and non-admin routes; do not share
+  that hostname with API, unrelated services or untrusted alternate ports.
+  Never accept cleartext login or credentials before TLS. The existing staging
+  NGINX template intentionally continues to deny Admin rather than expose it.
+- Connect exclusively to the protected `https://127.0.0.1:<admin-port>` upstream.
+  For an NGINX implementation, use `proxy_ssl_verify on`, a dedicated upstream
+  server CA (`proxy_ssl_trusted_certificate`), certificate-name verification
+  (`proxy_ssl_name` and `proxy_ssl_server_name on` matching server SAN), and a
+  dedicated issued proxy client certificate/key (`proxy_ssl_certificate`,
+  `proxy_ssl_certificate_key`). Keep that private key inaccessible to unrelated
+  services. Never disable verification, downgrade or automatically retry.
+- Enforce exact incoming admin Host before setting the fixed upstream Host;
+  preserve the browser's actual Origin, Cookie and CSRF values without
+  synthesizing authority or identity. Allowlist the necessary HTTP headers
+  and strip forwarding/proxy metadata; reject duplicate/ambiguous framing,
+  enforce bounded headers/body, connections and deadlines at the edge. Do not
+  terminate TLS into the local-only HTTP mode. Disable secret-bearing access
+  logs and all response caching. Validate this entire policy in integration,
+  not just a proxy syntax check.
+
+The protected mode is a **transport boundary only**, not production release
+approval: real edge certificate issuance/trust/expiry/rotation and external
+HTTPS/Host/Origin behavior, restricted ingress, phishing-resistant named
+operator MFA and recovery, deploy authorization/rollback, real shared database
+tenant isolation/audit/backup, rate/resource/load and request deadlines at the
+edge, and independent abuse-case/security review are still separate required
+gates. Do not expose this password-only staging identity service to the
+Internet. No real host or provider has been connected or deployed.
+
+References: [Python SSL](https://docs.python.org/3/library/ssl.html),
+[secure cookie configuration](https://developer.mozilla.org/en-US/docs/Web/Security/Practical_implementation_guides/Cookies),
+[HSTS](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Strict-Transport-Security),
+[NGINX upstream TLS verification](https://nginx.org/en/docs/http/ngx_http_proxy_module.html).
+
+`python3 -m unittest admin.test_admin_transport -v` runs the real protected
+loopback entry point with OpenSSL-generated, disposable, synthetic private
+CA/server/proxy certificates. It covers malformed or partial config, invalid
+key permissions/symlink/mismatch, cleartext, wrong server trust, absent/wrong
+client CA, same-CA wrong pin, rotation, wrong or duplicate Host, Origin/forwarded
+headers, secure challenge/login/rotation/logout, stale cookie and CSRF, a stalled
+TLS handshake deadline, and unchanged default staging HTTP behavior. OpenSSL is
+a test dependency; no certificate or key is committed. The upstream test client
+verifies server TLS and presents the test proxy client cert. It does not simulate
+or certify a live external reverse proxy, DNS, public CA or browser HSTS behavior.
 
 ## Verification
 

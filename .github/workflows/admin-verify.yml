@@ -5,11 +5,20 @@ on:
     branches:
       - main
       - phonei/next-batch
+      - phonei/gateway-sessions
     paths:
       - 'backend/admin/**'
       - 'backend/admin_*.py'
       - 'backend/test_admin_*.py'
       - 'backend/session_store.py'
+      - 'backend/session_admin.py'
+      - 'backend/test_session_admin.py'
+      - 'backend/server.py'
+      - 'backend/provider_protocol.py'
+      - 'backend/stream_protocol.py'
+      - 'backend/test_stream_protocol.py'
+      - 'backend/stream_transport.py'
+      - 'backend/test_stream_transport.py'
       - 'backend/service_pool.py'
       - 'backend/config_patcher.py'
       - 'infra/**'
@@ -43,11 +52,18 @@ jobs:
       - name: Validate inert infrastructure and reproducible runtime bundle only
         run: |
           python -m unittest discover -s infra -p 'test_staging.py' -v
+          nginx="$(command -v nginx)"
+          test -x "$nginx"
+          PHONEI_TEST_NGINX="$nginx" python -m unittest discover -s infra -p 'test_stream_ingress.py' -v
           python infra/staging_tools.py validate --syntax
           python infra/build_runtime.py build --commit "$GITHUB_SHA" --profile staging-full --output "$RUNNER_TEMP/phonei-admin-one.tar.gz"
           python infra/build_runtime.py build --commit "$GITHUB_SHA" --profile staging-full --output "$RUNNER_TEMP/phonei-admin-two.tar.gz"
           cmp "$RUNNER_TEMP/phonei-admin-one.tar.gz" "$RUNNER_TEMP/phonei-admin-two.tar.gz"
           python infra/build_runtime.py verify --commit "$GITHUB_SHA" --profile staging-full --archive "$RUNNER_TEMP/phonei-admin-one.tar.gz"
+          mkdir "$RUNNER_TEMP/phonei-admin-import"
+          tar -xzf "$RUNNER_TEMP/phonei-admin-one.tar.gz" -C "$RUNNER_TEMP/phonei-admin-import"
+          cd "$RUNNER_TEMP/phonei-admin-import/backend"
+          python -B -c "import admin.server; import server"
   admin-browser:
     runs-on: ubuntu-24.04
     timeout-minutes: 8

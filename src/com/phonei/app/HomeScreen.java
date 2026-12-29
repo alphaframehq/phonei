@@ -56,6 +56,9 @@ final class HomeScreen {
         a.input.setMaxLines(UiDesign.editorLines(a.availableWidth(),a.getResources().getConfiguration().screenHeightDp,a.getResources().getConfiguration().fontScale));
         a.input.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(2000)});
         a.input.setText(a.draft);a.draft="";composeRow.addView(a.input,inline?new LinearLayout.LayoutParams(0,-2,1):new LinearLayout.LayoutParams(-1,-2));
+        a.voicePreview=a.txt("",14,a.fg);a.voicePreview.setVisibility(View.GONE);
+        a.voicePreview.setMaxLines(3);a.voicePreview.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        composer.addView(a.voicePreview,new LinearLayout.LayoutParams(-1,-2));
         a.voiceMeter=new VoiceMeter(a,a.design.tint(UiDesign.Tone.VOICE));
         a.voiceMeter.setVisibility(View.GONE);composer.addView(a.voiceMeter,new LinearLayout.LayoutParams(-1,a.dp(20)));
         LinearLayout controls=a.horizontal();a.normalComposerControls=controls;

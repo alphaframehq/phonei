@@ -20,9 +20,11 @@ import zlib
 GATEWAY = (
     "assets/ui_catalog.json", "backend/server.py", "backend/session_store.py",
     "backend/privacy_guard.py", "backend/provider_protocol.py",
+    "backend/stream_protocol.py", "backend/stream_transport.py",
 )
 ADMIN = (
     "backend/admin/__init__.py", "backend/admin/server.py", "backend/admin/security.py",
+    "backend/admin/transport.py",
     "backend/admin/service.py", "backend/admin/agent_setup.py",
     "backend/admin/static/index.html", "backend/admin/static/style.css",
     "backend/admin/static/app.js", "backend/admin/static/i18n.js", "backend/admin/static/agent.js",

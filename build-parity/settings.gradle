@@ -1,0 +1,16 @@
+pluginManagement {
+    repositories { google(); mavenCentral() }
+    resolutionStrategy {
+        eachPlugin {
+            if (requested.id.id == 'com.android.application') {
+                if (requested.version != '8.13.2') throw new GradleException('Unexpected AGP version')
+                useModule('com.android.tools.build:gradle:8.13.2')
+            }
+        }
+    }
+}
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories { google(); mavenCentral() }
+}
+rootProject.name = 'phonei-isolated-parity'
