@@ -81,16 +81,24 @@ adb shell getprop ro.build.version.sdk
 adb install -r build/play.apk
 adb shell pm clear com.phonei.app.dev
 adb install -r -t "$out/test.apk"
+run_instrumentation() {
+    local status=0
+    adb shell am instrument -w -r "$@" | tee "$out/result.log" || status=$?
+    if [ "$status" -ne 0 ] || grep -Fq 'shortMsg=Process crashed' "$out/result.log"; then
+        bash scripts/print-emulator-crash.sh || true
+    fi
+    test "$status" -eq 0
+}
 if [ "$mode" = "--run-positive" ]; then
-    adb shell am instrument -w -r -e mode positive -e valid_url "$PHONEI_QA_VALID_URL" \
-        com.phonei.reader.qa/com.phonei.reader.qa.ReaderDeviceQa | tee "$out/result.log"
+    run_instrumentation -e mode positive -e valid_url "$PHONEI_QA_VALID_URL" \
+        com.phonei.reader.qa/com.phonei.reader.qa.ReaderDeviceQa
     grep -Fxq 'PHONEI_READER_QA_PASS cases=2' "$out/result.log"
 else
-    adb shell am instrument -w -r -e mode all \
+    run_instrumentation -e mode all \
         -e valid_url "$PHONEI_QA_VALID_URL" \
         -e redirect_url "$PHONEI_QA_REDIRECT_URL" \
         -e unsupported_url "$PHONEI_QA_UNSUPPORTED_URL" \
-        com.phonei.reader.qa/com.phonei.reader.qa.ReaderDeviceQa | tee "$out/result.log"
+        com.phonei.reader.qa/com.phonei.reader.qa.ReaderDeviceQa
     grep -Fxq 'PHONEI_READER_QA_PASS cases=4' "$out/result.log"
 fi
 grep -Eq '^INSTRUMENTATION_CODE: -1[[:space:]]*$' "$out/result.log"

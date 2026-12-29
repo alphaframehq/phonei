@@ -104,6 +104,9 @@ public class MainActivity extends Activity {
     }
     private void applySystemBarAppearance(){
         if(design==null)return;
+        // PhoneWindow's controller lookup assumes its decor has already been installed.
+        // getDecorView() initializes it on the first colors() call before setContentView().
+        View decor=getWindow().getDecorView();
         boolean darkIcons=InputPresentationPolicy.darkSystemIcons(design.dark);
         if(Build.VERSION.SDK_INT>=30){
             WindowInsetsController controller=getWindow().getInsetsController();
@@ -114,7 +117,6 @@ public class MainActivity extends Activity {
                 return;
             }
         }
-        View decor=getWindow().getDecorView();
         int mask=View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
         decor.setSystemUiVisibility((decor.getSystemUiVisibility()&~mask)|(darkIcons?mask:0));
     }
