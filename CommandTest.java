@@ -249,6 +249,40 @@ public class CommandTest {
         java.util.Map<String,String> routes=new java.util.HashMap<>();
         routes.put("office mode","Open Wi-Fi settings");
         if(!"office mode".equals(RouteBook.suggest("office modes",routes)))throw new AssertionError("route suggestion");
+        for(String invalidAlias:new String[]{
+            "office\u200b mode","off\u202eice\u202c mode","ｏｐｅｎ camera","ｏｆｆｉｃｅ mode",
+            "offіce mode","offi\u034fce mode","office\u2067 mode\u2069","office\u200d mode",
+            "don't open camera","no office mode","office mode mat chalao","office mode; open camera",
+            "open camera and open calculator","office mode\nopen camera","設定を開く、電卓を開く"}){
+            if(RouteBook.validAlias(invalidAlias,"Open calculator"))
+                throw new AssertionError("ambiguous or opaque alias accepted: "+invalidAlias);
+        }
+        for(String normalAlias:new String[]{"Noida office","north office","office no 2","yoga mat",
+            "morning and evening","وضع المكتب","دفتر کا موڈ","कमरा मोड","क्\u200dषेत्र",
+            "office Москва","東京、大阪モード"}){
+            if(!RouteBook.validAlias(normalAlias,"Open calculator"))
+                throw new AssertionError("normal visible alias rejected: "+normalAlias);
+        }
+        for(String ambiguous:new String[]{"no office mode","don't office mode","do not office mode",
+            "office mode mat chalao","office mode nahi","office modes; open camera",
+            "office modes, open camera","office modes aur open camera","office modes and open camera",
+            "offіce modes","office\u200b modes"}){
+            if(RouteBook.suggest(ambiguous,routes)!=null)
+                throw new AssertionError("unsafe fuzzy suggestion: "+ambiguous);
+            RequestRouter.Decision d=RequestRouter.plan(ambiguous,false,routes,routes,true,false);
+            if(d.route==RequestRouter.Route.SUGGESTION_REVIEW||d.route==RequestRouter.Route.ACTION_REVIEW
+                    ||d.route==RequestRouter.Route.ROUTINE_REVIEW)
+                throw new AssertionError("ambiguous text unexpectedly reached a local route");
+        }
+        routes.put("morning and evening","Open calculator");
+        RequestRouter.Decision exactLiteral=RequestRouter.plan("morning and evening",false,routes,routes,true,false);
+        if(exactLiteral.route!=RequestRouter.Route.ACTION_REVIEW||exactLiteral.directAction)
+            throw new AssertionError("exact user-taught alias must remain separately reviewed");
+        RequestRouter.Decision externalAlias=RequestRouter.plan("morning and evening",true,routes,routes,false,true);
+        RequestRouter.Decision externalFuzzy=RequestRouter.plan("office modes",true,routes,routes,false,true);
+        if(externalAlias.route!=RequestRouter.Route.CLOUD_ANALYSIS||externalFuzzy.route!=RequestRouter.Route.CLOUD_ANALYSIS)
+            throw new AssertionError("untrusted shared text must not resolve or suggest a taught alias");
+        routes.remove("morning and evening");
         if(RouteBook.suggest("office mode send otp",routes)!=null||RouteBook.resolve("office modes",routes).kind!=Command.Kind.UNKNOWN)throw new AssertionError("fuzzy execution");
         if(RouteBook.resolve(" OFFICE   MODE ",routes).kind!=Command.Kind.WIFI) throw new AssertionError("alias");
         if(RouteBook.validAlias("send otp","open calculator")||RouteBook.validAlias("office mode","call 9876543210")||RouteBook.validAlias("open calculator","open wifi settings")) throw new AssertionError("unsafe alias");
