@@ -229,6 +229,31 @@ public class CommandTest {
             java.util.Collections.emptyMap(),java.util.Collections.emptyMap(),false,true);
         if(safeExternal.route!=RequestRouter.Route.CLOUD_ANALYSIS)
             throw new AssertionError("external command-like text still remains analysis-only");
+        String observedHinglish="";
+        for(String phrase:new String[]{"calculator kholo","camera kholo","wifi ki settings kholo",
+            "paanch minute ka timer lagao","Hey Phonei, Calculator kholo"}){
+            if(!LanguageEngine.detect(phrase,"Auto").equals("Hinglish")
+                    || !Command.reusable(Command.parse(phrase)))
+                throw new AssertionError("exact recognized Hinglish command should inform Auto: "+phrase);
+            observedHinglish=PreferenceProfile.add(observedHinglish,
+                LanguageEngine.detect(phrase,"Auto"),PreferenceProfile.LANGUAGES);
+        }
+        if(!PreferenceProfile.winner(observedHinglish,PreferenceProfile.LANGUAGES).equals("Hinglish")
+            || !LanguageEngine.detect("calculator kholo","English").equals("English")
+            || !LanguageEngine.detect("camera kholo","fr").equals("fr")
+            || !LanguageEngine.detect("Open camera","Auto").equals("English"))
+            throw new AssertionError("one-cue inference must respect explicit fallback and local learning");
+        for(String text:new String[]{"kholo","tell me what kholo means","Search for kholo",
+            "open https://example.org/kholo","SMS 5550100: kholo","Map kholo",
+            "camera mat kholo","camera and calculator kholo","search cats; camera kholo",
+            "Hey Phonei, Hey Phonei, calculator kholo"}){
+            if(LanguageEngine.detect(text,"Auto").equals("Hinglish"))
+                throw new AssertionError("new single-cue inference must not interpret unrecognized commands or payloads");
+        }
+        RequestRouter.Decision untrustedHinglish=RequestRouter.plan("calculator kholo",true,
+            java.util.Collections.emptyMap(),java.util.Collections.emptyMap(),false,true);
+        if(untrustedHinglish.route!=RequestRouter.Route.CLOUD_ANALYSIS)
+            throw new AssertionError("Hinglish shared text stays analysis-only");
         String votes="";
         for(int i=0;i<3;i++)votes=PreferenceProfile.add(votes,"Hinglish",PreferenceProfile.LANGUAGES);
         if(!PreferenceProfile.winner(votes,PreferenceProfile.LANGUAGES).equals("Hinglish"))throw new AssertionError("preference confidence");
