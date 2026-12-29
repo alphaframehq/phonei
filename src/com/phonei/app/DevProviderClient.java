@@ -190,6 +190,23 @@ final class DevProviderClient {
             if(j==key.length)return true;
         }return false;
     }
+    /** Redact only literal active-key matches; preserve all unrelated draft text exactly. */
+    static String redactDraft(String value,char[] key){
+        if(value==null||key==null||key.length==0||!containsKey(value,key))return value;
+        String result=replaceDraftKey(value,key,"[redacted]");
+        // A legal printable-ASCII compatible key can itself match the marker or
+        // be re-created across a marker boundary. A non-ASCII separator cannot.
+        return containsKey(result,key)?replaceDraftKey(value,key,"█"):result;
+    }
+    private static String replaceDraftKey(String value,char[] key,String marker){
+        StringBuilder safe=new StringBuilder(value.length());int last=0;
+        for(int i=0;i+key.length<=value.length();){
+            int j=0;while(j<key.length&&value.charAt(i+j)==key[j])j++;
+            if(j==key.length){safe.append(value,last,i).append(marker);i+=j;last=i;}
+            else i++;
+        }
+        return safe.append(value,last,value.length()).toString();
+    }
     static String display(String value,char[] key,int limit){
         // Remove unsafe display controls before key redaction as well: a provider
         // cannot make an echoed key visible by inserting zero-width controls.

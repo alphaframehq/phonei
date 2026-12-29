@@ -94,6 +94,7 @@ public final class DevProviderClientTest {
         dnsChecks(generic);
         routeChecks();
         sessionChecks(generic);
+        draftRedactionChecks(generic);
         System.out.println(checks+" development provider protocol, DNS, gate and foreground-session checks passed (no real provider calls)");
     }
     static void dnsChecks(DevProviderClient.Target generic)throws Exception{
@@ -128,6 +129,43 @@ public final class DevProviderClientTest {
         yes(RequestRouter.plan("Explain clouds",false,empty,empty,false,false).route==RequestRouter.Route.CLOUD_SETUP);
         yes(RequestRouter.plan("My password is secret",false,empty,empty,false,true).route==RequestRouter.Route.PRIVATE_BLOCK);
         yes(RequestRouter.plan("My password is secret",true,empty,empty,false,true).route==RequestRouter.Route.PRIVATE_BLOCK);
+    }
+    static void draftRedactionChecks(DevProviderClient.Target generic)throws Exception{
+        DevProviderSession session=new DevProviderSession(Runnable::run,()->(spec,key,stop)->{
+            throw new AssertionError("Draft redaction must never call a provider");
+        });
+        try{
+            yes(session.enable(generic,"model",KEY));
+            String ordinary="Keep this Hindi ड्राफ्ट\nwith contextual joiner \u200c and spaces. ";
+            yes(session.redactDraft(ordinary)==ordinary);
+            String key=new String(KEY);
+            String raw=ordinary+key+" + "+key+" tail";
+            String clean=session.redactDraft(raw);
+            yes(clean.equals(ordinary+"[redacted] + [redacted] tail"));
+            yes(!session.containsSecret(clean));
+            yes(session.redactDraft(key).equals("[redacted]"));
+            yes(session.redactDraft("prefix "+key.substring(1)+" suffix").equals("prefix "+key.substring(1)+" suffix"));
+            String savedDraft=session.redactDraft(raw);session.disable();
+            yes(savedDraft.equals(clean)&&!savedDraft.contains(key));
+            yes(session.redactDraft(ordinary)==ordinary);
+        }finally{session.close();}
+        char[] markerKey="[redacted]".toCharArray();
+        String markerDraft=DevProviderClient.redactDraft("Keep "+new String(markerKey)+" tail",markerKey);
+        yes(markerDraft.equals("Keep █ tail")&&!DevProviderClient.containsKey(markerDraft,markerKey));
+        char[] boundaryKey="abcd[red".toCharArray();
+        String boundary=DevProviderClient.redactDraft("abcd"+new String(boundaryKey)+" tail",boundaryKey);
+        yes(boundary.equals("abcd█ tail")&&!DevProviderClient.containsKey(boundary,boundaryKey));
+        // The actual Activity must redact before each state/navigation capture or key invalidation.
+        String source=new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("src/com/phonei/app/MainActivity.java")),
+            java.nio.charset.StandardCharsets.UTF_8);
+        String redaction=source.substring(source.indexOf("void redactDevCredentialDraft("),source.indexOf("final PageTrail navigation"));
+        yes(redaction.contains("input.setSelection(input.length())"));
+        String saved=source.substring(source.indexOf("void onSaveInstanceState("),source.indexOf("void onResume()"));
+        yes(saved.indexOf("redactDevCredentialDraft();")>=0&&saved.indexOf("redactDevCredentialDraft();")<saved.indexOf("super.onSaveInstanceState("));
+        String pause=source.substring(source.indexOf("void onPause()"),source.indexOf("void onDestroy()"));
+        yes(pause.indexOf("redactDevCredentialDraft();")>=0&&pause.indexOf("redactDevCredentialDraft();")<pause.indexOf("devProviderSession.disable()"));
+        String nav=source.substring(source.indexOf("void displayPage("),source.indexOf("void persist()"));
+        yes(nav.indexOf("redactDevCredentialDraft();")>=0&&nav.indexOf("redactDevCredentialDraft();")<nav.indexOf("draft=input.getText()"));
     }
     static void sessionChecks(DevProviderClient.Target generic)throws Exception{
         AtomicInteger calls=new AtomicInteger();CountDownLatch reply=new CountDownLatch(1);AtomicReference<String> result=new AtomicReference<>();

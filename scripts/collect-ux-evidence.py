@@ -12,7 +12,7 @@ VOICE = {"voice-deny", "voice-once"}
 CAPABILITY = {"voice-capability"}
 ASSISTANT = {"assistant-entry"}
 BACKGROUND = {"background-wake"}
-BACKGROUND_SHOTS = {"background-consent", "background-start-result", "background-stopped"}
+BACKGROUND_SHOTS = {"background-consent", "background-start-result", "background-stopped", "background-input-unavailable"}
 ASSISTANT_SHOTS = {"assistant-cold", "assistant-onboarding", "assistant-warm", "assistant-approval-dismissed"}
 EXPANDED_SHOTS = {"expanded-composer-draft", "expanded-settings-voice"}
 CAPABILITY_SHOTS = {"capability-settings", "capability-result", "capability-dismissed"}
@@ -110,9 +110,11 @@ def main(profile, sdk, log, destination):
             obj = json.loads(line.removeprefix("PHONEI_QA_BACKGROUND_WAKE "))
             if profile not in BACKGROUND or obj.get("profile") != profile or obj.get("sdk") != int(sdk):
                 raise ValueError("incorrect background wake provenance")
-            outcomes = {"LISTENING": ("FOREGROUND_SERVICE_PRESENT", "NOTIFICATION_STOP"),
-                        "RUNTIME_UNAVAILABLE": ("UNAVAILABLE", "NOT_RUNNING")}
-            if obj.get("startOutcome") not in outcomes or (obj.get("backgroundService"), obj.get("stop")) != outcomes[obj["startOutcome"]] or obj.get("physicalWakeAccuracy") != "NOT_TESTED":
+            outcomes = {"LISTENING": {("FOREGROUND_SERVICE_PRESENT", "NOTIFICATION_STOP")},
+                        "RUNTIME_UNAVAILABLE": {("UNAVAILABLE", "INPUT_FAILED"), ("UNAVAILABLE", "INPUT_SILENCED")},
+                        "STARTED_INPUT_FAILED": {("FOREGROUND_SERVICE_PRESENT", "INPUT_FAILED"), ("STARTED_BEFORE_BACKGROUND", "INPUT_FAILED")},
+                        "STARTED_INPUT_SILENCED": {("FOREGROUND_SERVICE_PRESENT", "INPUT_SILENCED"), ("STARTED_BEFORE_BACKGROUND", "INPUT_SILENCED")}}
+            if obj.get("startOutcome") not in outcomes or (obj.get("backgroundService"), obj.get("stop")) not in outcomes[obj["startOutcome"]] or obj.get("physicalWakeAccuracy") != "NOT_TESTED":
                 raise ValueError("unexpected background evidence")
             background = {k: obj[k] for k in ("profile", "sdk", "startOutcome", "backgroundService", "stop", "physicalWakeAccuracy")}
         if line.startswith("PHONEI_QA_PASS "):
@@ -142,7 +144,11 @@ def main(profile, sdk, log, destination):
         if profile in ASSISTANT and (len(shots) != len(ASSISTANT_SHOTS) or assistant is None or passed["voice"] != "NOT_REQUESTED"):
             raise ValueError("incomplete assistant profile")
         if profile in BACKGROUND:
-            required = BACKGROUND_SHOTS if background and background["startOutcome"] == "LISTENING" else BACKGROUND_SHOTS - {"background-stopped"}
+            required = {"background-consent", "background-start-result"}
+            if background and background["startOutcome"] == "LISTENING":
+                required.add("background-stopped")
+            if background and background["startOutcome"] in {"STARTED_INPUT_FAILED", "STARTED_INPUT_SILENCED"}:
+                required.add("background-input-unavailable")
             if background is None or passed["voice"] != "NOT_REQUESTED" or shots != {profile + "-" + slug + ".png" for slug in required}:
                 raise ValueError("incomplete background wake profile")
         if profile in VOICE and (not shots or passed["voice"] == "NOT_REQUESTED" or passed["voice"] in CAPABILITY_OUTCOMES):

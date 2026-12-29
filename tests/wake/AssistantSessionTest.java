@@ -50,7 +50,14 @@ public final class AssistantSessionTest {
         ck(session.contains("createOnDeviceSpeechRecognizer(context)")&&!session.contains("createSpeechRecognizer(")&&session.contains("AssistantSessionGate.MAX_RECOGNITION"),"bounded local STT");
         ck(session.contains("onHide(){showing=false;stopRecognition();clear()")&&session.contains("onDestroy(){showing=false;stopRecognition();clear()"),"lifecycle stop and discard");
         ck(session.contains("startAssistantActivity(new Intent(context,MainActivity.class)")&&session.contains(".putExtra(AssistantSessionGate.DRAFT_KEY,token)"),"OS-managed explicit review handoff");
-        ck(activity.contains("PhoneiVoiceService.GATE.takeDraft(token,SystemClock.elapsedRealtime())")&&activity.contains("PhoneiVoiceService.unlocked(this))prepareDraft(review)"),"trusted process-local draft only");
+        int start=activity.indexOf("private void readAssistantDraft("),end=activity.indexOf("@Override protected void onSaveInstanceState",start);
+        String handoff=activity.substring(start,end);
+        int validated=handoff.indexOf("if(review!=null&&PhoneiVoiceService.selected(this)&&PhoneiVoiceService.unlocked(this))");
+        ck(handoff.contains("PhoneiVoiceService.GATE.takeDraft(token,SystemClock.elapsedRealtime())")&&validated>=0&&validated<handoff.indexOf("prepareDraft(review)"),"trusted process-local draft only");
+        ck(validated<handoff.indexOf("activeDialog.dismiss()")&&validated<handoff.indexOf("menuDrawer.dismiss()")&&validated<handoff.indexOf("closeDevProviderDialog()")&&handoff.indexOf("closeDevProviderDialog()")<handoff.indexOf("prepareDraft(review)"),"only valid reviewed handoff dismisses stale approval/menu/provider config");
+        int complete=fgs.indexOf("private void complete("),released=fgs.indexOf("private void released(",complete);
+        ck(complete>=0&&released>complete&&fgs.substring(complete,released).indexOf("completionReason(")<fgs.substring(complete,released).indexOf("terminal=reason")&&fgs.substring(complete,released).contains("completionReason("),"queued completion honors newer Stop before terminal publish");
+        ck(fgs.substring(released).contains("completionReason(")&&fgs.substring(released).indexOf("terminal=reason")<fgs.substring(released).indexOf("PhoneiVoiceService.offerWake(this)"),"release cancels stale event and handoff when stopped");
         ck(!session.contains(".send(")&&!session.contains("executeCommand")&&!session.contains("CloudClient")&&!session.contains("FLAG_SHOW_WHEN_LOCKED")&&!session.contains("requestDismissKeyguard"),"no action/network/lock bypass");
         System.out.println(count+" public assistant session checks passed");
     }

@@ -24,6 +24,10 @@ final class BackgroundWakePolicy {
         if(duration>0&&elapsed>=duration)return Reason.EXPIRED;
         return Reason.NONE;
     }
+    /** A newer user Stop wins over a queued worker completion for the same recorder. */
+    static Reason completionReason(long generation,long currentGeneration,State state,Reason current,Reason completed){
+        return generation==currentGeneration&&state==State.STOPPING&&current==Reason.USER_STOPPED?current:completed;
+    }
     static boolean matchAllowed(long now,long previous){return previous<0||now-previous>=MATCH_COOLDOWN;}
     static boolean trained(float[][] values){
         if(values==null||values.length!=3)return false;

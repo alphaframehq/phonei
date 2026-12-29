@@ -29,6 +29,7 @@ final class DevProviderSession implements AutoCloseable {
     synchronized boolean enabled(){return target!=null&&key!=null;}
     synchronized Review review(){return enabled()?new Review(target,model,generation):null;}
     synchronized boolean containsSecret(String value){return key!=null&&DevProviderClient.containsKey(value,key);}
+    synchronized String redactDraft(String value){return DevProviderClient.redactDraft(value,key);}
     synchronized boolean stillCurrent(Review r){
         return enabled()&&r!=null&&r.generation==generation&&target.equals(r.target)&&model.equals(r.model);
     }

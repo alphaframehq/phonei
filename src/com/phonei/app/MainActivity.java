@@ -73,6 +73,14 @@ public class MainActivity extends Activity {
         if(!DevProviderDialog.allowed(this)||!foreground)return;
         closeDevProviderDialog();devProviderDialog=new DevProviderDialog(this,devProviderSession);devProviderDialog.show();
     }
+    void redactDevCredentialDraft(){
+        if(!devProviderSession.enabled())return;
+        draft=devProviderSession.redactDraft(draft);
+        if(input!=null){
+            String original=input.getText().toString(),safe=devProviderSession.redactDraft(original);
+            if(!original.equals(safe)){input.setText(safe);input.setSelection(input.length());}
+        }
+    }
     final PageTrail navigation=new PageTrail();
     JSONArray messages=new JSONArray();
     AlertDialog activeDialog;
@@ -259,9 +267,17 @@ public class MainActivity extends Activity {
         setIntent(new Intent(Intent.ACTION_MAIN));String token=null;
         try{token=incoming.getStringExtra(AssistantSessionGate.DRAFT_KEY);}catch(RuntimeException ignored){}
         String review=PhoneiVoiceService.GATE.takeDraft(token,SystemClock.elapsedRealtime());
-        if(review!=null&&PhoneiVoiceService.selected(this)&&PhoneiVoiceService.unlocked(this))prepareDraft(review);
+        if(review!=null&&PhoneiVoiceService.selected(this)&&PhoneiVoiceService.unlocked(this)){
+            // Only a valid reviewed internal handoff can dismiss an existing approval/configuration.
+            // A forged exported action never affects these dialogs.
+            if(activeDialog!=null){activeDialog.dismiss();activeDialog=null;}
+            if(menuDrawer!=null){menuDrawer.dismiss();menuDrawer=null;}
+            closeDevProviderDialog();cancelGatewayStatus();
+            prepareDraft(review);
+        }
     }
     @Override protected void onSaveInstanceState(Bundle stateBundle){
+        redactDevCredentialDraft(); // before Android or our Bundle can snapshot the composer
         super.onSaveInstanceState(stateBundle);
         stateBundle.putString("draft",teaching==null?(page.equals("home")&&input!=null?input.getText().toString():draft):"");
         stateBundle.putBoolean("analysis",teaching==null&&sharedDraft);stateBundle.putString("researchSource",teaching==null?researchSource:"");stateBundle.putString("page",page);stateBundle.putStringArrayList("pageTrail",navigation.snapshot());
@@ -273,6 +289,7 @@ public class MainActivity extends Activity {
         if(page.equals("home"))updateState(sharedDraft ? analysisStatus() : modeStatus());
     }
     @Override protected void onPause(){
+        redactDevCredentialDraft(); // while the active key is still available for inspection
         cancelGatewayStatus();closeDevProviderDialog();devProviderSession.disable();
         foreground=false;stopSpeech();stopReading();stopWake();cancelPack();cancelReader();unregisterSpeechScreenOff();cancelSpeechCapabilityCheck();
         if(activeDialog!=null){activeDialog.dismiss();activeDialog=null;}
@@ -280,7 +297,7 @@ public class MainActivity extends Activity {
         // A cloud response may finish after leaving the screen. Cancel and ignore it.
         cancelCloud();persist();super.onPause();
     }
-    @Override protected void onDestroy(){closeDevProviderDialog();devProviderSession.close();gatewayStatusClient.close();unregisterSpeechScreenOff();cancelSpeechCapabilityCheck();cloud.close();reader.close();personalWake.close();stopSpeech();if(tts!=null)tts.shutdown();super.onDestroy();}
+    @Override protected void onDestroy(){redactDevCredentialDraft();closeDevProviderDialog();devProviderSession.close();gatewayStatusClient.close();unregisterSpeechScreenOff();cancelSpeechCapabilityCheck();cloud.close();reader.close();personalWake.close();stopSpeech();if(tts!=null)tts.shutdown();super.onDestroy();}
     @Override public void onBackPressed(){
         if(!page.equals("home"))backPage();
         else if(capturingWake){stopWake();updateState(tr("Stopped","रोक दिया"));}
@@ -337,6 +354,7 @@ public class MainActivity extends Activity {
 
     void go(String target){displayPage(navigation.go(target));}
     void displayPage(String target){
+        redactDevCredentialDraft(); // before copying a composer draft across pages
         cancelGatewayStatus();
         closeDevProviderDialog();
         if(!target.equals("home")&&page.equals("home")&&input!=null)draft=input.getText().toString();

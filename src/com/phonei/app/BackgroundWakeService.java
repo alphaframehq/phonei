@@ -270,15 +270,19 @@ public final class BackgroundWakeService extends Service {
         if(!workerStarted)complete(reason);
     }
     private void complete(BackgroundWakePolicy.Reason reason){
+        Snapshot current=snapshot;
+        // Worker completion is queued. A newer explicit Stop must win before publishing.
+        reason=BackgroundWakePolicy.completionReason(generation,current.generation,current.state,current.reason,reason);
         closing=true;workerDone=true;terminal=reason;
         if(generation>=0)publish(generation,BackgroundWakePolicy.State.STOPPING,reason,snapshot.lastMatch);
         try{stopForeground(STOP_FOREGROUND_REMOVE);}catch(RuntimeException ignored){}
         if(destroyed)released(reason);else stopSelf();
     }
     private void released(BackgroundWakePolicy.Reason reason){
-        if(snapshot.generation!=generation)return;
-        if(snapshot.state==BackgroundWakePolicy.State.STOPPING&&snapshot.reason==BackgroundWakePolicy.Reason.USER_STOPPED)reason=snapshot.reason;
-        publish(generation,BackgroundWakePolicy.State.IDLE,reason,snapshot.lastMatch);
+        Snapshot current=snapshot;if(current.generation!=generation)return;
+        reason=BackgroundWakePolicy.completionReason(generation,current.generation,current.state,current.reason,reason);
+        terminal=reason; // onDestroy must also dismiss stale wake event after explicit Stop.
+        publish(generation,BackgroundWakePolicy.State.IDLE,reason,current.lastMatch);
         if(reason==BackgroundWakePolicy.Reason.WAKE_HANDOFF&&!handoffSent){handoffSent=true;PhoneiVoiceService.offerWake(this);}
     }
     @Override public void onDestroy(){
