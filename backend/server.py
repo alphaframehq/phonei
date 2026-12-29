@@ -8,7 +8,7 @@ import threading
 import time
 from pathlib import Path
 from datetime import datetime, timezone
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 from http.client import HTTPException
 from urllib.parse import urlsplit
 from urllib.request import Request, build_opener, HTTPRedirectHandler
@@ -21,6 +21,7 @@ from provider_protocol import (MAX_RESPONSE, ProviderError, ProviderTarget, enco
                                public_error, read_json)
 from stream_protocol import StreamControl, StreamFault, gateway_frames
 from stream_transport import ChatUpstream, DisconnectWatch, validate_stream_target
+from gateway_http import BoundedGatewayServer, BoundedHeaders, MAX_CONNECTIONS
 
 MAX_BODY = 16_384
 MAX_ACTIVATION_BODY = 1_024
@@ -275,7 +276,7 @@ def handler_for(access_token, provider, budget, *, sessions=None,
         # Intentional mode switch: a stale shared token cannot bypass per-install limits.
         authorized, reserve, release = sessions.authorized, sessions.reserve, sessions.release
 
-    class Handler(BaseHTTPRequestHandler):
+    class Handler(BoundedHeaders, BaseHTTPRequestHandler):
         server_version = "Phonei/0.3"
         body_timeout = REQUEST_BODY_TIMEOUT_SECONDS
 
@@ -582,7 +583,8 @@ def main():
                               invite_activation=activation == "1", invite_attempts=invite_attempts,
                               stream_enabled=streaming=="1")
     port = int(os.getenv("PORT", "8080"))
-    server = ThreadingHTTPServer(("127.0.0.1", port), handler)
+    connections = int(os.getenv("PHONEI_MAX_GATEWAY_CONNECTIONS", str(MAX_CONNECTIONS)))
+    server = BoundedGatewayServer(("127.0.0.1", port), handler,max_connections=connections)
     print(f"Phonei staging gateway listening on loopback:{port}", flush=True)
     try:
         server.serve_forever()

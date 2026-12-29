@@ -192,7 +192,9 @@ class ActualIngressTest(unittest.TestCase):
                 self.check_status(edge,404,path=alias)
                 time.sleep(0.26)  # stay within deliberate ingress request rate.
         self.check_status(edge,401,token="synthetic-invalid")
-        with self.assertRaises(RemoteDisconnected):
+        # NGINX 444 deliberately closes without HTTP. Depending on the TLS
+        # close/write timing, the client observes EOF or an abrupt socket error.
+        with self.assertRaises((RemoteDisconnected,BrokenPipeError,ConnectionResetError,ssl.SSLEOFError)):
             self.request(edge,headers={"Host":"not-the-approved-host.invalid"})
         self.assertEqual(self.scenario.calls,0)
         self.assertEqual(self.store.status("Bearer "+self.token)["remaining_calls"],5)

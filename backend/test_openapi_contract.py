@@ -107,6 +107,14 @@ class OpenAPIContractTest(unittest.TestCase):
 
     def test_schema_routes_version_auth_limits_and_language_sets(self):
         self.assertTrue(SPEC["openapi"].startswith("3.1."))
+        from gateway_http import MAX_CONNECTIONS,MAX_HEADER_LINE,MAX_HEADER_BYTES,HEADER_TIMEOUT
+        admission=SPEC["x-phonei-private-admission"]
+        self.assertEqual(admission["bind"],"127.0.0.1")
+        self.assertEqual(admission["default-worker-connections"],MAX_CONNECTIONS)
+        self.assertEqual(admission["worker-connections-config-range"],[1,128])
+        self.assertEqual(admission["max-request-line-and-header-line-bytes"],MAX_HEADER_LINE)
+        self.assertEqual(admission["max-request-line-and-headers-total-bytes"],MAX_HEADER_BYTES)
+        self.assertEqual(admission["max-request-line-and-header-read-seconds"],HEADER_TIMEOUT)
         expected_paths = {"/healthz", "/v1/session/status", "/v1/session/activate", "/v1/ai/respond/stream"} | {
             "/v1/ai/" + role for role in set(ROLES) | {"localize"}
         }
