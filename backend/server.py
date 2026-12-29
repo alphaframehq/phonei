@@ -321,7 +321,9 @@ def handler_for(access_token, provider, budget, *, sessions=None,
             if not allowed:
                 self.reply(401, {"error": "Access denied"})
                 return
-            if self.headers.get("Transfer-Encoding") or self.headers.get_content_type() != "application/json":
+            if (self.headers.get_all("Transfer-Encoding", []) or
+                    len(self.headers.get_all("Content-Type", [])) != 1 or
+                    self.headers.get_content_type() != "application/json"):
                 self.reply(415, {"error": "Expected JSON with Content-Length"})
                 return
             try:

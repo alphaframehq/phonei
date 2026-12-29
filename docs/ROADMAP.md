@@ -32,6 +32,8 @@ The earlier implementation-prompt document remains historical research. Privileg
 
 - Fourth wave stages broader native locale phrases, reversible local preference correction model, German/Indonesian word timers, pure service-pool/patch preview policy, a reader packaging inventory + separately controlled installed-app QA, explicit offline voice language checks, screenshot-driven contrast/large-font fixes, and notification-only Android reminder setup. No background command execution or automatic voice downloads. Pure modules do not mean runtime provider pool or automatic configuration patching, and no live reader fixture has been run yet.
 
+- Fifth wave stages fixed Japanese/Arabic number-word timer phrases, pure typed Admin approval decisions, the OpenAPI and loopback contract checks, ambiguous HTTP header rejection, SHA-pinned CI action releases, and opt-in actual process-death recovery QA. Admin execution, production authority, authentication/persistence, deployment and real PID recovery still have separate gates; a pure model is not an implemented Admin Agent.
+
 ## Upcoming delivery sequence
 
 | Batch | Work and acceptance criteria |
