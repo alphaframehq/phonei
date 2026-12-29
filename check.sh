@@ -10,12 +10,16 @@ compile(){
   else javac -source 8 -target 8 "$@"; fi
 }
 base=src/com/phonei/app
-compile -encoding UTF-8 -d "$out/tests" "$base"/{Command,LanguageEngine,PreferenceProfile,WakeFeatures,LocalLexicon,GlobalCommands,RouteBook,WorkflowSession,DeviceHandoff,ResearchPage,ActionApproval,RequestRouter,UiDesign,PageTrail}.java CommandTest.java SourceCheckTest.java
+reader_cp=$(python3 scripts/reader-deps.py prepare "$out/reader-deps")
+compile -encoding UTF-8 -classpath "$reader_cp" -d "$out/tests" "$base"/{Command,LanguageEngine,PreferenceProfile,WakeFeatures,LocalLexicon,GlobalCommands,RouteBook,WorkflowSession,DeviceHandoff,ResearchPage,ResearchResponse,ResearchAddressPolicy,ResearchTransport,ActionApproval,RequestRouter,UiDesign,PageTrail}.java CommandTest.java SourceCheckTest.java tests/reader/ResearchResponseTest.java tests/reader/ResearchAddressPolicyTest.java tests/reader/ResearchTransportTest.java
 java -cp "$out/tests" com.phonei.app.CommandTest
 java -cp "$out/tests" com.phonei.app.SourceCheckTest
+java -cp "$out/tests" com.phonei.app.ResearchResponseTest
+java -cp "$out/tests" com.phonei.app.ResearchAddressPolicyTest
+java -cp "$out/tests:$reader_cp" com.phonei.app.ResearchTransportTest
 if [ -n "${ANDROID_HOME:-}" ]; then
   jar="$ANDROID_HOME/platforms/android-36/android.jar"
-  compile -encoding UTF-8 -classpath "$jar" -d "$out/classes" "$base"/*.java
+  compile -encoding UTF-8 -classpath "$jar:$reader_cp" -d "$out/classes" "$base"/*.java
   echo "Android source type-check passed (no APK packaged)."
 else
   echo "ANDROID_HOME not set: pure Java tests only."

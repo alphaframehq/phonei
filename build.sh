@@ -10,11 +10,16 @@ compile(){
   if [ -n "${ECJ:-}" ]; then java -jar "$ECJ" -1.8 -proc:none "$@"
   else javac -source 8 -target 8 "$@"; fi
 }
-compile -encoding UTF-8 -d "$out/tests" src/com/phonei/app/Command.java src/com/phonei/app/LanguageEngine.java src/com/phonei/app/PreferenceProfile.java src/com/phonei/app/WakeFeatures.java src/com/phonei/app/LocalLexicon.java src/com/phonei/app/GlobalCommands.java src/com/phonei/app/RouteBook.java src/com/phonei/app/WorkflowSession.java src/com/phonei/app/DeviceHandoff.java src/com/phonei/app/ResearchPage.java src/com/phonei/app/ActionApproval.java src/com/phonei/app/RequestRouter.java src/com/phonei/app/UiDesign.java src/com/phonei/app/PageTrail.java CommandTest.java SourceCheckTest.java
+reader_cp=$(python3 scripts/reader-deps.py prepare "$out/reader-deps")
+compile -encoding UTF-8 -classpath "$reader_cp" -d "$out/tests" src/com/phonei/app/Command.java src/com/phonei/app/LanguageEngine.java src/com/phonei/app/PreferenceProfile.java src/com/phonei/app/WakeFeatures.java src/com/phonei/app/LocalLexicon.java src/com/phonei/app/GlobalCommands.java src/com/phonei/app/RouteBook.java src/com/phonei/app/WorkflowSession.java src/com/phonei/app/DeviceHandoff.java src/com/phonei/app/ResearchPage.java src/com/phonei/app/ResearchResponse.java src/com/phonei/app/ResearchAddressPolicy.java src/com/phonei/app/ResearchTransport.java src/com/phonei/app/ActionApproval.java src/com/phonei/app/RequestRouter.java src/com/phonei/app/UiDesign.java src/com/phonei/app/PageTrail.java CommandTest.java SourceCheckTest.java tests/reader/ResearchResponseTest.java tests/reader/ResearchAddressPolicyTest.java tests/reader/ResearchTransportTest.java
 java -cp "$out/tests" com.phonei.app.CommandTest
 java -cp "$out/tests" com.phonei.app.SourceCheckTest
-compile -encoding UTF-8 -classpath "$jar" -d "$out/classes" src/com/phonei/app/*.java
-"$tools/d8" --min-api 26 --lib "$jar" --output "$out" "$out"/classes/com/phonei/app/*.class
+java -cp "$out/tests" com.phonei.app.ResearchResponseTest
+java -cp "$out/tests" com.phonei.app.ResearchAddressPolicyTest
+java -cp "$out/tests:$reader_cp" com.phonei.app.ResearchTransportTest
+compile -encoding UTF-8 -classpath "$jar:$reader_cp" -d "$out/classes" src/com/phonei/app/*.java
+mkdir -p "$out/dex"
+"$tools/d8" --min-api 26 --lib "$jar" --output "$out/dex" "$out"/classes/com/phonei/app/*.class "$out"/reader-deps/classes/*.jar
 if [ ! -f build/debug.jks ]; then
  keytool -genkeypair -alias dev -keystore build/debug.jks -storepass android -keypass android -keyalg RSA -dname CN=PhoneiDev -validity 3650
 fi
@@ -23,7 +28,7 @@ for variant in play direct; do
  id=com.phonei.app.dev
  if [ "$variant" = direct ]; then id=com.phonei.app.direct.dev; fi
  "$tools/aapt2" link -I "$jar" --manifest AndroidManifest.xml --rename-manifest-package "$id" -A assets -R "$out/res.zip" -o "$out/$variant.apk"
- (cd "$out" && zip -q "$variant.apk" classes.dex)
+ python3 scripts/reader-deps.py package "$out/reader-deps" "$out/dex" "$out/$variant.apk"
  "$tools/zipalign" -f 4 "$out/$variant.apk" "$out/aligned.apk"
  "$tools/apksigner" sign --ks build/debug.jks --ks-pass pass:android --out "build/$variant.apk" "$out/aligned.apk"
  "$tools/apksigner" verify "build/$variant.apk"

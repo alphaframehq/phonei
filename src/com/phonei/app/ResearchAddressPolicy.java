@@ -3,8 +3,8 @@ package com.phonei.app;
 import java.net.InetAddress;
 
 /**
- * Conservative public-address candidate precheck (not connection enforcement).
- * A later independently resolved socket address is outside this check.
+ * Conservative public-address candidate classification (not a sandbox by itself).
+ * ResearchTransport applies this policy inside its actual connection resolver.
  */
 final class ResearchAddressPolicy {
     private ResearchAddressPolicy() {}
