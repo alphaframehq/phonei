@@ -68,3 +68,13 @@ Run the standalone Java fixture without Android or notification actions:
     rm -rf "$out"
 
 This is not wired to the app, receiver or baseline CI. A future adapter must validate all current route revisions, atomically persist the confirmed proposal before cancelling and replacing exact old platform tokens, and never execute a routine in the background.
+
+The future collection experiment also has a versioned canonical ledger and explicit compare-and-swap proposals. Decode requires the authoritative current route IDs/revisions; duplicate records, malformed encodings, stale routes, and noncanonical order fail closed. Planned scheduling/cancellation, delivery claim/completion, and route edit/delete each produce a new ledger revision and exact expected prior wire and route-map state. A future adapter must commit both atomically before platform effects. The codec never contains phrases, commands, approval flags, or a live notification-post permit; a restored claim cannot be completed as though it were live.
+
+    out=$(mktemp -d)
+    javac -d "$out" src/com/phonei/app/RoutineReminder.java src/com/phonei/app/RoutineReminderBook.java src/com/phonei/app/RoutineReminderLedger.java tests/routines/RoutineReminderBookTest.java tests/routines/RoutineReminderLedgerTest.java
+    java -cp "$out" com.phonei.app.RoutineReminderBookTest
+    java -cp "$out" com.phonei.app.RoutineReminderLedgerTest
+    rm -rf "$out"
+
+An optional dedicated emulator job may use the host process-death command documented above after installing the development package with its normal test build. Keep the reset guard and do not include it in ordinary CI until a real dedicated-emulator execution is verified.
