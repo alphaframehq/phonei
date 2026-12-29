@@ -20,6 +20,8 @@ from admin_approval import (
 )
 from config_patcher import prepare_patch
 from session_store import SessionStore, install_id
+from session_admin import (bind_staging_tenant, require_staging_tenant, session_expiry_tx,
+                           revocation_state_tx, revoke_current_tx)
 
 MAX_BODY = 8192
 MAX_PENDING = 32
@@ -157,6 +159,7 @@ class AdminAgentController:
         self.human_auth, self.config_snapshot = human_auth, config_snapshot
         self.now = now or (lambda: int(time.time()))
         with self.store._write() as db:
+            bind_staging_tenant(db, tenant_id)
             db.execute(
                 "CREATE TABLE IF NOT EXISTS agent_proposals ("
                 "proposal_id TEXT PRIMARY KEY, nonce TEXT UNIQUE NOT NULL, agent_id TEXT NOT NULL,"
@@ -229,6 +232,7 @@ class AdminAgentController:
             if type(now) is not int or not 0 <= now <= 2**63-301:
                 raise Rejected(503, "unavailable")
             with self.store._write() as db:
+                require_staging_tenant(db, self.tenant_id)
                 db.row_factory = sqlite3.Row
                 if route == "inspect":
                     result = self._inspect(db, actor, value, now)
@@ -280,8 +284,8 @@ class AdminAgentController:
         _exact(value, ("tenant_id", "installation_id"))
         target = self._target("session.inspect", value["tenant_id"], value["installation_id"])
         self._require(actor.principal, target, "sessions.read")
-        row = db.execute("SELECT expires_at FROM sessions WHERE installation_id=?", (target.id,)).fetchone()
-        if row is None:
+        expires = session_expiry_tx(db, target.tenant_id, target.id)
+        if expires is None:
             raise Rejected(404, "not_found")
         # Read-only session state; append only redacted access metadata.
         db.execute("INSERT INTO agent_audit (proposal_id,event,actor_id,operator_id,agent_id,action,"
@@ -289,8 +293,7 @@ class AdminAgentController:
                    ("", "inspected", actor.principal.id, actor.approver_id, actor.principal.id,
                     "session.inspect", target.tenant_id, target.id, 0,
                     _digest({"action":"session.inspect","tenant_id":target.tenant_id,"target_id":target.id}), now))
-        return {"installation_id": target.id, "active": row["expires_at"] > now,
-                "expires_at": row["expires_at"]}
+        return {"installation_id": target.id, "active": expires > now, "expires_at": expires}
 
     def _operation(self, db, action, target, args, operator, agent, now):
         if action not in PROPOSE_TOOLS:
@@ -300,18 +303,14 @@ class AdminAgentController:
         self._require(agent.principal, target, scope)
         if action == "session.revoke":
             _exact(args, ())
-            row = db.execute("SELECT token_digest, expires_at FROM sessions WHERE installation_id=?",
-                             (target.id,)).fetchone()
-            if row is None:
+            state = revocation_state_tx(db, target.tenant_id, target.id)
+            if state is None:
                 raise Rejected(404, "not_found")
-            # Exact private row fingerprint detects rotation even at same expiry.
-            # Only the domain-separated operation digest is returned; neither
-            # stored token digest nor the intermediate row hash leaves the DB layer.
-            state = hashlib.sha256(b"agent-session-state-v1\0" + bytes(row["token_digest"]) +
-                                   str(row["expires_at"]).encode("ascii")).hexdigest()
-            revision = (int(state[:8], 16) & 0x7fffffff) or 1
-            binding = {"state_sha256": state}
-            review = {"installation_id": target.id, "expires_at": row["expires_at"],
+            # Same exact domain-separated state binding; the session data layer
+            # owns token-digest access, no raw or intermediate digest returned.
+            revision = state.revision
+            binding = {"state_sha256": state.state_sha256}
+            review = {"installation_id": target.id, "expires_at": state.expires_at,
                       "effect": "revoke_current_installation_token"}
         else:
             if self.config_snapshot is None:
@@ -483,8 +482,8 @@ class AdminAgentController:
         if row["action"] == "session.revoke":
             # SAME BEGIN IMMEDIATE locks session rotation/issuance until this
             # exact state check, revoke, consumption and audit commit together.
-            changed = db.execute("DELETE FROM sessions WHERE installation_id=?", (row["target_id"],)).rowcount
-            if changed != 1:
+            changed = revoke_current_tx(db, row["tenant_id"], row["target_id"])
+            if not changed:
                 raise Rejected(409, "proposal_conflict")
         elif row["action"] != "config.preview":
             raise Rejected(403, "forbidden")

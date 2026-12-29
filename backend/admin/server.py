@@ -289,7 +289,7 @@ def main():
     parser.add_argument("--provider-status-file")
     parser.add_argument("--agent-grants-file", help="Private explicit named staging Agent grants (optional)")
     parser.add_argument("--agent-demo-pool-file", help="Optional private data-only demo pool manifest, no provider")
-    parser.add_argument("--agent-tenant", default="staging")
+    parser.add_argument("--agent-tenant", default="staging", help="Configured tenant for the entire private session/admin DB (and Agent if enabled)")
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--daily-calls", type=int, default=int(os.getenv("PHONEI_DAILY_CALLS", "100")))
     parser.add_argument("--install-daily-calls", type=int, default=int(os.getenv("PHONEI_INSTALL_DAILY_CALLS", "20")))
@@ -299,7 +299,7 @@ def main():
     try:
         operators = Operators.load(args.operators_file)
         service = AdminService(args.session_db, args.audit_db, args.daily_calls,
-                               args.install_daily_calls, args.provider_status_file)
+                               args.install_daily_calls, args.provider_status_file, tenant_id=args.agent_tenant)
         agent = None
         if args.agent_grants_file:
             from .agent_setup import AgentAccess
