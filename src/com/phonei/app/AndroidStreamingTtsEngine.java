@@ -115,7 +115,11 @@ final class AndroidStreamingTtsEngine implements StreamingTtsAdapter.Engine {
         lastSpeakFailure=StreamingTtsAdapter.Diagnostic.SPEAK_LENGTH_LIMIT;
         if(text.length()>TextToSpeech.getMaxSpeechInputLength())return false;
         lastSpeakFailure=StreamingTtsAdapter.Diagnostic.SPEAK_REJECTED;
-        return tts.speak(text,TextToSpeech.QUEUE_FLUSH,null,utteranceId)==TextToSpeech.SUCCESS;
+        // setVoice can enqueue asynchronous voice-load work in Android's synth
+        // queue. Flushing here races that initialization. This owned adapter
+        // admits exactly one utterance until its genuine completion; explicit
+        // stop()/shutdown() remain the only cancellation boundary.
+        return tts.speak(text,TextToSpeech.QUEUE_ADD,null,utteranceId)==TextToSpeech.SUCCESS;
     }
     @Override public boolean stop(){
         return !closed&&tts!=null&&tts.stop()==TextToSpeech.SUCCESS;

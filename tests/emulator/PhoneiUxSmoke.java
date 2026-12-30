@@ -377,20 +377,58 @@ public final class PhoneiUxSmoke extends Instrumentation {
             if(Rect.intersects(rects[i],rects[j]))throw new AssertionError("Critical controls overlap: "+rects[i]+" / "+rects[j]);
     }
     private static final String[] HOME_ENTRY_LABELS={"Control my phone","Research anything","Automate my tasks"};
+    /** A layout transition must not mix old editor bounds with a newer footer.
+     * Sample one current accessibility tree at a time and require repeated
+     * identical, valid visible geometry. A real overlap/clipping still fails. */
     private void verifyInitialNavigation(boolean actionsExpected){
         waitPackage(APP);
-        Rect viewport=new Rect();root().getBoundsInScreen(viewport);
-        Rect menu=completeExpandedAction("Menu",viewport),send=completeExpandedAction("Send ↑",viewport);
-        Rect edit=visibleBounds(field(root()),viewport,100,48,"initial editable composer");
-        noOverlap(new Rect[]{menu,send,edit});
-        if(actionsExpected){
-            Rect actions=completeExpandedAction("Actions",viewport);
-            noOverlap(new Rect[]{menu,actions,send,edit});
-        }else if(find(root(),"Actions")!=null)throw new AssertionError("Welcome contains duplicate Actions entry");
+        long deadline=SystemClock.uptimeMillis()+8000;
+        int stable=0,samples=0;
+        String previous="",lastInvalid="no current Home geometry";
+        while(SystemClock.uptimeMillis()<deadline){
+            try{
+                String geometry=homeGeometry(root(),actionsExpected);
+                stable=geometry.equals(previous)?stable+1:1;
+                previous=geometry;samples++;
+                if(stable>=3){
+                    evidence("PHONEI_QA_HOME_GEOMETRY profile="+profile+" contextual="+actionsExpected
+                        +" stable="+stable+" samples="+samples+" "+geometry);
+                    return;
+                }
+            }catch(AssertionError invalid){
+                lastInvalid=invalid.getMessage();
+                previous="";stable=0;samples++;
+            }
+            SystemClock.sleep(140);
+        }
+        throw new AssertionError("Home critical geometry did not settle (samples="+samples+"): "+lastInvalid
+            +"; last valid geometry="+previous);
+    }
+    private String homeGeometry(AccessibilityNodeInfo current,boolean actionsExpected){
+        if(current==null||!APP.equals(String.valueOf(current.getPackageName())))
+            throw new AssertionError("Current Phonei Home tree unavailable");
+        Rect viewport=new Rect();current.getBoundsInScreen(viewport);
+        Rect menu=visibleBounds(clickableAncestor(find(current,"Menu")),viewport,48,48,"Menu");
+        Rect send=visibleBounds(clickableAncestor(find(current,"Send ↑")),viewport,48,48,"Send");
+        Rect edit=visibleBounds(field(current),viewport,100,48,"initial editable composer");
+        Rect actions=null,speak=null,connect=null;
+        if(actionsExpected)
+            actions=visibleBounds(clickableAncestor(find(current,"Actions")),viewport,48,48,"Actions");
+        else if(find(current,"Actions")!=null)throw new AssertionError("Welcome contains duplicate Actions entry");
         for(String oldTab:new String[]{"Chat","Phone","Tasks","Research","Settings","New chat","Past chats"})
-            if(find(root(),oldTab)!=null)throw new AssertionError("Obsolete persistent navigation visible on Home");
-        if(find(root(),"Connect AI")!=null)completeExpandedAction("Connect AI",viewport);
-        if(find(root(),"Speak")!=null)noOverlap(new Rect[]{edit,send,completeExpandedAction("Speak",viewport)});
+            if(find(current,oldTab)!=null)throw new AssertionError("Obsolete persistent navigation visible on Home");
+        if(find(current,"Connect AI")!=null)
+            connect=visibleBounds(clickableAncestor(find(current,"Connect AI")),viewport,48,48,"Connect AI");
+        if(find(current,"Speak")!=null)
+            speak=visibleBounds(clickableAncestor(find(current,"Speak")),viewport,48,48,"Speak");
+        String geometry="window="+viewport+" Menu="+menu+" Send="+send+" editor="+edit
+            +" Actions="+actions+" Speak="+speak+" ConnectAI="+connect;
+        try{
+            noOverlap(new Rect[]{menu,send,edit});
+            if(actions!=null)noOverlap(new Rect[]{menu,actions,send,edit});
+            if(speak!=null)noOverlap(new Rect[]{edit,send,speak});
+        }catch(AssertionError overlap){throw new AssertionError(overlap.getMessage()+"; "+geometry);}
+        return geometry;
     }
     private void verifyWelcomeEntries() throws Exception{
         if(find(root(),"Actions")!=null)throw new AssertionError("Welcome duplicates contextual entries");

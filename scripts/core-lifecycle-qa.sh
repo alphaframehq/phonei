@@ -38,6 +38,7 @@ run_phase() {
     "${adb[@]}" shell am instrument -w -r -e disposable yes -e phase "$phase" "$test_entry"         >"$out/$phase.log" || status=$?
     tr -d '\r' <"$out/$phase.log" | sed 's/^INSTRUMENTATION_RESULT: stream=//' >"$out/$phase.normalized"
     grep -E '^(PHONEI_CORE_LIFECYCLE_FAIL stage=[a-z-]+ type=[A-Za-z][A-Za-z0-9_$]{0,80}|INSTRUMENTATION_CODE: -?[0-9]+[[:space:]]*)$' "$out/$phase.normalized" >&2 || true
+    grep -E '^PHONEI_CORE_LIFECYCLE_BACKGROUND profile=(landscape|portrait) births=[0-9]+ deaths=[0-9]+ config=[0-9]+ geometry=[0-9]+ saved=[0-9]+ ordinaryStops=[0-9]+ ordinaryPauses=[0-9]+ privateDrops=[0-9]+ launcherPortrait=(true|false) samePid=(true|false) sameTask=(true|false)$' "$out/$phase.normalized" >&2 || true
     pass_count=$(grep -Ec "^PHONEI_CORE_LIFECYCLE_PASS phase=$phase pid=[0-9]+$" "$out/$phase.normalized" || true)
     result_count=$(grep -Ec '^INSTRUMENTATION_CODE: -?[0-9]+[[:space:]]*$' "$out/$phase.normalized" || true)
     if [[ "$status" -ne 0 || "$pass_count" -ne 1 || "$result_count" -ne 1 ]] ||

@@ -8,6 +8,8 @@ import android.app.UiAutomation;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
+import android.content.pm.ActivityInfo;
+import android.graphics.Rect;
 import android.content.res.Configuration;
 import android.os.Bundle;
 import android.os.ParcelFileDescriptor;
@@ -17,6 +19,7 @@ import android.view.accessibility.AccessibilityNodeInfo;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.WeakHashMap;
 
 /** Actual native controls and Activity lifecycle; only on a freshly prepared QEMU development app. */
 public final class PhoneiCoreLifecycleSmoke extends Instrumentation {
@@ -28,6 +31,7 @@ public final class PhoneiCoreLifecycleSmoke extends Instrumentation {
     private Bundle args;
     private UiAutomation ui;
     private String stage="guards";
+    private final StringBuilder backgroundTrace=new StringBuilder();
 
     @Override public void onCreate(Bundle arguments){super.onCreate(arguments);args=arguments;start();}
     @Override public void onStart(){
@@ -68,6 +72,7 @@ public final class PhoneiCoreLifecycleSmoke extends Instrumentation {
         }
         if(pass)result.putString("stream","PHONEI_CORE_LIFECYCLE_PASS phase="+phase+
             " pid="+android.os.Process.myPid()+"\n");
+        if(backgroundTrace.length()>0)result.putString("stream",result.getString("stream","")+backgroundTrace);
         finish(pass?Activity.RESULT_OK:Activity.RESULT_CANCELED,result);
     }
 
@@ -134,24 +139,75 @@ public final class PhoneiCoreLifecycleSmoke extends Instrumentation {
         String pid=shell("pidof "+APP).trim();
         if(!Integer.toString(android.os.Process.myPid()).equals(pid))throw new AssertionError();
         int stops=probe.stopped,created=probe.created,destroyed=probe.destroyed;
+        int cfg=probe.configDestroyed,geometry=probe.geometryDestroyed,saved=probe.savedCreates;
+        int ordinary=probe.ordinaryStops,ordinaryPause=probe.ordinaryPauses,drops=probe.severedConfig;
+        int task=probe.taskId,taskChanges=probe.taskChanges;
         String launcher=launcher();
         stage=base+"-home";
         if(!ui.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME))throw new AssertionError();
         stage=base+"-launcher";
         waitFor(()->launcher.equals(activePackage()));
+        Rect launcherBounds=new Rect();
+        AccessibilityNodeInfo launcherRoot=ui.getRootInActiveWindow();
+        if(launcherRoot!=null&&launcher.equals(String.valueOf(launcherRoot.getPackageName())))
+            launcherRoot.getBoundsInScreen(launcherBounds);
+        boolean launcherPortrait=launcherBounds.width()>0&&launcherBounds.height()>launcherBounds.width();
         stage=base+"-stopped";
         waitFor(()->!probe.resumed&&probe.stopped>stops);
         stage=base+"-reopen";
         launch();waitFor(()->probe.resumed);
-        stage=base+"-same-activity";
-        if(probe.created!=created||probe.destroyed!=destroyed||
-            !pid.equals(shell("pidof "+APP).trim()))throw new AssertionError();
+        stage=base+"-draft";
+        await("Menu");await("Send ↑");requireEditor(DRAFT,false);
+        // The visible native editor and main-thread barrier let the relaunch
+        // callbacks settle; this is not a second launch or a retry.
+        runOnMainSync(()->{});
+        stage=base+"-same-process";
+        boolean samePid=pid.equals(shell("pidof "+APP).trim());
+        int births=probe.created-created,deaths=probe.destroyed-destroyed,config=probe.configDestroyed-cfg;
+        int geometryChanges=probe.geometryDestroyed-geometry,bundles=probe.savedCreates-saved;
+        int ordinaryStops=probe.ordinaryStops-ordinary,ordinaryPauses=probe.ordinaryPauses-ordinaryPause;
+        int privateDrops=probe.severedConfig-drops;
+        boolean sameTask=task==probe.taskId&&taskChanges==probe.taskChanges;
+        backgroundTrace.append("PHONEI_CORE_LIFECYCLE_BACKGROUND profile=").append(profile)
+            .append(" births=").append(births).append(" deaths=").append(deaths)
+            .append(" config=").append(config).append(" geometry=").append(geometryChanges)
+            .append(" saved=").append(bundles).append(" ordinaryStops=").append(ordinaryStops)
+            .append(" ordinaryPauses=").append(ordinaryPauses).append(" privateDrops=").append(privateDrops)
+            .append(" launcherPortrait=").append(launcherPortrait).append(" samePid=").append(samePid)
+            .append(" sameTask=").append(sameTask).append('\n');
+        if(!samePid||!sameTask)throw new AssertionError();
+        stage=base+"-configuration-classification";
+        boolean recreated=births!=0||deaths!=0;
+        if(recreated){
+            // Only observed framework geometry/configuration replacement is legal here.
+            // The portrait scenario remains strict same-instance. Never accept an
+            // ordinary destroy, a new task, a process restart or a cold creation.
+            if(!"landscape".equals(profile)||births<=0||births!=deaths||
+                config!=deaths||bundles!=births||!(geometryChanges>0||launcherPortrait)||
+                privateDrops<0||privateDrops>config||
+                (privateDrops>0&&ordinaryStops==0&&ordinaryPauses==0))throw new AssertionError();
+        }else if(config!=0||bundles!=0||privateDrops!=0)throw new AssertionError();
         stage=base+"-orientation";
         if(probe.orientation!=orientation)throw new AssertionError();
-        stage=base+"-retained";
-        requireEditor(DRAFT,false);reveal(PRIVATE_RESULT);
+        stage=base+"-privacy";
+        if(!recreated||privateDrops==0)reveal(PRIVATE_RESULT);
+        else{
+            // An ordinary background boundary burned foreground-only transfer.
+            // Empty welcome proves no display rows, including offscreen old chat.
+            reveal("Hey, how can I help?");awaitHeading("Hey, how can I help?");
+            reveal("Control my phone");
+            if(find(root(),"Actions")!=null||find(root(),PRIVATE_RESULT)!=null)throw new AssertionError();
+        }
+        stage=base+"-quiet";
         assertNoReplay();
         if(prefs.contains("currentChat")||prefs.contains("history"))throw new AssertionError();
+        if(recreated&&privateDrops>0){
+            // Restore only a new fixture for the later independent consent test,
+            // AFTER proving the old history was discarded and the unsent draft survived.
+            stage=base+"-fresh-local-fixture";
+            send("calculate 7+11");reveal(PRIVATE_RESULT);setEditor(DRAFT,true);
+            if(prefs.contains("currentChat")||prefs.contains("history"))throw new AssertionError();
+        }
     }
 
     private void verifyCold(Probe probe,SharedPreferences prefs)throws Exception{
@@ -312,15 +368,42 @@ public final class PhoneiCoreLifecycleSmoke extends Instrumentation {
     }
     // Android-delivered callbacks, never holding an Activity (or invoking an app test hook).
     private static final class Probe implements Application.ActivityLifecycleCallbacks{
-        volatile int created,destroyed,stopped,orientation;
+        volatile int created,destroyed,stopped,orientation,configDestroyed,geometryDestroyed,savedCreates,
+            ordinaryStops,ordinaryPauses,severedConfig,taskChanges;
+        volatile int taskId=-1;
         volatile boolean resumed;
+        // Weak keys only; record classification of callbacks, never hold a destroyed Activity.
+        private final WeakHashMap<Activity,Boolean> eligible=new WeakHashMap<>();
         private boolean target(Activity a){return MAIN.equals(a.getClass().getName());}
-        public void onActivityCreated(Activity a,Bundle b){if(target(a))created++;}
+        public void onActivityCreated(Activity a,Bundle b){
+            if(target(a)){
+                created++;if(b!=null)savedCreates++;
+                if(taskId!=-1&&taskId!=a.getTaskId())taskChanges++;
+                taskId=a.getTaskId();eligible.put(a,false);
+            }
+        }
         public void onActivityStarted(Activity a){}
-        public void onActivityResumed(Activity a){if(target(a)){orientation=a.getResources().getConfiguration().orientation;resumed=true;}}
-        public void onActivityPaused(Activity a){if(target(a))resumed=false;}
-        public void onActivityStopped(Activity a){if(target(a))stopped++;}
+        public void onActivityResumed(Activity a){
+            if(target(a)){eligible.put(a,true);orientation=a.getResources().getConfiguration().orientation;resumed=true;}
+        }
+        public void onActivityPaused(Activity a){
+            if(target(a)){resumed=false;if(!a.isChangingConfigurations()){ordinaryPauses++;eligible.put(a,false);}}
+        }
+        public void onActivityStopped(Activity a){
+            if(target(a)){stopped++;if(!a.isChangingConfigurations()){ordinaryStops++;eligible.put(a,false);}}
+        }
         public void onActivitySaveInstanceState(Activity a,Bundle b){}
-        public void onActivityDestroyed(Activity a){if(target(a))destroyed++;}
+        public void onActivityDestroyed(Activity a){
+            if(target(a)){
+                destroyed++;
+                if(a.isChangingConfigurations()){
+                    configDestroyed++;
+                    int geometry=ActivityInfo.CONFIG_ORIENTATION|ActivityInfo.CONFIG_SCREEN_SIZE|ActivityInfo.CONFIG_SCREEN_LAYOUT;
+                    if((a.getChangingConfigurations()&geometry)!=0)geometryDestroyed++;
+                    if(!Boolean.TRUE.equals(eligible.get(a)))severedConfig++;
+                }
+                eligible.remove(a);
+            }
+        }
     }
 }

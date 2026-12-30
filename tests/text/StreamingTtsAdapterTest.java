@@ -89,7 +89,34 @@ public final class StreamingTtsAdapterTest {
         check(phase(f.adapter,"failureMs")==-1&&f.adapter.diagnostic()==StreamingTtsAdapter.Diagnostic.NONE,"old callbacks cannot record failure in fresh generation");
         f.adapter.close();
     }
+    private static void ownedEngineQueueOrdering(){
+        try{
+            String bridge=new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(
+                "src/com/phonei/app/AndroidStreamingTtsEngine.java")),java.nio.charset.StandardCharsets.UTF_8);
+            check(bridge.contains("tts.speak(text,TextToSpeech.QUEUE_ADD,null,utteranceId)")&&
+                !bridge.contains("tts.speak(text,TextToSpeech.QUEUE_FLUSH"),"preserve Android queued setVoice load before actual utterance");
+            check(bridge.contains("tts.stop()==TextToSpeech.SUCCESS")&&bridge.contains("old.shutdown()"),
+                "app-owned engine still explicitly stops and shuts down");
+        }catch(java.io.IOException absent){throw new AssertionError("Android streaming bridge absent",absent);}
+        // Pending actual start is still one in-flight. QUEUE_ADD must not mean
+        // dispatching the next text piece or allowing it past an explicit Stop.
+        Object oldTicket=new Object(),freshTicket=new Object();Fixture f=new Fixture();
+        FakeEngine old=f.begin(oldTicket,1);f.ready(old);f.offer(oldTicket,0,"first");f.offer(oldTicket,1,"second");
+        check(old.ids.size()==1,"pending start never dispatches successor");
+        check(f.adapter.stop(oldTicket,TtsPlaybackCoordinator.Reason.USER_STOP)&&old.stopped==1&&old.shutdown==1,
+            "Stop before actual start clears engine and queued successor");
+        FakeEngine fresh=f.begin(freshTicket,2);f.ready(fresh);f.offer(freshTicket,0,"new");
+        old.start(0);old.done(0);f.owner.drain();
+        check(old.ids.size()==1&&fresh.ids.size()==1&&f.adapter.status()==StreamingTtsAdapter.Status.SPEAKING,
+            "late retired callbacks cannot replay or advance the new engine");
+        fresh.start(0);f.owner.drain();check(f.adapter.finishInput(freshTicket),"fresh terminal seals exact source");
+        fresh.done(0);f.owner.drain();
+        check(f.adapter.status()==StreamingTtsAdapter.Status.COMPLETE&&fresh.ids.size()==1&&fresh.shutdown==1,
+            "fresh engine completes only its own actual callbacks");
+        f.adapter.close();
+    }
     public static void main(String[] args){
+        ownedEngineQueueOrdering();
         diagnosticPhases();
         Object a=new Object(),b=new Object(),c=new Object();
         Fixture f=new Fixture();
