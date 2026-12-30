@@ -67,7 +67,7 @@ if [ "${1:-}" = "--notifications-only" ]; then
         | tee "$out/notifications.log"
     grep -Fq 'PHONEI_LOCAL_NOTIFICATIONS_PASS consent=true event_limit=true suggestion=true private=true revoke=true' "$out/notifications.log"
     grep -Eq '^INSTRUMENTATION_CODE: -1[[:space:]]*$' "$out/notifications.log"
-    adb install -r build/play.apk
+    adb install -r "$PWD/build/play.apk"
     for _ in $(seq 1 50); do
         notifications=$(adb shell dumpsys notification)
         if grep -Eq 'NotificationRecord.*pkg=com\.phonei\.app\.dev .*id=22 .*channel=phonei_app_updates' <<<"$notifications"; then
