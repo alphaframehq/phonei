@@ -47,6 +47,7 @@ public final class PhoneiStreamTtsSmoke extends Instrumentation {
         OFFLINE_VOICE, START_EVENT, LIVE_SPEECH, VISIBLE_CAPTION, CAPTION_TREE, ENGINE_TIMEOUT,
         UPSTREAM_STALL, PARTIAL_HISTORY, DONE, FINAL_HISTORY }
     private Probe probe=Probe.OTHER;
+    private Snapshot lastSnapshot=new Snapshot();
     private SharedPreferences prefs;
     private volatile Activity active;
     private Application app;
@@ -141,7 +142,7 @@ public final class PhoneiStreamTtsSmoke extends Instrumentation {
             waitComplete(first.generation);
             probe=Probe.FINAL_HISTORY;if(fullCount()!=assistantBefore+1)throw new AssertionError("Final caption not committed exactly once");
 
-            stage="TTS actual Stop while speaking";probe=Probe.OTHER;control("POST","/prepare-stall");
+            stage="TTS actual Stop while speaking";probe=Probe.OTHER;lastSnapshot=new Snapshot();control("POST","/prepare-stall");
             review("Explain snow");tap("Send once");await("Stop");
             Snapshot second=awaitStarted(first.generation,true,true);
             if(control("GET","/status").getInt("calls")!=2||historyHas(A))throw new AssertionError("Stop fixture invalid");
@@ -157,7 +158,7 @@ public final class PhoneiStreamTtsSmoke extends Instrumentation {
                 SystemClock.sleep(50);
             }
 
-            stage="TTS fresh generation";probe=Probe.OTHER;control("POST","/prepare-normal");
+            stage="TTS fresh generation";probe=Probe.OTHER;lastSnapshot=new Snapshot();control("POST","/prepare-normal");
             review("Explain wind");tap("Send once");
             Snapshot third=awaitStarted(second.generation,false,true);
             await("Send ↑");await(FULL);waitIdle(3,true,false);waitComplete(third.generation);
@@ -168,9 +169,9 @@ public final class PhoneiStreamTtsSmoke extends Instrumentation {
             result.putString("stream","PHONEI_STREAM_TTS_PASS realTls=true actualEngine=true offlineVoice=true startBeforeTerminal=true doneCallbacks=true stopAcknowledged=true noStaleState=true freshGeneration=true captionExact=true calls=3 acousticOutput=NOT_MEASURED\n");
             resultCode=Activity.RESULT_OK;
         }catch(CapabilityBlocked unavailable){
-            result.putString("stream","PHONEI_STREAM_TTS_BLOCKED reason="+unavailable.reason+"\n");
+            result.putString("stream","PHONEI_STREAM_TTS_BLOCKED reason="+unavailable.reason+lastSnapshot.safeDiagnostic()+"\n");
         }catch(Throwable failure){
-            result.putString("stream","PHONEI_STREAM_TTS_FAIL stage="+stage+" type="+failure.getClass().getSimpleName()+" probe="+probe.name()+"\n");
+            result.putString("stream","PHONEI_STREAM_TTS_FAIL stage="+stage+" type="+failure.getClass().getSimpleName()+" probe="+probe.name()+lastSnapshot.safeDiagnostic()+"\n");
         }finally{
             if(previous!=null)HttpsURLConnection.setDefaultSSLSocketFactory(previous);
             if(app!=null&&lifecycle!=null)runOnMainSync(()->app.unregisterActivityLifecycleCallbacks(lifecycle));
@@ -182,8 +183,12 @@ public final class PhoneiStreamTtsSmoke extends Instrumentation {
         final String reason;CapabilityBlocked(String reason){this.reason=reason;}
     }
     private static final class Snapshot{
-        String status="ABSENT";
-        long generation=-1,started=-1;
+        String status="ABSENT",diagnostic="NONE";
+        long generation=-1,started=-1,initReadyMs=-1,dispatchMs=-1,startMs=-1,failureMs=-1;
+        String safeDiagnostic(){
+            return " state="+status+" diagnostic="+diagnostic+" initReadyMs="+initReadyMs+
+                " dispatchMs="+dispatchMs+" startMs="+startMs+" failureMs="+failureMs;
+        }
         int outstanding,starts,dones;
         boolean inFlight,pendingStop,enginePresent,offlineVoice,captionExact;
         boolean stopped(long expected){
@@ -195,6 +200,9 @@ public final class PhoneiStreamTtsSmoke extends Instrumentation {
     }
     private static Object call(Object o,String name)throws Exception{
         Method m=o.getClass().getDeclaredMethod(name);m.setAccessible(true);return m.invoke(o);
+    }
+    private static long bounded(Object value){
+        return Math.max(-1,Math.min(120000,((Number)value).longValue()));
     }
     private Snapshot snapshot()throws Exception {
         AtomicReference<Snapshot> result=new AtomicReference<>();
@@ -208,6 +216,11 @@ public final class PhoneiStreamTtsSmoke extends Instrumentation {
                 Object adapter=value(activity,"streamTts");
                 if(adapter==null){result.set(out);return;}
                 out.status=String.valueOf(call(adapter,"status"));
+                out.diagnostic=String.valueOf(call(adapter,"diagnostic"));
+                out.initReadyMs=bounded(value(adapter,"initReadyMs"));
+                out.dispatchMs=bounded(value(adapter,"firstDispatchMs"));
+                out.startMs=bounded(value(adapter,"firstStartMs"));
+                out.failureMs=bounded(value(adapter,"failureMs"));
                 Object player=value(adapter,"player");
                 out.generation=((Number)value(player,"lastGeneration")).longValue();
                 out.started=((Number)value(player,"startedAt")).longValue();
@@ -235,7 +248,8 @@ public final class PhoneiStreamTtsSmoke extends Instrumentation {
             }catch(Throwable e){failure.set(e);}
         });
         if(failure.get()!=null)throw new AssertionError("Actual TTS observation failed",failure.get());
-        return result.get();
+        lastSnapshot=result.get();
+        return lastSnapshot;
     }
     private Snapshot awaitStarted(long after,boolean prefixExpected,boolean activePlaybackRequired)throws Exception{
         long until=SystemClock.uptimeMillis()+8500;

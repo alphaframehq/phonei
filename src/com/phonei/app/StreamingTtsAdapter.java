@@ -13,6 +13,14 @@ final class StreamingTtsAdapter<G> implements AutoCloseable {
         NO_OFFLINE_VOICE, INIT_FAILED, INIT_TIMEOUT, SPEECH_OVERLOADED, SPEECH_LIMIT,
         SPEECH_SOURCE_ERROR, ENGINE_ERROR, START_TIMEOUT, PLAYBACK_TIMEOUT, STOPPED,
         STOP_UNCONFIRMED, CLOSED }
+    // Content-free evidence only. No engine/package/voice name, utterance ID,
+    // raw exception, audio, text or credentials are exposed or retained.
+    enum Diagnostic { NONE, INIT_UNAVAILABLE, NO_OFFLINE_VOICE, INIT_DEADLINE, SPEAK_REJECTED,
+        SPEAK_NOT_READY, SPEAK_VOICE_CHANGED, SPEAK_LENGTH_LIMIT, SPEAK_EXCEPTION,
+        CALLBACK_GENERIC, CALLBACK_SYNTHESIS, CALLBACK_SERVICE, CALLBACK_OUTPUT,
+        CALLBACK_NETWORK, CALLBACK_NETWORK_TIMEOUT, CALLBACK_INVALID_REQUEST,
+        CALLBACK_NOT_INSTALLED, CALLBACK_STOPPED, CALLBACK_UNKNOWN,
+        START_DEADLINE, PLAYBACK_DEADLINE }
     interface Owner {
         boolean isOwnerThread();
         long nowMs();
@@ -26,10 +34,12 @@ final class StreamingTtsAdapter<G> implements AutoCloseable {
         void started(String utteranceId);
         void done(String utteranceId);
         void error(String utteranceId);
+        default void error(String utteranceId,Diagnostic reason){error(utteranceId);}
     }
     interface Engine {
         /** No network voice discovery/downloading, no PCM or raw-content logging. */
         boolean speak(String utteranceId,String text);
+        default Diagnostic rejectedSpeak(){return Diagnostic.SPEAK_REJECTED;}
         boolean stop();
         /** True only when shutdown/discard was invoked without failure. */
         boolean shutdown();
@@ -46,6 +56,16 @@ final class StreamingTtsAdapter<G> implements AutoCloseable {
     private Object engineEpoch;
     private Engine engine;
     private long initAt;
+    // Relative milliseconds for this exact admitted generation, -1 if not observed.
+    private long initReadyMs=-1,firstDispatchMs=-1,firstStartMs=-1,failureMs=-1;
+    private Diagnostic diagnostic=Diagnostic.NONE;
+    Diagnostic diagnostic(){requireOwner();return diagnostic;}
+    private long elapsed(){return Math.min(120000,Math.max(0,owner.nowMs()-initAt));}
+    private void record(Diagnostic reason){
+        if(diagnostic==Diagnostic.NONE&&reason!=null&&reason!=Diagnostic.NONE){
+            diagnostic=reason;failureMs=elapsed();
+        }
+    }
     private boolean initializing,ready,timerPending,closed;
     private Status status=Status.IDLE;
     StreamingTtsAdapter(Owner owner,Factory factory,StatusListener listener){
@@ -71,6 +91,7 @@ final class StreamingTtsAdapter<G> implements AutoCloseable {
         if(result==TtsPlaybackCoordinator.Start.DENIED){change(Status.DENIED);return result;}
         if(result!=TtsPlaybackCoordinator.Start.STARTED)return result;
         ticket=request;initAt=owner.nowMs();initializing=true;ready=false;
+        diagnostic=Diagnostic.NONE;initReadyMs=firstDispatchMs=firstStartMs=failureMs=-1;
         Object epoch=new Object();engineEpoch=epoch;
         change(Status.INITIALIZING);
         // A status listener may synchronously close or interrupt this generation.
@@ -79,9 +100,10 @@ final class StreamingTtsAdapter<G> implements AutoCloseable {
         try{
             opened=factory.open(locale,new Listener(){
                 public void initialized(Init value){owner.post(()->onInit(epoch,value));}
-                public void started(String id){owner.post(()->callback(epoch,id,0));}
-                public void done(String id){owner.post(()->callback(epoch,id,1));}
-                public void error(String id){owner.post(()->callback(epoch,id,2));}
+                public void started(String id){owner.post(()->callback(epoch,id,0,Diagnostic.NONE));}
+                public void done(String id){owner.post(()->callback(epoch,id,1,Diagnostic.NONE));}
+                public void error(String id){error(id,Diagnostic.CALLBACK_GENERIC);}
+                public void error(String id,Diagnostic reason){owner.post(()->callback(epoch,id,2,reason));}
             });
         }catch(RuntimeException failure){/* unavailable engine */}
         if(!current(epoch)||!initializing){
@@ -126,16 +148,22 @@ final class StreamingTtsAdapter<G> implements AutoCloseable {
         requireOwner();if(!current(epoch)||!initializing)return;
         if(owner.nowMs()-initAt>=initTimeoutMs){failInit(Status.INIT_TIMEOUT);return;}
         if(value!=Init.READY){failInit(value==Init.NO_OFFLINE_VOICE?Status.NO_OFFLINE_VOICE:Status.INIT_FAILED);return;}
-        initializing=false;ready=true;change(Status.READY);pump();
+        initializing=false;ready=true;initReadyMs=elapsed();change(Status.READY);pump();
     }
     private void failInit(Status failure){
+        record(failure==Status.INIT_TIMEOUT?Diagnostic.INIT_DEADLINE
+            :failure==Status.NO_OFFLINE_VOICE?Diagnostic.NO_OFFLINE_VOICE:Diagnostic.INIT_UNAVAILABLE);
         player.stop(ticket,TtsPlaybackCoordinator.Reason.SOURCE_ERROR);
         settle(failure);
     }
-    private void callback(Object epoch,String id,int kind){
+    private void callback(Object epoch,String id,int kind,Diagnostic detail){
         requireOwner();if(!current(epoch)||!ready)return;
         long now=owner.nowMs();
         TtsPlaybackCoordinator.Callback result=kind==0?player.onStart(id,now):kind==1?player.onDone(id,now):player.onError(id,now);
+        if(result==TtsPlaybackCoordinator.Callback.ACCEPTED){
+            if(kind==0&&firstStartMs<0)firstStartMs=elapsed();
+            if(kind==2)record(detail==null||detail==Diagnostic.NONE?Diagnostic.CALLBACK_GENERIC:detail);
+        }
         if(result==TtsPlaybackCoordinator.Callback.ACCEPTED||result==TtsPlaybackCoordinator.Callback.TIMED_OUT){
             settle(null);
             if(active()&&kind!=0)pump();
@@ -149,10 +177,18 @@ final class StreamingTtsAdapter<G> implements AutoCloseable {
         if(item==null){settle(null);if(active()&&player.outstandingCount()==0)change(Status.READY);return;}
         // No other owner action can interleave claim and the actual platform call.
         if(!player.claimSpeak(item,owner.nowMs())){settle(null);return;}
-        boolean ok;
-        try{ok=engine.speak(item.id,item.text);}catch(RuntimeException error){ok=false;}
+        if(firstDispatchMs<0)firstDispatchMs=elapsed();
+        boolean ok;Diagnostic detail=Diagnostic.SPEAK_REJECTED;
+        try{
+            ok=engine.speak(item.id,item.text);
+            if(!ok)detail=engine.rejectedSpeak();
+        }catch(RuntimeException error){ok=false;detail=Diagnostic.SPEAK_EXCEPTION;}
         if(ok){change(Status.SPEAKING);schedule();}
-        else{player.onError(item.id,owner.nowMs());settle(null);}
+        else{
+            if(player.onError(item.id,owner.nowMs())==TtsPlaybackCoordinator.Callback.ACCEPTED)
+                record(detail==null||detail==Diagnostic.NONE?Diagnostic.SPEAK_REJECTED:detail);
+            settle(null);
+        }
     }
     private void tick(){
         requireOwner();timerPending=false;
@@ -169,6 +205,8 @@ final class StreamingTtsAdapter<G> implements AutoCloseable {
     private void cancelTimer(){if(timerPending){timerPending=false;owner.remove(timer);}}
     private void settle(Status override){
         if(active())return;
+        if(player.reason()==TtsPlaybackCoordinator.Reason.START_TIMEOUT)record(Diagnostic.START_DEADLINE);
+        if(player.reason()==TtsPlaybackCoordinator.Reason.PLAYBACK_TIMEOUT)record(Diagnostic.PLAYBACK_DEADLINE);
         cancelTimer();initializing=false;ready=false;engineEpoch=null;
         TtsPlaybackCoordinator.StopRequest<G> barrier=player.pendingStop();
         Engine old=engine;engine=null;

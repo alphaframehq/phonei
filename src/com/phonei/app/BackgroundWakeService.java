@@ -81,7 +81,14 @@ public final class BackgroundWakeService extends Service {
         android.util.Log.i("PhoneiWake","state=STARTING reason=NONE");
         Context app=activity.getApplicationContext();
         try{
-            activity.startForegroundService(new Intent(activity,BackgroundWakeService.class).setAction(START).putExtra("generation",id));
+            Intent request=new Intent(activity,BackgroundWakeService.class).setAction(START).putExtra("generation",id);
+            // O/O MR1 crashes the process if an fg-required service is cancelled before
+            // promotion. This entry is exclusively a visible, unlocked Activity request,
+            // so ordinary service start is permitted on Oreo. Still promote before PCM;
+            // if Android rejects a visibility race, report SYSTEM_REJECTED. No retry/fallback.
+            if(BackgroundWakePolicy.legacyVisibleServiceStart(Build.VERSION.SDK_INT)){
+                if(activity.startService(request)==null)throw new IllegalStateException("Service unavailable");
+            }else activity.startForegroundService(request);
             // A lost service start must never leave the app reporting it is armed.
             new Handler(Looper.getMainLooper()).postDelayed(()->{
                 if(snapshot.generation==id&&snapshot.state==BackgroundWakePolicy.State.STARTING)

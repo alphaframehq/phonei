@@ -5,6 +5,7 @@ import java.io.*;
 import java.net.*;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyStore;
+import java.security.cert.Certificate;
 import java.util.Locale;
 import java.util.UUID;
 import java.util.concurrent.*;
@@ -102,7 +103,63 @@ public final class GatewayStreamingCallTest {
         check(r.status==ConversationChunkQueue.AdmissionStatus.STARTED,"new request admitted");
         return r.ticket;
     }
+    /** Model an Android platform body opener that outlives an interrupt and
+     * even an early disconnect. The actual stream transport must never write
+     * the reviewed body after cancellation becomes known. */
+    private static final class BlockedOutput extends HttpsURLConnection {
+        final CountDownLatch entering=new CountDownLatch(1),openGate=new CountDownLatch(1),bodyClosed=new CountDownLatch(1),
+            earlyDisconnected=new CountDownLatch(1),finalDisconnected=new CountDownLatch(1);
+        final AtomicInteger writes=new AtomicInteger(),responseReads=new AtomicInteger(),disconnects=new AtomicInteger();
+        BlockedOutput(URL url){super(url);}
+        @Override public OutputStream getOutputStream(){
+            entering.countDown();
+            long until=System.nanoTime()+TimeUnit.SECONDS.toNanos(5);
+            for(;;)try{
+                if(!openGate.await(Math.max(1,until-System.nanoTime()),TimeUnit.NANOSECONDS))throw new AssertionError("output gate timeout");
+                break;
+            }catch(InterruptedException ignored){/* platform connect can ignore Future cancellation */}
+            return new OutputStream(){
+                @Override public void write(int b){writes.incrementAndGet();}
+                @Override public void write(byte[] b,int off,int n){writes.incrementAndGet();}
+                @Override public void close(){bodyClosed.countDown();}
+            };
+        }
+        @Override public int getResponseCode(){responseReads.incrementAndGet();return 500;}
+        @Override public void disconnect(){if(disconnects.incrementAndGet()==1)earlyDisconnected.countDown();else finalDisconnected.countDown();}
+        @Override public void connect(){}
+        @Override public boolean usingProxy(){return false;}
+        @Override public String getCipherSuite(){return "synthetic";}
+        @Override public Certificate[] getLocalCertificates(){return null;}
+        @Override public Certificate[] getServerCertificates(){return null;}
+    }
+    private static void cancelledWhileOpeningBody()throws Exception{
+        ConversationReplyUiTest.Owner owner=new ConversationReplyUiTest.Owner();
+        ConversationReplyUiTest.FakeSink sink=new ConversationReplyUiTest.FakeSink();
+        AtomicReference<BlockedOutput> ref=new AtomicReference<>();
+        CountDownLatch created=new CountDownLatch(1);
+        GatewayStreamingCall call=new GatewayStreamingCall("https://example.test","fixture_only_123","synthetic \"quoted\"","Hindi",url->{
+            BlockedOutput old=new BlockedOutput(url);ref.set(old);created.countDown();return old;
+        });
+        try(ConversationReplyUi replies=new ConversationReplyUi(owner)){
+            ConversationChunkQueue.Admission r=replies.begin(UUID.randomUUID(),UUID.randomUUID(),call,sink);
+            check(r.status==ConversationChunkQueue.AdmissionStatus.STARTED,"explicit reviewed request admitted");
+            check(created.await(3,TimeUnit.SECONDS),"connection constructed");
+            BlockedOutput blocked=ref.get();
+            try{
+                check(blocked.entering.await(3,TimeUnit.SECONDS),"platform body open in flight");
+                check(replies.cancel(r.ticket),"owner cancels before first write");
+                check(blocked.earlyDisconnected.await(3,TimeUnit.SECONDS),"early background disconnect completed");
+                blocked.openGate.countDown();
+                check(blocked.bodyClosed.await(3,TimeUnit.SECONDS),"late returned output closed");
+                check(blocked.writes.get()==0&&blocked.responseReads.get()==0,"late body never sent or response queried");
+                check(blocked.finalDisconnected.await(3,TimeUnit.SECONDS),"worker retains final disconnect after late connection");
+                owner.flush();
+                check(sink.commits==0&&sink.provisionalCalls==0&&sink.error==null,"old activity obtains no stale terminal");
+            }finally{blocked.openGate.countDown();}
+        }finally{BlockedOutput blocked=ref.get();if(blocked!=null)blocked.openGate.countDown();}
+    }
     public static void main(String[] args)throws Exception{
+        cancelledWhileOpeningBody();
         try(Fixture fixture=new Fixture(args[0])){
             ConversationReplyUiTest.Owner owner=new ConversationReplyUiTest.Owner();
             ConversationReplyUi replies=new ConversationReplyUi(owner);

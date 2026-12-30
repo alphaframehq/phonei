@@ -8,6 +8,9 @@ final class BackgroundWakePolicy {
     enum Reason { NONE, USER_STOPPED, NOT_VISIBLE, LOCKED, MIC_PERMISSION, MIC_BUSY, NOTIFICATIONS, TRAINING, INPUT_FAILED, INPUT_SILENCED, EXPIRED, WAKE_HANDOFF, SYSTEM_REJECTED }
     static boolean durationAllowed(long ms){return ms==FIFTEEN_MIN||ms==ONE_HOUR||ms==UNTIL_STOPPED;}
     static boolean active(State s){return s!=State.IDLE;}
+    /** Only the already-authorized visible Activity start on Android O / O MR1.
+     * This selects launch transport, never consent, capture or foreground status. */
+    static boolean legacyVisibleServiceStart(int api){return api==26||api==27;}
     static Reason startBlock(boolean visible,boolean unlocked,boolean mic,boolean notifications,boolean trained,long duration){
         if(!visible)return Reason.NOT_VISIBLE;
         if(!unlocked)return Reason.LOCKED;

@@ -96,16 +96,24 @@ public final class PhoneiCoreLifecycleSmoke extends Instrumentation {
         rotate(probe,UiAutomation.ROTATION_FREEZE_0,Configuration.ORIENTATION_PORTRAIT);
         requireEditor(DRAFT,false);
 
-        stage="rotate-navigation";
-        click("Menu");click("Settings");click("Memory & learning");
-        reveal("Keep chat history on this device");
+        stage="nav-open-settings";
+        click("Menu");click("Settings");awaitHeading("Settings");
+        stage="nav-open-memory";
+        click("Memory & learning");awaitHeading("Memory & learning");historySwitch(false);
+        stage="nav-rotate-memory";
         rotate(probe,UiAutomation.ROTATION_FREEZE_90,Configuration.ORIENTATION_LANDSCAPE);
-        reveal("Keep chat history on this device");
+        awaitHeading("Memory & learning");historySwitch(false);
+        stage="nav-enable-history";
         click("Keep chat history on this device");
         waitFor(()->prefs.getBoolean("historyEnabled",false));
+        historySwitch(true);
         if(prefs.getString("currentChat","").contains("7+11"))throw new AssertionError();
-        click("Back");await("Memory & learning");click("Back");await("Send ↑");
+        stage="nav-back-to-settings";
+        click("Back");awaitHeading("Settings");
+        stage="nav-back-to-chat";
+        click("Back");await("Menu");await("Send ↑");
         requireEditor(DRAFT,false);reveal(PRIVATE_RESULT);
+        stage="nav-rotate-chat-after-consent";
         rotate(probe,UiAutomation.ROTATION_FREEZE_0,Configuration.ORIENTATION_PORTRAIT);
         requireEditor(DRAFT,false);reveal(PRIVATE_RESULT);
 
@@ -203,6 +211,19 @@ public final class PhoneiCoreLifecycleSmoke extends Instrumentation {
         });
     }
     private void await(String label){waitFor(()->find(root(),label)!=null);}
+    private void awaitHeading(String label){
+        waitFor(()->{
+            AccessibilityNodeInfo n=find(root(),label);
+            return n!=null&&n.isHeading()&&n.getText()!=null&&label.contentEquals(n.getText());
+        });
+    }
+    private void historySwitch(boolean checked){
+        String label="Keep chat history on this device";reveal(label);
+        waitFor(()->{
+            AccessibilityNodeInfo n=find(root(),label);
+            return n!=null&&n.isCheckable()&&n.isChecked()==checked;
+        });
+    }
     private void click(String label){
         reveal(label);
         waitFor(()->{
@@ -228,8 +249,13 @@ public final class PhoneiCoreLifecycleSmoke extends Instrumentation {
     }
     private static AccessibilityNodeInfo find(AccessibilityNodeInfo n,String label){
         if(n==null)return null;
+        CharSequence description=n.getContentDescription();
+        // Android may expose the card as a single screen-reader-focusable node,
+        // not as its separate title TextView. Match the one exact combined label.
+        boolean groupedMemory="Memory & learning".equals(label)&&description!=null&&
+            "Memory & learning, Local chats and adaptive preferences".contentEquals(description);
         if(n.isVisibleToUser()&&((n.getText()!=null&&label.contentEquals(n.getText()))||
-            (n.getContentDescription()!=null&&label.contentEquals(n.getContentDescription()))))return n;
+            (description!=null&&label.contentEquals(description))||groupedMemory))return n;
         for(int i=0;i<n.getChildCount();i++){AccessibilityNodeInfo m=find(n.getChild(i),label);if(m!=null)return m;}
         return null;
     }

@@ -63,6 +63,11 @@ final class CoreSessionState {
         }
         boolean permitsHandoff(){return !blocked;}
     }
+    /** An existing identical final notice already conveys the explicit review/no-replay
+     * requirement. A retained conversation by itself never counts as that notice. */
+    static boolean needsRecoveryNotice(String lastRole,String lastText,String notice){
+        return !"assistant".equals(lastRole)||!notice.equals(lastText);
+    }
     /** Android selection offsets use UTF-16. Never restore between a surrogate pair. */
     static int caret(CharSequence value,int offset){
         int n=value.length();int pos=Math.max(0,Math.min(n,offset));

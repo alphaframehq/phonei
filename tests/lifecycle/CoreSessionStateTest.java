@@ -76,6 +76,22 @@ public final class CoreSessionStateTest {
             ck(body.indexOf("if(!activeCloud")>=0&&gate>body.indexOf("if(!activeCloud")
                 &&gate<body.indexOf("activeCloud=false;")&&gate<body.indexOf("append("),"terminal checked before completion");
         }
+        // Display retention cannot substitute for the user-facing recovery warning.
+        // Installed PhoneiSmoke also requires this label after Android recreates
+        // the Activity while an uncertain Settings handoff awaits confirmation.
+        String warning="Recovered routine. Check previous result.";
+        ck(CoreSessionState.needsRecoveryNotice(null,null,warning),"empty cold chat needs recovery warning");
+        ck(CoreSessionState.needsRecoveryNotice("assistant","Request handed to Android.",warning),"retained conversation alone cannot suppress recovery warning");
+        ck(!CoreSessionState.needsRecoveryNotice("assistant",warning,warning),"unchanged re-entry will not stack identical notices");
+        ck(CoreSessionState.needsRecoveryNotice("user",warning,warning),"a user's text is not system recovery notice");
+        ck(CoreSessionState.needsRecoveryNotice("assistant","रूटीन फिर मिली।",warning),"new locale has its visible warning");
+        int recovery=activity.indexOf("if(recovered!=null){",activity.indexOf("if(stateBundle==null)readEntryIntent"));
+        int teaching=activity.indexOf("if(stateBundle!=null&&stateBundle.getBoolean(\"teachingStopped",recovery);
+        ck(recovery>0&&teaching>recovery,"recovery warning branch");
+        String body=activity.substring(recovery,teaching);
+        ck(body.contains("CoreSessionState.needsRecoveryNotice")&&body.contains("Recovered routine.")
+            &&body.contains("append(\"assistant\",notice)")&&!body.contains("!retained"),"conditional notice is not suppressed by retained display");
+
         int redact=activity.indexOf("void redactDevCredentialDraft(){");
         ck(activity.indexOf("observeKnownChatCredentials();",redact)<activity.indexOf("if(gatewaySession.containsActiveBearer(draft))",redact),"observe before clearing active draft");
         ck(activity.contains("&&configCredentials.permitsHandoff()&&store.historyEra()==historyEra"),"real non-config transfer is denied after credential observation");

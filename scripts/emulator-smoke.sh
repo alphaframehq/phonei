@@ -113,8 +113,26 @@ adb shell am instrument -w -r com.phonei.emulator.tests/com.phonei.emulator.DevP
 if [ "$status" -ne 0 ] || grep -Fq 'shortMsg=Process crashed' "$out/dev-provider.log"; then
     bash scripts/print-emulator-crash.sh || true
 fi
-test "$status" -eq 0
-grep -Fq 'PHONEI_DEV_PROVIDER_PASS' "$out/dev-provider.log"
-grep -Eq '^INSTRUMENTATION_CODE: -1[[:space:]]*$' "$out/dev-provider.log"
+dev_failed=0
+test "$status" -eq 0 && grep -Fq 'PHONEI_DEV_PROVIDER_PASS' "$out/dev-provider.log" && grep -Eq '^INSTRUMENTATION_CODE: -1[[:space:]]*$' "$out/dev-provider.log" || dev_failed=1
 
-test "$baseline_failed" -eq 0
+legacy_failed=0
+case "$api" in
+    26|27)
+        # Separate dedicated lifecycle-only fixture, never a substitute for
+        # the 4-case baseline or provider review/UID assertions above.
+        if [[ "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" != 1 &&
+              "$(adb shell getprop ro.boot.qemu | tr -d '\r')" != 1 ]]; then
+            echo "Refusing legacy service QA on a non-emulator." >&2; exit 1
+        fi
+        adb shell pm clear com.phonei.app.dev
+        status=0
+        adb shell am instrument -w -r com.phonei.emulator.tests/com.phonei.emulator.LegacyWakeLifecycleSmoke | tee "$out/legacy-wake.log" || status=$?
+        if [ "$status" -ne 0 ] || grep -Fq 'shortMsg=Process crashed' "$out/legacy-wake.log"; then
+            bash scripts/print-emulator-crash.sh || true
+        fi
+        test "$status" -eq 0 && grep -Fq 'PHONEI_LEGACY_WAKE_PASS immediate_stop=true disappeared_channel=true foreground_alive=true' "$out/legacy-wake.log" && grep -Eq '^INSTRUMENTATION_CODE: -1[[:space:]]*$' "$out/legacy-wake.log" || legacy_failed=1
+        adb shell pm clear com.phonei.app.dev >/dev/null
+        ;;
+esac
+test "$baseline_failed" -eq 0 && test "$dev_failed" -eq 0 && test "$legacy_failed" -eq 0

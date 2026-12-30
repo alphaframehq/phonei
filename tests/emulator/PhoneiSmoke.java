@@ -31,7 +31,7 @@ public final class PhoneiSmoke extends Instrumentation {
         Bundle result = new Bundle();
         try {
             ui = getUiAutomation();
-            if(android.os.Build.VERSION.SDK_INT==26)VerifiedEditor26.enable(ui);
+            if(legacySwitchApi())VerifiedEditor26.enable(ui);
             launch(null);
             verifyNavigation();
             verifyLanguagePhrases();
@@ -134,18 +134,71 @@ public final class PhoneiSmoke extends Instrumentation {
         SharedPreferences prefs=getTargetContext().getSharedPreferences("phonei_private",Context.MODE_PRIVATE);
         if(prefs.getBoolean("historyEnabled",false))throw new AssertionError("Expected history off on fresh fixture");
         send("calculate 7+11","Send ↑");expect("7+11 = 18");
-        openHomeDrawerItem("Settings");tapWithBackScroll("Memory & learning");tapWithBackScroll("Keep chat history on this device");
+        openHomeDrawerItem("Settings");tapWithBackScroll("Memory & learning");tapHistorySwitch(false);
         if(!prefs.getBoolean("historyEnabled",false))throw new AssertionError("Explicit history enable was not confirmed");
         if(prefs.getString("currentChat","").contains("7+11"))throw new AssertionError("Pre-opt-in conversation saved on toggle");
         tap("Back");tap("Back");expect("Send ↑");expectContainingWithBackScroll("7+11 = 18");
         send("calculate 9+13","Send ↑");expect("9+13 = 22");
         String saved=prefs.getString("currentChat","");
         if(!saved.contains("9+13")||saved.contains("7+11"))throw new AssertionError("History did not retain only post-opt-in messages");
-        openHomeDrawerItem("Settings");tapWithBackScroll("Memory & learning");tapWithBackScroll("Keep chat history on this device");
+        openHomeDrawerItem("Settings");tapWithBackScroll("Memory & learning");tapHistorySwitch(true);
         if(prefs.getBoolean("historyEnabled",false)||prefs.contains("history")||prefs.contains("currentChat"))
             throw new AssertionError("Atomic history disable did not clear persisted records");
         tap("Back");tap("Back");expect("Send ↑");expectContainingWithBackScroll("9+13 = 22");
         openHomeDrawerItem("New chat");expect("Send ↑");
+    }
+
+    private static boolean legacySwitchApi(){return android.os.Build.VERSION.SDK_INT==26||android.os.Build.VERSION.SDK_INT==27;}
+    private void tapHistorySwitch(boolean previouslyChecked){
+        final String title="Keep chat history on this device";
+        if(!legacySwitchApi()){tapWithBackScroll(title);return;}
+        // Oreo Switch appends its localized native state text to the accessible
+        // title, even with showText=false. Use the same platform theme defaults;
+        // this unattached reference widget never changes actual app state.
+        final String[] suffix=new String[2];
+        runOnMainSync(()->{
+            android.widget.Switch reference=new android.widget.Switch(new android.view.ContextThemeWrapper(
+                getTargetContext(),android.R.style.Theme_Material_Light_NoActionBar));
+            suffix[0]=reference.getTextOff()==null?"":reference.getTextOff().toString();
+            suffix[1]=reference.getTextOn()==null?"":reference.getTextOn().toString();
+        });
+        if(suffix[0].isEmpty()||suffix[1].isEmpty()||suffix[0].equals(suffix[1]))
+            throw new AssertionError("Native Oreo Switch state labels unavailable");
+        final long until=SystemClock.uptimeMillis()+UI_TIMEOUT_MS;
+        boolean clicked=false;
+        while(SystemClock.uptimeMillis()<until){
+            AccessibilityNodeInfo root=VerifiedEditor26.targetRoot(ui,PHONEI),target=null;
+            try{
+                boolean expected=clicked?!previouslyChecked:previouslyChecked;
+                if(root!=null)target=findHistorySwitch(root,title,suffix[expected?1:0],expected);
+                if(target!=null&&target.refresh()&&target.isVisibleToUser()&&target.isEnabled()&&target.isClickable()
+                        &&target.isCheckable()&&target.isChecked()==expected
+                        &&target.getClassName()!=null&&"android.widget.Switch".contentEquals(target.getClassName())
+                        &&target.getPackageName()!=null&&PHONEI.contentEquals(target.getPackageName())
+                        &&LegacySwitchLabel.matches(title,suffix[expected?1:0],target.getText())){
+                    if(clicked)return; // verify the actual updated native control after the redraw
+                    clicked=target.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+                }
+            }finally{if(target!=null)target.recycle();if(root!=null)root.recycle();}
+            SystemClock.sleep(180);
+        }
+        throw new AssertionError("Expected exact visible native history switch "+(clicked?"new checked state":"before click"));
+    }
+    private static AccessibilityNodeInfo findHistorySwitch(AccessibilityNodeInfo n,String title,String suffix,boolean checked){
+        if(n==null||n.getPackageName()==null||!PHONEI.contentEquals(n.getPackageName()))return null;
+        if(n.getClassName()!=null&&"android.widget.Switch".contentEquals(n.getClassName())&&n.isVisibleToUser()
+                &&n.isEnabled()&&n.isClickable()&&n.isCheckable()&&n.isChecked()==checked
+                &&LegacySwitchLabel.matches(title,suffix,n.getText())){
+            android.graphics.Rect bounds=new android.graphics.Rect();n.getBoundsInScreen(bounds);
+            if(!bounds.isEmpty())return AccessibilityNodeInfo.obtain(n);
+        }
+        for(int i=0;i<n.getChildCount();i++){
+            AccessibilityNodeInfo child=n.getChild(i);
+            if(child==null)continue;
+            try{AccessibilityNodeInfo found=findHistorySwitch(child,title,suffix,checked);if(found!=null)return found;}
+            finally{child.recycle();}
+        }
+        return null;
     }
 
     private void verifyApprovalsAndSharing() {

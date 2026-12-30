@@ -309,7 +309,15 @@ public class MainActivity extends Activity {
         if(stateBundle==null)readEntryIntent(getIntent());
         else if(AssistantEntry.isAssist(getIntent()))setIntent(new Intent(Intent.ACTION_MAIN));
         else if(getIntent()!=null&&AssistantSessionGate.DRAFT_ACTION.equals(getIntent().getAction()))setIntent(new Intent(Intent.ACTION_MAIN));
-        if(recovered!=null&&!retained)append("assistant",tr("Recovered routine. Review or check the previous result before continuing; nothing was replayed.","रूटीन फिर मिली। आगे बढ़ने से पहले चरण या पिछला परिणाम देखें; कुछ दोबारा नहीं चला।"));
+        // Restoring display history is not confirmation of a recovered checkpoint.
+        // Keep the explicit review/no-replay notice, without stacking duplicates
+        // when an unchanged checkpoint is recreated again with its notice visible.
+        if(recovered!=null){
+            String notice=tr("Recovered routine. Review or check the previous result before continuing; nothing was replayed.","रूटीन फिर मिली। आगे बढ़ने से पहले चरण या पिछला परिणाम देखें; कुछ दोबारा नहीं चला।");
+            JSONObject last=messages.optJSONObject(messages.length()-1);
+            if(CoreSessionState.needsRecoveryNotice(last==null?null:last.optString("role",null),
+                    last==null?null:last.optString("text",null),notice))append("assistant",notice);
+        }
         if(stateBundle!=null&&stateBundle.getBoolean("teachingStopped",false))
             append("assistant",tr("Teaching stopped when Phonei reopened. Unsaved teaching steps were discarded; nothing was replayed.","Phonei फिर खुलने पर सिखाना बंद हुआ। बिना सहेजे चरण हट गए; कुछ दोबारा नहीं चला।"));
     }

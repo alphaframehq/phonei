@@ -42,6 +42,18 @@ public final class BackgroundWakeTest{
         check(manifest.contains("android.permission.FOREGROUND_SERVICE_MICROPHONE")&&manifest.contains("android.permission.FOREGROUND_SERVICE")&&manifest.contains("android.permission.POST_NOTIFICATIONS"),"declared foreground and visible stop permissions");
         check(!manifest.contains("BOOT_COMPLETED")&&!manifest.contains("WAKE_LOCK")&&!manifest.contains("USE_FULL_SCREEN_INTENT"),"no boot/always-awake or forced lock UI");
         String service=read("src/com/phonei/app/BackgroundWakeService.java");
+        for(int api=21;api<=40;api++)
+            check(BackgroundWakePolicy.legacyVisibleServiceStart(api)==(api==26||api==27),"only Oreo legacy launch "+api);
+        check(service.indexOf("if(block!=BackgroundWakePolicy.Reason.NONE)return reject(block)")<service.indexOf("activity.startService(request)"),
+            "ordinary launch strictly follows visible/unlocked/permission/training/duration preflight");
+        check(service.contains("if(activity.startService(request)==null)throw new IllegalStateException")
+            && service.contains("}else activity.startForegroundService(request);"),"no modern route change and no silent missing legacy service");
+        check(service.indexOf("id!=pending")<service.indexOf("startForeground(WATCH_ID")
+            && service.indexOf("!micAllowed(this)")<service.indexOf("startForeground(WATCH_ID")
+            && service.indexOf("!notificationAllowed(this)")<service.indexOf("startForeground(WATCH_ID"),
+            "stale and revoked launch fail before mic or promotion");
+        check(service.indexOf("startForeground(WATCH_ID")<service.indexOf("worker.execute(this::listen)"),
+            "legacy launch never opens audio before foreground notification");
         check(service.contains("startForegroundService(")&&service.contains("startForeground(WATCH_ID")&&service.indexOf("startForeground(WATCH_ID")<service.indexOf("local.startRecording()"),"promote before recording");
         check(service.contains("pending=id")&&service.contains("id!=pending")&&service.contains("pending=-1"),"fresh process token only");
         check(service.contains("START_NOT_STICKY")&&!service.contains("START_STICKY"),"no restart");

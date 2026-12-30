@@ -21,6 +21,7 @@ final class AndroidStreamingTtsEngine implements StreamingTtsAdapter.Engine {
     private TextToSpeech tts;
     private boolean ready,closed,shutdownConfirmed;
     private String selectedVoiceName;
+    private StreamingTtsAdapter.Diagnostic lastSpeakFailure=StreamingTtsAdapter.Diagnostic.SPEAK_REJECTED;
     private AndroidStreamingTtsEngine(Context context,Locale locale,StreamingTtsAdapter.Listener callbacks,Handler handler){
         this.locale=locale;this.callbacks=callbacks;
         // Even if a platform callback fires inline, process it after constructor assignment.
@@ -49,8 +50,8 @@ final class AndroidStreamingTtsEngine implements StreamingTtsAdapter.Engine {
                 @Override public void onStart(String id){callbacks.started(id);}
                 @Override public void onDone(String id){callbacks.done(id);}
                 @Override public void onError(String id){callbacks.error(id);}
-                @Override public void onError(String id,int errorCode){callbacks.error(id);}
-                @Override public void onStop(String id,boolean interrupted){callbacks.error(id);}
+                @Override public void onError(String id,int errorCode){callbacks.error(id,callbackDiagnostic(errorCode));}
+                @Override public void onStop(String id,boolean interrupted){callbacks.error(id,StreamingTtsAdapter.Diagnostic.CALLBACK_STOPPED);}
             });
             if(listenerStatus!=TextToSpeech.SUCCESS){callbacks.initialized(StreamingTtsAdapter.Init.UNAVAILABLE);return;}
             if(tts.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT)
@@ -89,13 +90,31 @@ final class AndroidStreamingTtsEngine implements StreamingTtsAdapter.Engine {
     private static int score(Voice voice,Locale requested){
         return OfflineTtsVoicePolicy.score(requested,voice.getLocale());
     }
+    private static StreamingTtsAdapter.Diagnostic callbackDiagnostic(int code){
+        switch(code){
+            case TextToSpeech.ERROR:return StreamingTtsAdapter.Diagnostic.CALLBACK_GENERIC;
+            case TextToSpeech.ERROR_SYNTHESIS:return StreamingTtsAdapter.Diagnostic.CALLBACK_SYNTHESIS;
+            case TextToSpeech.ERROR_SERVICE:return StreamingTtsAdapter.Diagnostic.CALLBACK_SERVICE;
+            case TextToSpeech.ERROR_OUTPUT:return StreamingTtsAdapter.Diagnostic.CALLBACK_OUTPUT;
+            case TextToSpeech.ERROR_NETWORK:return StreamingTtsAdapter.Diagnostic.CALLBACK_NETWORK;
+            case TextToSpeech.ERROR_NETWORK_TIMEOUT:return StreamingTtsAdapter.Diagnostic.CALLBACK_NETWORK_TIMEOUT;
+            case TextToSpeech.ERROR_INVALID_REQUEST:return StreamingTtsAdapter.Diagnostic.CALLBACK_INVALID_REQUEST;
+            case TextToSpeech.ERROR_NOT_INSTALLED_YET:return StreamingTtsAdapter.Diagnostic.CALLBACK_NOT_INSTALLED;
+            default:return StreamingTtsAdapter.Diagnostic.CALLBACK_UNKNOWN;
+        }
+    }
+    @Override public StreamingTtsAdapter.Diagnostic rejectedSpeak(){return lastSpeakFailure;}
     @Override public boolean speak(String utteranceId,String text){
+        lastSpeakFailure=StreamingTtsAdapter.Diagnostic.SPEAK_NOT_READY;
         if(closed||!ready||tts==null||utteranceId==null||text==null)return false;
         // Recheck selected engine voice before every utterance; never permit a
         // network voice if the engine changed its configuration since init.
         Voice selected=tts.getVoice();
-        if(!eligible(selected,locale)||!Objects.equals(selectedVoiceName,selected.getName())
-            ||text.length()>TextToSpeech.getMaxSpeechInputLength())return false;
+        lastSpeakFailure=StreamingTtsAdapter.Diagnostic.SPEAK_VOICE_CHANGED;
+        if(!eligible(selected,locale)||!Objects.equals(selectedVoiceName,selected.getName()))return false;
+        lastSpeakFailure=StreamingTtsAdapter.Diagnostic.SPEAK_LENGTH_LIMIT;
+        if(text.length()>TextToSpeech.getMaxSpeechInputLength())return false;
+        lastSpeakFailure=StreamingTtsAdapter.Diagnostic.SPEAK_REJECTED;
         return tts.speak(text,TextToSpeech.QUEUE_FLUSH,null,utteranceId)==TextToSpeech.SUCCESS;
     }
     @Override public boolean stop(){

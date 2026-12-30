@@ -68,7 +68,29 @@ public final class StreamingTtsAdapterTest {
             check(adapter.offer(ticket,ordinal,text)==TtsPlaybackCoordinator.Offer.ACCEPTED,"actual segment accepted");
         }
     }
+    private static long phase(StreamingTtsAdapter<?> a,String field){
+        try{java.lang.reflect.Field f=a.getClass().getDeclaredField(field);f.setAccessible(true);return f.getLong(a);}
+        catch(ReflectiveOperationException e){throw new AssertionError("diagnostic phase absent",e);}
+    }
+    private static void diagnosticPhases(){
+        Fixture f=new Fixture();Object first=new Object(),second=new Object();FakeEngine e=f.begin(first,1);
+        check(phase(f.adapter,"initReadyMs")==-1&&phase(f.adapter,"firstStartMs")==-1,"no invented initialization or start");
+        f.owner.advance(2);f.ready(e);f.offer(first,0,"test");
+        check(phase(f.adapter,"initReadyMs")==2&&phase(f.adapter,"firstDispatchMs")==2&&phase(f.adapter,"firstStartMs")==-1,"dispatch not accepted start");
+        f.owner.advance(3);e.start(0);f.owner.drain();
+        f.owner.advance(4);e.start(0);f.owner.drain();
+        check(phase(f.adapter,"firstStartMs")==3,"actual first accepted start only, duplicate cannot overwrite");
+        f.owner.advance(5);e.callback.error(e.ids.get(0),StreamingTtsAdapter.Diagnostic.CALLBACK_OUTPUT);f.owner.drain();
+        check(phase(f.adapter,"failureMs")==5&&f.adapter.diagnostic()==StreamingTtsAdapter.Diagnostic.CALLBACK_OUTPUT,"classified failure uses monotonic callback receipt");
+        f.begin(second,2);
+        check(phase(f.adapter,"initReadyMs")==-1&&phase(f.adapter,"firstDispatchMs")==-1&&phase(f.adapter,"firstStartMs")==-1&&
+            phase(f.adapter,"failureMs")==-1&&f.adapter.diagnostic()==StreamingTtsAdapter.Diagnostic.NONE,"fresh generation resets content-free evidence");
+        e.callback.error(e.ids.get(0),StreamingTtsAdapter.Diagnostic.CALLBACK_SERVICE);f.owner.drain();
+        check(phase(f.adapter,"failureMs")==-1&&f.adapter.diagnostic()==StreamingTtsAdapter.Diagnostic.NONE,"old callbacks cannot record failure in fresh generation");
+        f.adapter.close();
+    }
     public static void main(String[] args){
+        diagnosticPhases();
         Object a=new Object(),b=new Object(),c=new Object();
         Fixture f=new Fixture();
         check(f.adapter.start(a,1,TtsPlaybackCoordinator.Source.STT_DRAFT,true,Locale.ENGLISH)==TtsPlaybackCoordinator.Start.DENIED
@@ -121,6 +143,7 @@ public final class StreamingTtsAdapterTest {
         f.owner.advance(9);check(e.ids.isEmpty()&&f.adapter.status()==StreamingTtsAdapter.Status.INITIALIZING,"init within bound");
         f.owner.advance(10);check(f.adapter.status()==StreamingTtsAdapter.Status.INIT_TIMEOUT&&e.shutdown==1&&f.owner.timers.isEmpty(),"init timeout without speech");
         e.init(StreamingTtsAdapter.Init.READY);f.owner.drain();check(e.ids.isEmpty(),"late timed-out init ignored");
+        check(f.adapter.diagnostic()==StreamingTtsAdapter.Diagnostic.INIT_DEADLINE,"init deadline evidence persists after discard");
         f=new Fixture();e=f.begin(a,1);f.offer(a,0,"no voice");e.init(StreamingTtsAdapter.Init.NO_OFFLINE_VOICE);f.owner.drain();
         check(f.adapter.status()==StreamingTtsAdapter.Status.NO_OFFLINE_VOICE&&e.ids.isEmpty()&&e.shutdown==1,"no offline voice, no fallback");
         check(f.adapter.offer(a,1,"continued text")==TtsPlaybackCoordinator.Offer.SEALED
@@ -131,17 +154,28 @@ public final class StreamingTtsAdapterTest {
 
         f=new Fixture();e=f.begin(a,1);f.ready(e);e.accept=false;f.offer(a,0,"reject");
         check(f.adapter.status()==StreamingTtsAdapter.Status.ENGINE_ERROR&&e.ids.size()==1&&e.stopped==1&&e.shutdown==1,"speak rejection stops without retry");
+        check(f.adapter.diagnostic()==StreamingTtsAdapter.Diagnostic.SPEAK_REJECTED,"rejected speak distinct from callback error");
         f=new Fixture();e=f.begin(a,1);f.ready(e);e.throwSpeak=true;f.offer(a,0,"throw");
         check(f.adapter.status()==StreamingTtsAdapter.Status.ENGINE_ERROR&&e.ids.size()==1&&e.shutdown==1,"speak exception fails safely");
         f=new Fixture();e=f.begin(a,1);f.ready(e);f.offer(a,0,"first");
         f.owner.advance(4);check(e.stopped==0,"startup under deadline");
         f.owner.advance(5);check(f.adapter.status()==StreamingTtsAdapter.Status.START_TIMEOUT&&e.stopped==1&&e.shutdown==1,"start timeout with stop");
         e.start(0);e.done(0);f.owner.drain();check(e.ids.size()==1,"late speech callbacks no replay");
+        check(f.adapter.diagnostic()==StreamingTtsAdapter.Diagnostic.START_DEADLINE,"stale callback cannot replace start deadline");
         f=new Fixture();e=f.begin(a,1);f.ready(e);f.offer(a,0,"long");f.owner.advance(2);e.start(0);f.owner.drain();
         f.owner.advance(15);e.start(0);f.owner.drain();f.owner.advance(31);check(e.stopped==0,"playback before original start timeout");
         f.owner.advance(32);check(f.adapter.status()==StreamingTtsAdapter.Status.PLAYBACK_TIMEOUT&&e.stopped==1&&e.shutdown==1,"duplicate start never extends playback");
         f=new Fixture();e=f.begin(a,1);f.ready(e);f.offer(a,0,"one");e.error(0);f.owner.drain();
         check(f.adapter.status()==StreamingTtsAdapter.Status.ENGINE_ERROR&&e.stopped==1&&e.shutdown==1,"exact engine error handled");
+        check(f.adapter.diagnostic()==StreamingTtsAdapter.Diagnostic.CALLBACK_GENERIC,"legacy callback category is generic");
+        next=f.begin(b,2);f.ready(next);f.offer(b,0,"two");
+        e.callback.error(e.ids.get(0),StreamingTtsAdapter.Diagnostic.CALLBACK_OUTPUT);f.owner.drain();
+        check(f.adapter.diagnostic()==StreamingTtsAdapter.Diagnostic.NONE,"stale categorised error cannot contaminate fresh generation");
+        next.callback.error(next.ids.get(0),StreamingTtsAdapter.Diagnostic.CALLBACK_NOT_INSTALLED);f.owner.drain();
+        check(f.adapter.status()==StreamingTtsAdapter.Status.ENGINE_ERROR&&f.adapter.diagnostic()==StreamingTtsAdapter.Diagnostic.CALLBACK_NOT_INSTALLED,
+            "actual exact callback category preserved without fallback");
+        next.callback.error(next.ids.get(0),StreamingTtsAdapter.Diagnostic.CALLBACK_NETWORK);f.owner.drain();
+        check(f.adapter.diagnostic()==StreamingTtsAdapter.Diagnostic.CALLBACK_NOT_INSTALLED,"late error cannot rewrite failure evidence");
         f=new Fixture();e=f.begin(a,1);f.offer(a,0,"one");f.offer(a,1,"two");
         check(f.adapter.offer(a,2,"three")==TtsPlaybackCoordinator.Offer.OVERLOADED&&f.adapter.status()==StreamingTtsAdapter.Status.SPEECH_OVERLOADED
             &&e.ids.isEmpty()&&e.shutdown==1,"slow init overload only speech stops");

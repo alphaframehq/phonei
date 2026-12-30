@@ -84,7 +84,12 @@ final class GatewayStreamingCall implements ConversationReplyUi.Source {
             c.setRequestProperty("Authorization","Bearer "+token);
             c.setFixedLengthStreamingMode(body.length);
             if(control.cancelled()||!q.current(ticket))return;
-            try(OutputStream out=c.getOutputStream()){out.write(body);}
+            try(OutputStream out=c.getOutputStream()){
+                // Opening the platform stream may block and outlive Stop or
+                // Activity teardown. Recheck before the first body write.
+                if(control.cancelled()||!q.current(ticket))return;
+                out.write(body);
+            }
             if(control.cancelled()||!q.current(ticket))return;
             int status=c.getResponseCode();
             if(status!=200){
@@ -176,7 +181,9 @@ final class GatewayStreamingCall implements ConversationReplyUi.Source {
         if(running!=null)running.cancel(true);
         HttpsURLConnection old=connection.get();
         if(old!=null){
-            try{DISCONNECTS.execute(()->{if(connection.compareAndSet(old,null))disconnect(old);});}
+            // Keep the worker's final cleanup reference. An early
+            // disconnect can run before a blocked platform connect completes.
+            try{DISCONNECTS.execute(()->{if(connection.get()==old)disconnect(old);});}
             catch(RejectedExecutionException busy){/* Network worker retains the cleanup fallback. */}
         }
     }

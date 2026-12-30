@@ -25,4 +25,7 @@
     <instrumentation android:name="com.phonei.emulator.PhoneiCoreLifecycleSmoke"
         android:targetPackage="com.phonei.app.dev"
         android:label="Phonei installed core lifecycle QA"/>
+    <instrumentation android:name="com.phonei.emulator.LegacyWakeLifecycleSmoke"
+        android:targetPackage="com.phonei.app.dev"
+        android:label="Phonei legacy foreground lifecycle QA"/>
 </manifest>

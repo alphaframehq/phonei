@@ -22,7 +22,7 @@ final class VerifiedEditor26 {
     private static boolean owner(AccessibilityNodeInfo n,String app) {
         return n!=null && n.getPackageName()!=null && app.contentEquals(n.getPackageName());
     }
-    private static AccessibilityNodeInfo targetRoot(UiAutomation ui,String app) {
+    static AccessibilityNodeInfo targetRoot(UiAutomation ui,String app) {
         AccessibilityNodeInfo active=ui.getRootInActiveWindow();
         try {
             if(active!=null && !owner(active,app)) return null;
