@@ -92,6 +92,34 @@ public final class CoreSessionStateTest {
         ck(body.contains("CoreSessionState.needsRecoveryNotice")&&body.contains("Recovered routine.")
             &&body.contains("append(\"assistant\",notice)")&&!body.contains("!retained"),"conditional notice is not suppressed by retained display");
 
+        for(int flags=0;flags<16;flags++)
+            ck(CoreSessionState.foregroundOwner((flags&1)!=0,(flags&2)!=0,(flags&4)!=0,(flags&8)!=0)
+                ==(flags==15),"actual owner needs foreground, page, screen and unlock");
+        int offStart=activity.indexOf("if(!Intent.ACTION_SCREEN_OFF.equals(intent.getAction()))");
+        String off=activity.substring(offStart,activity.indexOf("int bg,panel,line",offStart));
+        for(String stop:new String[]{"cancelReader();","cancelPack();","cancelCloud();","cancelGatewayStatus();",
+                "stopSpeech();","stopReading();","stopWake();","cancelSpeechCapabilityCheck();","closeDevProviderDialog();",
+                "devProviderSession.disable();","activeDialog.dismiss();"})
+            ck(off.contains(stop),"screen off cancels foreground-owned work: "+stop);
+        ck(off.indexOf("redactDevCredentialDraft();")>=0&&off.indexOf("redactDevCredentialDraft();")<off.indexOf("devProviderSession.disable();"),
+            "screen off redacts before destroying known-key matcher");
+        int readerStart=activity.indexOf("reader.read(url,(result, failure)->{");
+        String reader=activity.substring(readerStart,activity.indexOf("});",readerStart));
+        ck(reader.indexOf("visibleForegroundPage(\"home\")")>=0&&reader.indexOf("visibleForegroundPage(\"home\")")<reader.indexOf("ResearchPreview.show"),"reader cannot publish after lost foreground");
+        int packStart=activity.indexOf("void downloadPart(");
+        String pack=activity.substring(packStart,activity.indexOf("void cancelPack()",packStart));
+        int packGate=pack.lastIndexOf("if(!visibleForegroundPage(\"appearance\")){cancelPack();return;}");
+        ck(packGate>=0&&packGate<pack.indexOf("uiPack.merge")&&packGate<pack.indexOf("downloadPart(code,server,index+1,result)"),"pack cannot chain next request after lost foreground");
+        for(String callback:new String[]{"gatewayStatusClient.check(origin,gatewaySession,(status,error)->{","gatewayStatusClient.activate(origin,gatewaySession,reviewed,(credential,error)->{"}){
+            int gatewayStart=activity.indexOf(callback);
+            ck(gatewayStart>=0,"actual gateway callback");
+            String gateway=activity.substring(gatewayStart,activity.indexOf("});",gatewayStart));
+            ck(gateway.contains("!manualGatewayDialogAllowed()"),"gateway terminal rechecks native foreground lock/power");
+        }
+        ck(activity.contains("return visibleForegroundPage(\"ai\");"),"gateway uses shared page gate");
+        String providerDialog=new String(java.nio.file.Files.readAllBytes(
+            java.nio.file.Paths.get("src/com/phonei/app/DevProviderDialog.java")),java.nio.charset.StandardCharsets.UTF_8);
+        ck(providerDialog.contains("return allowed(activity)&&activity.visibleForegroundPage(\"ai\");"),"provider dialog uses same page gate");
         int redact=activity.indexOf("void redactDevCredentialDraft(){");
         ck(activity.indexOf("observeKnownChatCredentials();",redact)<activity.indexOf("if(gatewaySession.containsActiveBearer(draft))",redact),"observe before clearing active draft");
         ck(activity.contains("&&configCredentials.permitsHandoff()&&store.historyEra()==historyEra"),"real non-config transfer is denied after credential observation");

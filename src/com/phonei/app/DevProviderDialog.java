@@ -1,7 +1,6 @@
 package com.phonei.app;
 
 import android.app.AlertDialog;
-import android.app.KeyguardManager;
 import android.content.pm.ApplicationInfo;
 import android.text.Editable;
 import android.text.InputFilter;
@@ -43,8 +42,7 @@ final class DevProviderDialog implements AutoCloseable {
     }
     private String t(String en,String hi){return activity.safety(en,hi);}
     private boolean available(){
-        KeyguardManager lock=activity.getSystemService(KeyguardManager.class);
-        return allowed(activity)&&activity.foreground&&lock!=null&&!lock.isDeviceLocked();
+        return allowed(activity)&&activity.visibleForegroundPage("ai");
     }
     void show(){
         if(!available()){close();return;}

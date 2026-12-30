@@ -82,9 +82,16 @@ public class MainActivity extends Activity {
         @Override public void onReceive(Context context,Intent intent){
             if(!Intent.ACTION_SCREEN_OFF.equals(intent.getAction()))return;
             configTransferAllowed=false;
-            boolean active=speech!=null||speechSession.handoffPending()||capturingWake||activeCloud;
-            stopSpeech();stopReading();cancelCloud();stopWake();cancelSpeechCapabilityCheck();cancelGatewayStatus();
+            boolean active=speech!=null||speechSession.handoffPending()||capturingWake||activeCloud||activeReader||packDownloading;
+            // Screen-off can precede onPause. Invalidate every foreground owner now;
+            // no deferred network stage, test credential or pending approval survives.
+            redactDevCredentialDraft();
+            cancelGatewayStatus();closeDevProviderDialog();devProviderSession.disable();clearDevEndpointEvidence();
+            stopSpeech();stopReading();cancelPack();cancelReader();cancelCloud();stopWake();cancelSpeechCapabilityCheck();
+            if(activeDialog!=null){activeDialog.dismiss();activeDialog=null;}
+            if(menuDrawer!=null){menuDrawer.dismiss();menuDrawer=null;}
             if(active)updateState(tr("Stopped","रोक दिया"));
+            if(page.equals("ai"))refreshConnectionStatus();
         }
     };
     int bg,panel,line,fg,muted,accent,onAccent;
@@ -98,7 +105,7 @@ public class MainActivity extends Activity {
     boolean devProviderEnabled(){return DevProviderDialog.allowed(this)&&devProviderSession.enabled();}
     void closeDevProviderDialog(){if(devProviderDialog!=null){devProviderDialog.close();devProviderDialog=null;}}
     void openDevProviderDialog(){
-        if(!DevProviderDialog.allowed(this)||!foreground)return;
+        if(!DevProviderDialog.allowed(this)||!visibleForegroundPage("ai"))return;
         closeDevProviderDialog();devProviderDialog=new DevProviderDialog(this,devProviderSession);devProviderDialog.show();
     }
     private boolean containsActiveSecret(String value){
@@ -1405,8 +1412,9 @@ public class MainActivity extends Activity {
                 send.setText(tr("Stop","रोकें"));
                 updateState(tr("Reading page on this phone…","इस फ़ोन पर पेज पढ़ रहा है…"));
                 reader.read(url,(result, failure)->{
+                    if(!activeReader)return;
+                    if(!visibleForegroundPage("home")){cancelReader();return;}
                     activeReader = false;
-                    if (!foreground || !page.equals("home")) return;
                     send.setText(tr("Send ↑","भेजें ↑"));
                     updateState(modeStatus());
                     if (result != null) ResearchPreview.show(this, result);
@@ -1472,7 +1480,7 @@ public class MainActivity extends Activity {
             }).setNegativeButton(tr("Cancel","रद्द"),null).show());
     }
     void offerPack(String code){
-        if(packDownloading||LanguageEngine.builtIn(code)||uiPack.version.isEmpty())return;
+        if(!visibleForegroundPage("appearance")||packDownloading||LanguageEngine.builtIn(code)||uiPack.version.isEmpty())return;
         String server=store.str("server","");
         if(store.str("mode","Cloud").equals("Offline")||!CloudClient.validEndpoint(server)||gatewaySession.tokenFor(server).isEmpty()||
             gatewayCheck==GatewayCheck.REAUTHENTICATE||gatewayExpiryPassed()){
@@ -1481,10 +1489,11 @@ public class MainActivity extends Activity {
         activeDialog=dialogBuilder().setTitle(safety("Download UI language pack?","UI भाषा पैक डाउनलोड करें?"))
             .setMessage(LanguageEngine.name(code)+"\n\n"+safety("Only fixed public UI labels will be translated. No chats or phone data. This uses AI provider quota; download once and cache on the phone.","केवल स्थिर सार्वजनिक UI लेबल अनुवाद होंगे। चैट या फ़ोन डेटा नहीं। AI कोटा लगेगा; पैक फ़ोन पर सहेजा जाएगा।")+"\n\n"+uiPack.chunks.size()+" AI requests · "+server)
             .setNegativeButton(safety("Cancel","रद्द"),null)
-            .setPositiveButton(safety("Download","डाउनलोड"),(d,w)->{if(!foreground)return;packDownloading=true;downloadPart(code,server,0,new JSONObject());}).create();activeDialog.show();
+            .setPositiveButton(safety("Download","डाउनलोड"),(d,w)->{if(!visibleForegroundPage("appearance"))return;packDownloading=true;downloadPart(code,server,0,new JSONObject());}).create();activeDialog.show();
     }
     void downloadPart(String code,String server,int index,JSONObject result){
-        if(!foreground||!page.equals("appearance")||!packDownloading)return;
+        if(!packDownloading)return;
+        if(!visibleForegroundPage("appearance")){cancelPack();return;}
         if(!GatewaySession.sameOrigin(server,store.str("server",""))||gatewaySession.tokenFor(server).isEmpty()||
             gatewayCheck==GatewayCheck.REAUTHENTICATE||gatewayExpiryPassed()){
             cancelPack();section("appearance");return;
@@ -1499,8 +1508,9 @@ public class MainActivity extends Activity {
         fullButton(content,tr("Cancel download","डाउनलोड रद्द करें"),false,v->{cancelPack();section("appearance");});
         final long revision=gatewayRevision;
         cloud.ask(server,gatewaySession.tokenFor(server),"localize",uiPack.version+":"+index,code,(answer,ok,httpStatus)->{
-            if(!packDownloading||!foreground||!page.equals("appearance")||gatewayRevision!=revision||
+            if(!packDownloading||gatewayRevision!=revision||
                 !GatewaySession.sameOrigin(server,store.str("server","")))return;
+            if(!visibleForegroundPage("appearance")){cancelPack();return;}
             if(httpStatus==401)recordGatewayRejection(server,revision);
             if(!ok||!uiPack.merge(index,answer,result)){
                 packDownloading=false;setTitle("Phonei");section("appearance");new AlertDialog.Builder(this).setMessage(tr("Language pack download failed. Existing translations were not changed.","भाषा पैक डाउनलोड विफल। मौजूदा अनुवाद नहीं बदले।")).setPositiveButton("OK",null).show();return;
@@ -1822,6 +1832,7 @@ public class MainActivity extends Activity {
     }
     void checkGatewayStatus(){
         cancelGatewayStatus();
+        if(!manualGatewayDialogAllowed())return;
         String origin=GatewaySession.originOf(store.str("server",""));
         if(store.str("mode","Cloud").equals("Offline")){
             dialogBuilder().setTitle(tr("Session status","सेशन की स्थिति")).setMessage(tr("Cloud is disabled in Offline mode.","ऑफ़लाइन मोड में क्लाउड बंद है।")).setPositiveButton("OK",null).show();
@@ -1839,7 +1850,7 @@ public class MainActivity extends Activity {
         dialog.setOnDismissListener(d->{if(gatewayStatusDialog==dialog){gatewayStatusDialog=null;gatewayStatusClient.cancel();}});
         dialog.show();
         gatewayStatusClient.check(origin,gatewaySession,(status,error)->{
-            if(gatewayStatusDialog!=dialog||!foreground||!page.equals("ai")||gatewayRevision!=revision
+            if(gatewayStatusDialog!=dialog||!manualGatewayDialogAllowed()||gatewayRevision!=revision
                 ||!GatewaySession.sameOrigin(origin,store.str("server",""))
                 ||store.str("mode","Cloud").equals("Offline"))return;
             String message;
@@ -1862,6 +1873,7 @@ public class MainActivity extends Activity {
     }
     void activateGatewayInvitation(){
         cancelGatewayStatus();
+        if(!manualGatewayDialogAllowed())return;
         final String origin=GatewaySession.originOf(store.str("server",""));
         if(store.str("mode","Cloud").equals("Offline")||origin==null){
             dialogBuilder().setTitle(tr("One-time invitation","एक बार का आमंत्रण"))
@@ -1894,7 +1906,7 @@ public class MainActivity extends Activity {
         if(dialog.getWindow()!=null)dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         dialog.setOnShowListener(d->dialog.getButton(-1).setOnClickListener(v->{
             if(submitted[0])return;
-            if(!foreground||!page.equals("ai")||!GatewaySession.sameOrigin(origin,store.str("server",""))
+            if(gatewayStatusDialog!=dialog||!manualGatewayDialogAllowed()||!GatewaySession.sameOrigin(origin,store.str("server",""))
                 ||store.str("mode","Cloud").equals("Offline")){dialog.dismiss();return;}
             GatewayOnboarding.ActivationAttempt reviewed;
             try {
@@ -1910,7 +1922,7 @@ public class MainActivity extends Activity {
             notice.setText(tr("Activating once… If you close this dialog or the response is lost, the invitation may have been used. Do not resend it; ask for a fresh invitation.","एक बार सक्रिय कर रहे हैं… डायलॉग बंद होने या नतीजा खोने पर आमंत्रण उपयोग हो चुका हो सकता है। दोबारा न भेजें; नया आमंत्रण लें।"));
             gatewayStatusClient.activate(origin,gatewaySession,reviewed,(credential,error)->{
                 String current=store.str("server","");
-                if(gatewayStatusDialog!=dialog||!foreground||!page.equals("ai")
+                if(gatewayStatusDialog!=dialog||!manualGatewayDialogAllowed()
                     ||!GatewaySession.sameOrigin(origin,current)||store.str("mode","Cloud").equals("Offline"))return;
                 if(credential!=null){
                     try {
@@ -1992,11 +2004,12 @@ public class MainActivity extends Activity {
             token.getText().clear();store.set("server",url);dialog.dismiss();section("ai");
         }));dialog.show();
     }
-    private boolean manualGatewayDialogAllowed(){
+    boolean visibleForegroundPage(String expectedPage){
         KeyguardManager lock=getSystemService(KeyguardManager.class);
-        return foreground&&page.equals("ai")&&streamScreenInteractive()&&lock!=null
-            &&!lock.isDeviceLocked()&&!lock.isKeyguardLocked();
+        return CoreSessionState.foregroundOwner(foreground,expectedPage.equals(page),streamScreenInteractive(),
+            lock!=null&&!lock.isDeviceLocked()&&!lock.isKeyguardLocked());
     }
+    private boolean manualGatewayDialogAllowed(){return visibleForegroundPage("ai");}
     String reminderStatus(RoutineReminder reminder){
         if(reminder.state==RoutineReminder.State.ARMED){
             if(System.currentTimeMillis()>=reminder.dueMs+RoutineReminder.GRACE_MS)

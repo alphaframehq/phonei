@@ -1,5 +1,6 @@
 package com.phonei.emulator;
 
+import android.accessibilityservice.AccessibilityService;
 import android.app.Activity;
 import android.app.Application;
 import android.app.Instrumentation;
@@ -85,16 +86,13 @@ public final class PhoneiCoreLifecycleSmoke extends Instrumentation {
         reveal(PRIVATE_RESULT);
         if(prefs.contains("currentChat")||prefs.contains("history"))throw new AssertionError();
 
-        stage="background-resume";
-        int stops=probe.stopped, count=probe.created;
-        String launcher=launcher();
-        shell("input keyevent KEYCODE_HOME");
-        waitFor(()->launcher.equals(activePackage())&&!probe.resumed&&probe.stopped>stops);
-        launch();waitFor(()->probe.resumed&&probe.created==count);
-        requireEditor(DRAFT,false);reveal(PRIVATE_RESULT);
-        if(prefs.contains("currentChat")||prefs.contains("history"))throw new AssertionError();
+        // Keep the landscape interop gate and independently exercise a
+        // portrait Home round trip with a settled orientation.
+        verifyBackground(probe,prefs,"landscape",Configuration.ORIENTATION_LANDSCAPE);
+        stage="rotate-draft-return-portrait";
         rotate(probe,UiAutomation.ROTATION_FREEZE_0,Configuration.ORIENTATION_PORTRAIT);
-        requireEditor(DRAFT,false);
+        requireEditor(DRAFT,false);reveal(PRIVATE_RESULT);
+        verifyBackground(probe,prefs,"portrait",Configuration.ORIENTATION_PORTRAIT);
 
         stage="nav-open-settings";
         click("Menu");click("Settings");awaitHeading("Settings");
@@ -127,6 +125,33 @@ public final class PhoneiCoreLifecycleSmoke extends Instrumentation {
         // Never approve. Rotation must dismiss the review rather than replay it.
         rotate(probe,UiAutomation.ROTATION_FREEZE_90,Configuration.ORIENTATION_LANDSCAPE);
         await("Send ↑");assertNoReplay();reveal(SAVED_RESULT);assertPersistedBoundary(prefs);
+    }
+
+    private void verifyBackground(Probe probe,SharedPreferences prefs,String profile,int orientation)throws Exception{
+        String base="background-"+profile;
+        stage=base+"-ready";
+        waitFor(()->probe.resumed&&probe.orientation==orientation&&APP.equals(activePackage()));
+        String pid=shell("pidof "+APP).trim();
+        if(!Integer.toString(android.os.Process.myPid()).equals(pid))throw new AssertionError();
+        int stops=probe.stopped,created=probe.created,destroyed=probe.destroyed;
+        String launcher=launcher();
+        stage=base+"-home";
+        if(!ui.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME))throw new AssertionError();
+        stage=base+"-launcher";
+        waitFor(()->launcher.equals(activePackage()));
+        stage=base+"-stopped";
+        waitFor(()->!probe.resumed&&probe.stopped>stops);
+        stage=base+"-reopen";
+        launch();waitFor(()->probe.resumed);
+        stage=base+"-same-activity";
+        if(probe.created!=created||probe.destroyed!=destroyed||
+            !pid.equals(shell("pidof "+APP).trim()))throw new AssertionError();
+        stage=base+"-orientation";
+        if(probe.orientation!=orientation)throw new AssertionError();
+        stage=base+"-retained";
+        requireEditor(DRAFT,false);reveal(PRIVATE_RESULT);
+        assertNoReplay();
+        if(prefs.contains("currentChat")||prefs.contains("history"))throw new AssertionError();
     }
 
     private void verifyCold(Probe probe,SharedPreferences prefs)throws Exception{

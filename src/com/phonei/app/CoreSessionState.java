@@ -63,6 +63,11 @@ final class CoreSessionState {
         }
         boolean permitsHandoff(){return !blocked;}
     }
+    /** Last Activity callback is insufficient: actual screen and owner must still be valid. */
+    static boolean foregroundOwner(boolean foreground,boolean expectedPage,boolean interactive,boolean unlocked){
+        return foreground&&expectedPage&&interactive&&unlocked;
+    }
+
     /** An existing identical final notice already conveys the explicit review/no-replay
      * requirement. A retained conversation by itself never counts as that notice. */
     static boolean needsRecoveryNotice(String lastRole,String lastText,String notice){

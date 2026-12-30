@@ -73,7 +73,11 @@ final class VerifiedEditor26 {
                         point="native-focus";
                         n.performAction(AccessibilityNodeInfo.ACTION_FOCUS);
                     }else if(acted!=null && acted.equals(n)){
-                        if(n.getText()!=null && value.contentEquals(n.getText()))return;
+                        // Oreo TextView returns the actual native placeholder from
+                        // getTextForAccessibility when its editable text is empty.
+                        // The same node must explicitly report showing that hint;
+                        // an accepted clearing action alone is never enough.
+                        if(LegacyEditorReadback.matches(value,n.getText(),n.getHintText(),n.isShowingHintText()))return;
                         point="exact-readback";
                     }else{
                         Bundle args=new Bundle();args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,value);
