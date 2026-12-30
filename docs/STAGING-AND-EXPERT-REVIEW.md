@@ -1,0 +1,5 @@
+# Staging and offline expert review
+
+Run `python3 scripts/verify-live-staging.py` against an approved staging deployment to verify public HTTPS and installation session status. Supply `PHONEI_STAGING_GATEWAY_ORIGIN` and `PHONEI_STAGING_INSTALLATION_TOKEN` from the approved secret store. Add `--one-live-reply` to send one synthetic prompt through the configured provider. The command reports the transport contract without printing the token or provider reply.
+
+Run `python3 scripts/calibrate-offline-experts.py <aggregate-feedback.json>` on approved cohort totals with disjoint training and holdout splits. Schema 1 accepts `train` and `holdout` maps keyed by existing expert name, with score bands `8` and `9` and integer `accepted` and `declined` counts. The output proposes only more conservative thresholds, and reports `review_candidate`. This review tool assumes data governance and split independence were verified at the aggregate source. The application continues to apply its source-pinned expert weights.
