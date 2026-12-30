@@ -223,6 +223,36 @@ def check_gateway(port, backend, env, calls):
             "Revoked session should have no access to inference.")
     require(calls == [True], "Expected exactly one valid synthetic provider call.")
 
+    output = command([*session_cli, "issue", "--ttl-hours", "1"], backend, env, "Recovery test session")
+    active_token = dict(line.split(": ", 1) for line in output.splitlines())["Access token (shown once)"]
+    code, body = request(port, status_path, token=active_token)
+    require(code == 200, "Recovery test session is unavailable.")
+    return token, active_token, json.loads(body)
+
+
+def check_restore(runtime, state, backend, env, revoked, active, expected, calls):
+    # Restore to a clean, private fixture DB and boot a separate gateway from it.
+    sys.path.insert(0, str(runtime / "infra"))
+    from staging_tools import backup_sqlite
+
+    source = Path(env["PHONEI_SESSION_DB"])
+    snapshot = state / "gateway-backup.sqlite3"
+    restored = state / "gateway-restored.sqlite3"
+    backup_sqlite(source, snapshot, timeout=10)
+    backup_sqlite(snapshot, restored, timeout=10)
+    port = loopback_port()
+    restore_env = {**env, "PORT": str(port), "PHONEI_SESSION_DB": str(restored)}
+    with process([sys.executable, "-B", "server.py"], backend, restore_env) as gateway:
+        wait_for_service(gateway, port, "/healthz", "Restored gateway")
+        status_path = "/v1/session/status"
+        code, body = request(port, status_path, token=active)
+        require(code == 200 and json.loads(body) == expected,
+                "Restored active session or its quota differed from the snapshot.")
+        require(request(port, status_path, token=revoked)[0] == 401,
+                "The restored snapshot admitted a revoked session.")
+        require(calls == [True], "Restore checks unexpectedly contacted the provider.")
+    print("PHONEI_STAGING_SQLITE_RESTORE_PASS")
+
 
 def check_admin(backend, state, env):
     operators = state / "operators.json"
@@ -243,6 +273,7 @@ def run(repo, commit, profile):
         runtime, digest = load_verified_bundle(repo, commit, profile, root)
         state = root / "state"
         state.mkdir(mode=0o700)
+        (state / "sessions.sqlite3").touch(mode=0o600, exist_ok=False)
         backend = runtime / "backend"
         port = loopback_port()
         # Dedicating the environment to mock values prevents inheriting real provider settings.
@@ -262,7 +293,8 @@ def run(repo, commit, profile):
             }
             with process([sys.executable, "-B", "server.py"], backend, gateway_env) as gateway:
                 wait_for_service(gateway, port, "/healthz", "Gateway")
-                check_gateway(port, backend, gateway_env, calls)
+                restored = check_gateway(port, backend, gateway_env, calls)
+                check_restore(runtime, state, backend, gateway_env, *restored, calls)
                 if profile == "staging-full":
                     check_admin(backend, state, env)
 

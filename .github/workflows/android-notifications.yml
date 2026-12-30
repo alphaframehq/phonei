@@ -2,7 +2,14 @@ name: Android notifications and workspace UX
 
 on:
   push:
-    branches: ['work/phonei-notifications']
+    branches: ['work/phonei-notifications', 'work/phonei-production-readiness']
+    paths:
+      - '.github/workflows/android-notifications.yml'
+      - 'src/**'
+      - 'assets/**'
+      - 'AndroidManifest.xml'
+      - 'tests/emulator/PhoneiNotificationsSmoke.java'
+      - 'scripts/emulator-smoke.sh'
 
 permissions:
   contents: read

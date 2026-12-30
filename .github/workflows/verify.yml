@@ -1,7 +1,7 @@
 name: Verify source and emulator
 on:
   push:
-    branches: [main, phonei/next-batch]
+    branches: [main, phonei/next-batch, work/phonei-production-readiness]
   pull_request:
   workflow_dispatch:
     inputs:
@@ -155,8 +155,8 @@ jobs:
         env:
           PHONEI_FULL_UX: ${{ inputs.full_ux || false }}
           PHONEI_CAPABILITY_QA: ${{ inputs.speech_capability || false }}
-          PHONEI_RESPONSIVE_UX: ${{ matrix.api == 36 && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/phonei/next-batch') && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
-          PHONEI_KEYBOARD_QA: ${{ matrix.api == 36 && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/phonei/next-batch') && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
+          PHONEI_RESPONSIVE_UX: ${{ matrix.api == 36 && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/phonei/next-batch' || github.ref == 'refs/heads/work/phonei-production-readiness') && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
+          PHONEI_KEYBOARD_QA: ${{ matrix.api == 36 && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/phonei/next-batch' || github.ref == 'refs/heads/work/phonei-production-readiness') && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
         with:
           api-level: ${{ matrix.api }}
           target: google_apis
@@ -176,7 +176,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
   android-live-voice:
-    if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/phonei/next-batch') || (github.event_name == 'workflow_dispatch' && inputs.live_voice_ui) }}
+    if: ${{ (github.event_name == 'push' && (github.ref == 'refs/heads/phonei/next-batch' || github.ref == 'refs/heads/work/phonei-production-readiness')) || (github.event_name == 'workflow_dispatch' && inputs.live_voice_ui) }}
     name: Installed live voice callback UI (API 36, synthetic text)
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -206,7 +206,7 @@ jobs:
           enable-hw-keyboard: true
           script: bash scripts/emulator-smoke.sh --live-voice-only
   android-routine-storage:
-    if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/phonei/next-batch') || (github.event_name == 'workflow_dispatch' && inputs.routine_storage_ui) }}
+    if: ${{ (github.event_name == 'push' && (github.ref == 'refs/heads/phonei/next-batch' || github.ref == 'refs/heads/work/phonei-production-readiness')) || (github.event_name == 'workflow_dispatch' && inputs.routine_storage_ui) }}
     name: Installed routine corrupted-storage recovery (API 36, disposable)
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -236,7 +236,7 @@ jobs:
           enable-hw-keyboard: true
           script: env PHONEI_EXPECTED_EMULATOR_API=36 bash scripts/emulator-smoke.sh --routine-storage-only
   android-live-stream:
-    if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/phonei/next-batch') || (github.event_name == 'workflow_dispatch' && inputs.live_stream_ui) }}
+    if: ${{ (github.event_name == 'push' && (github.ref == 'refs/heads/phonei/next-batch' || github.ref == 'refs/heads/work/phonei-production-readiness')) || (github.event_name == 'workflow_dispatch' && inputs.live_stream_ui) }}
     name: Installed real TLS streaming UI (API 36, synthetic gateway)
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -266,7 +266,7 @@ jobs:
           enable-hw-keyboard: true
           script: bash scripts/emulator-smoke.sh --installed-stream-only
   android-live-tts:
-    if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/phonei/next-batch') || (github.event_name == 'workflow_dispatch' && inputs.live_tts_ui) }}
+    if: ${{ (github.event_name == 'push' && (github.ref == 'refs/heads/phonei/next-batch' || github.ref == 'refs/heads/work/phonei-production-readiness')) || (github.event_name == 'workflow_dispatch' && inputs.live_tts_ui) }}
     name: Installed real streaming TTS callbacks (API 36, synthetic gateway)
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -296,7 +296,7 @@ jobs:
           enable-hw-keyboard: true
           script: env PHONEI_EXPECTED_EMULATOR_API=36 bash scripts/emulator-smoke.sh --installed-tts-only
   android-provider-picker:
-    if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/phonei/next-batch') || (github.event_name == 'workflow_dispatch' && inputs.provider_picker_ui) }}
+    if: ${{ (github.event_name == 'push' && (github.ref == 'refs/heads/phonei/next-batch' || github.ref == 'refs/heads/work/phonei-production-readiness')) || (github.event_name == 'workflow_dispatch' && inputs.provider_picker_ui) }}
     name: Installed synthetic provider picker QA (API 36, isolated overlay)
     runs-on: ubuntu-latest
     timeout-minutes: 35
@@ -355,7 +355,7 @@ jobs:
         if: always()
         run: rm -rf -- "$RUNNER_TEMP/phonei-provider-overlay"
   android-locale:
-    if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/phonei/next-batch') || (github.event_name == 'workflow_dispatch' && inputs.locale_ux) }}
+    if: ${{ (github.event_name == 'push' && (github.ref == 'refs/heads/phonei/next-batch' || github.ref == 'refs/heads/work/phonei-production-readiness')) || (github.event_name == 'workflow_dispatch' && inputs.locale_ux) }}
     name: Installed Hindi and Arabic responsive UX (API 36, synthetic cache)
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -395,7 +395,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
   android-reader:
-    if: ${{ (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/phonei/next-batch') && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
+    if: ${{ (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/phonei/next-batch' || github.ref == 'refs/heads/work/phonei-production-readiness') && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
     name: Installed reader controlled fixture (API 36)
     runs-on: ubuntu-latest
     timeout-minutes: 30

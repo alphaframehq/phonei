@@ -1,7 +1,7 @@
 # Phonei production readiness handoff
 
 This branch carries runtime acceptance and focused Android regression checks and a disposable Direct APK update rehearsal on
-Dot's `phonei/next-batch` candidate at `34f68418534cbdb42f4d0657addcdb1f9ea21653`. The [Android production
+Dot's `phonei/next-batch` candidate at `34f68418534cbdb42f4d0657addcdb1f9ea21653`, including the notification and workspace changes at `397a8a78bc6bef04a1ab8435b8b117f02307bfc4`. The [Android production
 parity workflow](../.github/workflows/production-parity.yml) remains the shared
 build path for the unsigned Play and Direct packages.
 
@@ -12,6 +12,7 @@ build path for the unsigned Play and Direct packages.
 | Gateway sessions | The job verifies active session expiry metadata, duplicate request handling, quota limits, and revoked access with a loopback HTTPS provider. |
 | Android compatibility | The [candidate's full emulator run](https://github.com/alphaframehq/phonei/actions/runs/52622314544) identified two follow-ups. The focused branch workflow checks the API 26 smoke suites and repeats the API 36 streaming TTS fixture. |
 | Direct APK upgrade | A fresh API 36 emulator installs version 4, updates to version 5 with a disposable signer, and checks that synthetic local state survives. It also verifies Android rejects a mismatched signer and a version downgrade. |
+| SQLite recovery | The bundle test restores a synthetic gateway snapshot to a separate private database and checks active quota and revoked access through the restored service. |
 | Release QA | Record the Android workflow results and physical-device sign-off before promotion. |
 
 The rehearsal keys and APKs are temporary CI inputs. The Play App Bundle still requires the approved Play build and upload path.
