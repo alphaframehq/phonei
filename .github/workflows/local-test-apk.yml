@@ -15,7 +15,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          fetch-depth: 2
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
         with:
@@ -30,6 +30,7 @@ jobs:
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           git merge-base --is-ancestor d4d6a5bb274d781cc881291e78225925781f6bde "$GITHUB_SHA"
+          git diff --exit-code d4d6a5bb274d781cc881291e78225925781f6bde "$GITHUB_SHA" -- . ':(exclude).github/workflows/local-test-apk.yml'
           work=$(mktemp -d "$RUNNER_TEMP/phonei-local.XXXXXX")
           trap 'rm -rf -- "$work"' EXIT
           git archive HEAD | tar -x -C "$work"
