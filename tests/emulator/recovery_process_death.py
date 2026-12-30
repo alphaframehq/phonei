@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Opt-in host QA for an installed development APK on a dedicated emulator.
 Settings opens only through ordinary user review. No timers/alarms or test hooks.
-This is not part of standard CI.
+Run by the explicitly disposable API36 core lifecycle job only.
 """
 import argparse
 import os
@@ -155,13 +155,17 @@ class Device:
         self.tap_node(field)
         self.require_phonei()
         self.shell("input text " + remote_text(value))
+        self.until(lambda: (current := select()) is not None and current.get("text") == value,
+                   "Native editable field did not retain synthetic text")
 
     def pids(self):
         value = self.shell("pidof " + PACKAGE, check=False)
         return {part for part in value.split() if part.isdigit()}
 
     def cold_start(self):
-        self.shell("am start -W -a android.intent.action.MAIN -n " + ACTIVITY, timeout=25)
+        launch = self.shell("am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -f 0x10200000 -n " + ACTIVITY, timeout=25)
+        if "Status: ok" not in launch or "Error:" in launch or "Exception" in launch:
+            raise RuntimeError("Phonei launcher entry was not accepted")
         self.wait_package(PACKAGE)
         return self.until(self.pids, "Expected new Phonei process")
 
@@ -169,8 +173,14 @@ class Device:
         # No force-stop fallback: if Android will not kill the background process,
         # fail honestly rather than test a different lifecycle event.
         self.shell("input keyevent KEYCODE_HOME")
-        self.until(lambda: self.foreground() not in (None, PACKAGE, SETTINGS),
-                   "Expected launcher rather than Phonei/Settings")
+        resolved = self.shell("cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME")
+        candidates = [line for line in resolved.splitlines() if re.fullmatch(r"[A-Za-z0-9_.]+/[A-Za-z0-9_.$]+", line)]
+        if len(candidates) != 1:
+            raise RuntimeError("Expected one resolved public launcher")
+        launcher = candidates[0].split("/", 1)[0]
+        if launcher in {"android", PACKAGE, SETTINGS}:
+            raise RuntimeError("Unexpected launcher")
+        self.until(lambda: self.foreground() == launcher, "Expected actual resolved launcher")
         if not old_pids & self.pids():
             raise RuntimeError("Phonei process was not alive immediately before the planned kill")
         self.shell("am kill " + PACKAGE)
@@ -196,8 +206,10 @@ class Device:
         self.type_field(0, TEST_PHRASE)
         self.type_field(1, "Open settings; Open calculator")
         self.tap("Save")
-        self.tap("Review routine")
-        self.locate(TEST_PHRASE)
+        self.tap_node(self.locate("Review routine, " + TEST_PHRASE))
+        field = self.locate(TEST_PHRASE)
+        if field.get("class") != "android.widget.EditText":
+            raise RuntimeError("Routine was not loaded into the editable reviewed composer")
         self.tap("Send ↑")
         self.locate("Your learned offline routine is ready.", partial=True)
         self.tap("Review next step")
@@ -220,7 +232,8 @@ class Device:
         self.no_automatic_launch()
         if self.find("Recovered routine.", partial=True) is not None or self.find("Step succeeded · continue") is not None:
             raise RuntimeError("Stopped checkpoint was restored after second cold restart")
-        self.locate("Tasks")
+        self.locate("Menu")
+        self.locate("Send ↑")
         print("PHONEI_PROCESS_DEATH_PASS explicit Settings handoff, distinct cold PID, result-only review, durable stop")
 
 

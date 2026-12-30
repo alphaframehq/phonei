@@ -39,6 +39,7 @@ jobs:
           # Keep the original reviewed base and ancestry, and require both
           # its exact old pins and the explicitly reviewed resulting pins.
           # Reviewed narrow landscape/reader/language source and speech query/verifier changes.
+          # Review adds Core App Engine lifecycle, credential redaction and TTS callback evidence.
           # Any other packaging input change requires a separate exact review.
           while read -r old expected path; do
             test ! -L "$path"
@@ -48,7 +49,7 @@ jobs:
             test -z "$(git status --porcelain --untracked-files=all -- "$path")"
           done <<'PINS'
           a952ee190259aa12319f7e991c383b1e0dc5cf42 b5dcf0b603a12b183493cc32e22651d963b670d8 AndroidManifest.xml
-          3f996b6425512af00c5c9faa1589e374c0387b3d fb5ffaa09942c8aa9c5b8e57bb4f1cef5287e8c8 src
+          3f996b6425512af00c5c9faa1589e374c0387b3d 43d2d05d52280b93fe65f12baa65bb7e1ef8c835 src
           c4a6151f900bdf28360fd95b2340272110a96d4f c4a6151f900bdf28360fd95b2340272110a96d4f res
           18b3586f2593826a5397cced2bf9ef8f1bfcbb27 18b3586f2593826a5397cced2bf9ef8f1bfcbb27 assets
           908878f89c5369f66cfcaa97b51ccd638b5e9dd6 908878f89c5369f66cfcaa97b51ccd638b5e9dd6 deps

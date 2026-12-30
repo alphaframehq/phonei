@@ -127,6 +127,23 @@ public final class TtsPlaybackCoordinatorTest {
         p=player();start(p,a,1,0);p.offer(a,0,"x");first=p.poll(a,1);
         check(p.tick(a,6)&&p.reason()==TtsPlaybackCoordinator.Reason.START_TIMEOUT&&p.pendingStop()==null,"undispatched item times out without speaking");
         check(!p.claimSpeak(first,7),"timed-out issued item cannot claim");
+        // No observer runs between these two callbacks. The active timestamp is transient;
+        // the generation receipt must remain accurate after the engine goes idle.
+        p=player();start(p,a,1,0);p.offer(a,0,"One.");first=dispatch(p,a,1);
+        check(p.acceptedStarts()==0&&p.acceptedDones()==0,"dispatch is not a callback");
+        check(p.onStart("wrong",1)==TtsPlaybackCoordinator.Callback.STALE&&p.acceptedStarts()==0,"wrong ID cannot create evidence");
+        p.onStart(first.id,1);p.onStart(first.id,1);p.onDone(first.id,1);p.onDone(first.id,1);
+        check(p.state()==TtsPlaybackCoordinator.State.ACCEPTING&&p.outstandingCount()==0
+            &&p.acceptedStarts()==1&&p.acceptedDones()==1,"fast callbacks retained once with upstream still open");
+        p.finishInput(a);
+        check(p.state()==TtsPlaybackCoordinator.State.COMPLETE&&p.acceptedStarts()==1&&p.acceptedDones()==1,"complete retains counts, not content");
+        start(p,b,2,2);check(p.acceptedStarts()==0&&p.acceptedDones()==0,"new generation independent");
+        p.onStart(first.id,2);p.onDone(first.id,2);
+        check(p.acceptedStarts()==0&&p.acceptedDones()==0,"old callbacks cannot contaminate new generation");
+        p.offer(b,0,"Two.");second=dispatch(p,b,2);p.onDone(second.id,3);
+        check(p.acceptedStarts()==0&&p.acceptedDones()==1,"done without start cannot satisfy start evidence");
+        p.stop(b,TtsPlaybackCoordinator.Reason.USER_STOP);p.onStart(second.id,3);p.onDone(second.id,3);
+        check(p.acceptedStarts()==0&&p.acceptedDones()==1,"stopped generation cannot accept callbacks");
         System.out.println(n+" bounded downstream TTS playback policy checks passed");
     }
 }

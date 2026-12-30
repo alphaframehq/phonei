@@ -230,6 +230,20 @@ public final class DevProviderClientTest {
             String savedDraft=session.redactDraft(raw);session.disable();
             yes(savedDraft.equals(clean)&&!savedDraft.contains(key));
             yes(session.redactDraft(ordinary)==ordinary);
+
+            // The user could type a future key before navigating to configure it.
+            // Replacing the session must remove old matches, then newly recognized matches.
+            String nextKey="test-only-replacement-value";
+            String preexisting=ordinary+key+" then "+nextKey+" tail";
+            yes(session.redactDraft(preexisting)==preexisting);
+            yes(session.enable(generic,"model",KEY));
+            String beforeReplace=session.redactDraft(preexisting);
+            yes(beforeReplace.equals(ordinary+"[redacted] then "+nextKey+" tail"));
+            yes(session.enable(generic,"next-model",nextKey.toCharArray()));
+            String afterReplace=session.redactDraft(beforeReplace);
+            yes(afterReplace.equals(ordinary+"[redacted] then [redacted] tail"));
+            session.disable();
+            yes(session.redactDraft(afterReplace).equals(afterReplace));
         }finally{session.close();}
         char[] markerKey="[redacted]".toCharArray();
         String markerDraft=DevProviderClient.redactDraft("Keep "+new String(markerKey)+" tail",markerKey);
@@ -248,6 +262,21 @@ public final class DevProviderClientTest {
         yes(pause.indexOf("redactDevCredentialDraft();")>=0&&pause.indexOf("redactDevCredentialDraft();")<pause.indexOf("devProviderSession.disable()"));
         String nav=source.substring(source.indexOf("void displayPage("),source.indexOf("void persist()"));
         yes(nav.indexOf("redactDevCredentialDraft();")>=0&&nav.indexOf("redactDevCredentialDraft();")<nav.indexOf("draft=input.getText()"));
+
+        String dialog=new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("src/com/phonei/app/DevProviderDialog.java")),
+            java.nio.charset.StandardCharsets.UTF_8);
+        String redact="activity.redactDevCredentialDraft();";
+        String enable=dialog.substring(dialog.indexOf("private void enable()"),dialog.indexOf("private void confirm("));
+        int oldKey=enable.indexOf(redact),replaceKey=enable.indexOf("session.enable(target,id,secret)"),newKey=enable.lastIndexOf(redact);
+        if(!(oldKey>=0&&oldKey<replaceKey&&replaceKey<newKey&&newKey<enable.indexOf("dialog.dismiss()")))
+            throw new AssertionError("Redact the retiring and newly recognized credentials before returning to the app");
+        checks++;
+        int startDisable=dialog.indexOf("private void disableSession()");
+        yes(startDisable>=0);
+        String disable=dialog.substring(startDisable,dialog.indexOf("private void resetTestEvidence()"));
+        yes(disable.indexOf(redact)>=0&&disable.indexOf(redact)<disable.indexOf("session.disable()"));
+        yes(dialog.contains("disableSession();clearDraft();"));
+        yes(dialog.contains("if(old!=null&&!Objects.equals(old.target,next))disableSession();"));
     }
     static void sessionChecks(DevProviderClient.Target generic)throws Exception{
         AtomicInteger calls=new AtomicInteger();CountDownLatch reply=new CountDownLatch(1);AtomicReference<String> result=new AtomicReference<>();

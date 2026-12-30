@@ -118,10 +118,29 @@ public final class PhoneiStreamSmoke extends Instrumentation {
             control("POST","/prepare-normal");
             review("Explain wind");tap("Send once");await("Send ↑");waitIdle(3,true,false);
             if(fullCount()!=assistantBefore+2||historyHas(A))throw new AssertionError("Fresh stream failed exact commit");
+            // Observe real lifecycle cancellation on the existing synthetic TLS endpoint.
+            // No timing-only substitute: the provider holds an open lease and withholds its terminal.
+            stage="Home drops real pending stream";
+            String launcher=launcher();String pid=shell("pidof "+APP).trim();
+            if(!pid.matches("[0-9]+"))throw new AssertionError("Expected one installed process");
+            control("POST","/prepare-stall");
+            review("Explain fog");tap("Send once");await("Stop");await(A);
+            JSONObject pending=control("GET","/status");
+            if(pending.getInt("calls")!=4||pending.getInt("activeLeases")!=1||
+                pending.getBoolean("completed")||pending.getBoolean("released")||historyHas(A))
+                throw new AssertionError("No real pending prefix before Home");
+            shell("input keyevent KEYCODE_HOME");
+            waitPackage(launcher);waitIdle(4,false,true);
+            launch();await("Send ↑");
+            if(!pid.equals(shell("pidof "+APP).trim())||find(root(),"Stop",false)!=null||
+                find(root(),A,false)!=null||fullCount()!=assistantBefore+2||historyHas(A))
+                throw new AssertionError("Lifecycle cancellation left old work visible or persisted");
+            // Resumption must not reopen the stream or create any new upstream call.
+            expectState(4,false,true,false);
             // Synthetic token and separate operator key must not enter preference values.
             for(Object v:prefs.getAll().values())if(String.valueOf(v).contains(token)||String.valueOf(v).contains(key))
                 throw new AssertionError("Unexpected fixture credential persistence");
-            result.putString("stream","PHONEI_STREAM_UI_PASS realTls=true prefixBeforeRelease=true cancelledUpstream=true exactFinalCommit=true freshRequest=true calls=3 tts=NOT_TESTED\n");
+            result.putString("stream","PHONEI_STREAM_UI_PASS realTls=true prefixBeforeRelease=true cancelledUpstream=true exactFinalCommit=true freshRequest=true homeCancelled=true calls=4 tts=NOT_TESTED\n");
             finish(Activity.RESULT_OK,result);
         }catch(Throwable failure){
             // Do not print any dialog, prompt, certificate secret, or token.
@@ -175,8 +194,27 @@ public final class PhoneiStreamSmoke extends Instrumentation {
         return n;
     }
     private void launch()throws Exception{
-        String response=shell("am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n "+APP+"/com.phonei.app.MainActivity");
+        String response=shell("am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -f 0x10200000 -n "+APP+"/com.phonei.app.MainActivity");
         if(!response.contains("Status: ok"))throw new AssertionError("App launch not confirmed");
+    }
+    private String launcher()throws Exception{
+        String result=shell("cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME");
+        String resolved="";
+        for(String line:result.split("\n")){
+            String component=line.trim();
+            if(component.matches("[A-Za-z0-9_.]+/[A-Za-z0-9_.$]+"))resolved=component.substring(0,component.indexOf('/'));
+        }
+        if(resolved.isEmpty()||APP.equals(resolved)||"android".equals(resolved))throw new AssertionError("No launcher");
+        return resolved;
+    }
+    private void waitPackage(String pkg){
+        long end=SystemClock.uptimeMillis()+WAIT;
+        while(SystemClock.uptimeMillis()<end){
+            AccessibilityNodeInfo n=ui.getRootInActiveWindow();
+            if(n!=null&&pkg.equals(String.valueOf(n.getPackageName())))return;
+            SystemClock.sleep(100);
+        }
+        throw new AssertionError("Expected active package");
     }
     private static String read(InputStream in)throws Exception{
         ByteArrayOutputStream out=new ByteArrayOutputStream();byte[] b=new byte[1024];int n;

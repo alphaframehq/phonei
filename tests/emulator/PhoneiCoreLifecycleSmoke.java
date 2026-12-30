@@ -1,0 +1,275 @@
+package com.phonei.emulator;
+
+import android.app.Activity;
+import android.app.Application;
+import android.app.Instrumentation;
+import android.app.UiAutomation;
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.content.pm.ApplicationInfo;
+import android.content.res.Configuration;
+import android.os.Bundle;
+import android.os.ParcelFileDescriptor;
+import android.os.SystemClock;
+import android.view.accessibility.AccessibilityNodeInfo;
+
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+
+/** Actual native controls and Activity lifecycle; only on a freshly prepared QEMU development app. */
+public final class PhoneiCoreLifecycleSmoke extends Instrumentation {
+    private static final String APP="com.phonei.app.dev", MAIN="com.phonei.app.MainActivity";
+    private static final String PRIVATE_RESULT="7+11 = 18", SAVED_RESULT="9+13 = 22";
+    private static final String DRAFT="Lifecycle draft 🙂 keep";
+    private static final int ANCHOR=2, FOCUS=8;
+    private static final long WAIT=16000;
+    private Bundle args;
+    private UiAutomation ui;
+    private String stage="guards";
+
+    @Override public void onCreate(Bundle arguments){super.onCreate(arguments);args=arguments;start();}
+    @Override public void onStart(){
+        Bundle result=new Bundle();
+        Application app=null;
+        Probe probe=new Probe();
+        boolean rotate=false,pass=false;
+        String phase=args==null?"":args.getString("phase","");
+        try{
+            ui=getUiAutomation();
+            Context target=getTargetContext();
+            if(args==null||!"yes".equals(args.getString("disposable"))||
+                !("foreground".equals(phase)||"cold".equals(phase))||
+                !APP.equals(target.getPackageName())||
+                (target.getApplicationInfo().flags&ApplicationInfo.FLAG_DEBUGGABLE)==0||
+                !("1".equals(shell("getprop ro.kernel.qemu").trim())||
+                  "1".equals(shell("getprop ro.boot.qemu").trim())))throw new AssertionError();
+            app=(Application)target.getApplicationContext();
+            app.registerActivityLifecycleCallbacks(probe);
+            SharedPreferences prefs=target.getSharedPreferences("phonei_private",Context.MODE_PRIVATE);
+            if("foreground".equals(phase)){
+                stage="seed";
+                if(!prefs.getAll().isEmpty()||!prefs.edit().putString("language","English")
+                    .putString("mode","Offline").putBoolean("tts",false).commit())throw new AssertionError();
+                rotate=true;
+                if(!ui.setRotation(UiAutomation.ROTATION_FREEZE_0))throw new AssertionError();
+                verifyForeground(probe,prefs);
+            }else verifyCold(probe,prefs);
+            pass=true;
+        }catch(Throwable failure){
+            result.putString("stream","PHONEI_CORE_LIFECYCLE_FAIL stage="+stage+
+                " type="+failure.getClass().getSimpleName()+"\n");
+        }finally{
+            if(app!=null)app.unregisterActivityLifecycleCallbacks(probe);
+            if(rotate&&!ui.setRotation(UiAutomation.ROTATION_UNFREEZE)){
+                pass=false;result.putString("stream","PHONEI_CORE_LIFECYCLE_FAIL stage=cleanup type=AssertionError\n");
+            }
+        }
+        if(pass)result.putString("stream","PHONEI_CORE_LIFECYCLE_PASS phase="+phase+
+            " pid="+android.os.Process.myPid()+"\n");
+        finish(pass?Activity.RESULT_OK:Activity.RESULT_CANCELED,result);
+    }
+
+    private void verifyForeground(Probe probe,SharedPreferences prefs)throws Exception{
+        stage="cold-launch";
+        launch();await("Menu");await("Send ↑");
+        waitFor(()->probe.created==1&&probe.resumed&&probe.orientation==Configuration.ORIENTATION_PORTRAIT);
+        assertNoReplay();
+        send("calculate 7+11");reveal(PRIVATE_RESULT);
+        if(prefs.contains("currentChat")||prefs.contains("history"))throw new AssertionError();
+
+        stage="rotate-draft";
+        setEditor(DRAFT,true);
+        rotate(probe,UiAutomation.ROTATION_FREEZE_90,Configuration.ORIENTATION_LANDSCAPE);
+        requireEditor(DRAFT,true);
+        reveal(PRIVATE_RESULT);
+        if(prefs.contains("currentChat")||prefs.contains("history"))throw new AssertionError();
+
+        stage="background-resume";
+        int stops=probe.stopped, count=probe.created;
+        String launcher=launcher();
+        shell("input keyevent KEYCODE_HOME");
+        waitFor(()->launcher.equals(activePackage())&&!probe.resumed&&probe.stopped>stops);
+        launch();waitFor(()->probe.resumed&&probe.created==count);
+        requireEditor(DRAFT,false);reveal(PRIVATE_RESULT);
+        if(prefs.contains("currentChat")||prefs.contains("history"))throw new AssertionError();
+        rotate(probe,UiAutomation.ROTATION_FREEZE_0,Configuration.ORIENTATION_PORTRAIT);
+        requireEditor(DRAFT,false);
+
+        stage="rotate-navigation";
+        click("Menu");click("Settings");click("Memory & learning");
+        reveal("Keep chat history on this device");
+        rotate(probe,UiAutomation.ROTATION_FREEZE_90,Configuration.ORIENTATION_LANDSCAPE);
+        reveal("Keep chat history on this device");
+        click("Keep chat history on this device");
+        waitFor(()->prefs.getBoolean("historyEnabled",false));
+        if(prefs.getString("currentChat","").contains("7+11"))throw new AssertionError();
+        click("Back");await("Memory & learning");click("Back");await("Send ↑");
+        requireEditor(DRAFT,false);reveal(PRIVATE_RESULT);
+        rotate(probe,UiAutomation.ROTATION_FREEZE_0,Configuration.ORIENTATION_PORTRAIT);
+        requireEditor(DRAFT,false);reveal(PRIVATE_RESULT);
+
+        stage="post-consent";
+        send("calculate 9+13");reveal(SAVED_RESULT);
+        waitFor(()->prefs.getString("currentChat","").contains(SAVED_RESULT));
+        assertPersistedBoundary(prefs);
+
+        stage="rotate-pending-review";
+        send("Open settings");await("Open system settings");await("Allow once");
+        // Never approve. Rotation must dismiss the review rather than replay it.
+        rotate(probe,UiAutomation.ROTATION_FREEZE_90,Configuration.ORIENTATION_LANDSCAPE);
+        await("Send ↑");assertNoReplay();reveal(SAVED_RESULT);assertPersistedBoundary(prefs);
+    }
+
+    private void verifyCold(Probe probe,SharedPreferences prefs)throws Exception{
+        stage="cold-persistence";
+        assertPersistedBoundary(prefs);
+        launch();await("Menu");await("Send ↑");
+        waitFor(()->probe.created==1&&probe.resumed);
+        reveal(SAVED_RESULT);
+        if(find(root(),PRIVATE_RESULT)!=null)throw new AssertionError();
+        AccessibilityNodeInfo composer=editable(root());
+        if(composer==null||(!composer.isShowingHintText()&&composer.getText()!=null&&composer.getText().length()!=0))
+            throw new AssertionError();
+        assertNoReplay();
+    }
+
+    private void assertPersistedBoundary(SharedPreferences prefs){
+        String current=prefs.getString("currentChat","");
+        if(!prefs.getBoolean("historyEnabled",false)||!current.contains(SAVED_RESULT)||current.contains("7+11"))
+            throw new AssertionError();
+    }
+
+    private void assertNoReplay(){
+        long deadline=SystemClock.uptimeMillis()+1300;
+        do{
+            AccessibilityNodeInfo r=root();
+            if(r==null||find(r,"Allow once")!=null||find(r,"Stop")!=null||
+                find(r,"Review next step")!=null)throw new AssertionError();
+            SystemClock.sleep(100);
+        }while(SystemClock.uptimeMillis()<deadline);
+    }
+    private void rotate(Probe probe,int setting,int orientation){
+        int originalCreated=probe.created,originalDestroyed=probe.destroyed;
+        if(!ui.setRotation(setting))throw new AssertionError();
+        waitFor(()->probe.created>originalCreated&&probe.destroyed>originalDestroyed&&
+            probe.orientation==orientation&&probe.resumed&&APP.equals(activePackage()));
+    }
+    private void launch()throws Exception{
+        String result=shell("am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -f 0x10200000 -n "+APP+"/"+MAIN);
+        if(!result.contains("Status: ok")||result.contains("Error:")||result.contains("Exception"))throw new AssertionError();
+        waitFor(()->APP.equals(activePackage()));
+    }
+    private String launcher()throws Exception{
+        String result=shell("cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME");
+        String resolved="";
+        for(String line:result.split("\n")){
+            String component=line.trim();
+            if(component.matches("[A-Za-z0-9_.]+/[A-Za-z0-9_.$]+"))resolved=component.substring(0,component.indexOf('/'));
+        }
+        if(resolved.isEmpty()||APP.equals(resolved)||"android".equals(resolved))throw new AssertionError();
+        return resolved;
+    }
+    private String activePackage(){
+        AccessibilityNodeInfo n=ui.getRootInActiveWindow();
+        return n==null?"":String.valueOf(n.getPackageName());
+    }
+    private AccessibilityNodeInfo root(){
+        AccessibilityNodeInfo n=ui.getRootInActiveWindow();
+        return n!=null&&APP.equals(String.valueOf(n.getPackageName()))?n:null;
+    }
+    private void send(String value){setEditor(value,false);click("Send ↑");}
+    private void setEditor(String value,boolean select){
+        waitFor(()->editable(root())!=null);
+        AccessibilityNodeInfo n=editable(root());
+        if(n==null||n.isPassword())throw new AssertionError();
+        Bundle edit=new Bundle();edit.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,value);
+        if(!n.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,edit))throw new AssertionError();
+        requireEditor(value,false);
+        if(select){
+            n=editable(root());if(n==null)throw new AssertionError();
+            Bundle selection=new Bundle();
+            selection.putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT,ANCHOR);
+            selection.putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT,FOCUS);
+            if(!n.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION,selection))throw new AssertionError();
+            requireEditor(value,true);
+        }
+    }
+    private void requireEditor(String value,boolean selection){
+        waitFor(()->{
+            AccessibilityNodeInfo n=editable(root());
+            return n!=null&&!n.isPassword()&&n.getText()!=null&&value.contentEquals(n.getText())&&
+                (!selection||(n.getTextSelectionStart()==ANCHOR&&n.getTextSelectionEnd()==FOCUS));
+        });
+    }
+    private void await(String label){waitFor(()->find(root(),label)!=null);}
+    private void click(String label){
+        reveal(label);
+        waitFor(()->{
+            for(AccessibilityNodeInfo n=find(root(),label);n!=null;n=n.getParent())
+                if(n.isVisibleToUser()&&n.isEnabled()&&n.isClickable()&&n.performAction(AccessibilityNodeInfo.ACTION_CLICK))return true;
+            return false;
+        });
+    }
+    private void reveal(String label){
+        long deadline=SystemClock.uptimeMillis()+WAIT;
+        int phase=0,attempts=0;
+        while(SystemClock.uptimeMillis()<deadline){
+            AccessibilityNodeInfo r=root();
+            if(find(r,label)!=null)return;
+            AccessibilityNodeInfo s=scrollable(r);
+            if(s!=null&&phase<2){
+                int action=phase==0?AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD:AccessibilityNodeInfo.ACTION_SCROLL_FORWARD;
+                if(!s.performAction(action)||++attempts>=8){phase++;attempts=0;}
+            }
+            SystemClock.sleep(180);
+        }
+        throw new AssertionError();
+    }
+    private static AccessibilityNodeInfo find(AccessibilityNodeInfo n,String label){
+        if(n==null)return null;
+        if(n.isVisibleToUser()&&((n.getText()!=null&&label.contentEquals(n.getText()))||
+            (n.getContentDescription()!=null&&label.contentEquals(n.getContentDescription()))))return n;
+        for(int i=0;i<n.getChildCount();i++){AccessibilityNodeInfo m=find(n.getChild(i),label);if(m!=null)return m;}
+        return null;
+    }
+    private static AccessibilityNodeInfo editable(AccessibilityNodeInfo n){
+        if(n==null)return null;
+        if(n.isVisibleToUser()&&n.isEditable())return n;
+        for(int i=0;i<n.getChildCount();i++){AccessibilityNodeInfo m=editable(n.getChild(i));if(m!=null)return m;}
+        return null;
+    }
+    private static AccessibilityNodeInfo scrollable(AccessibilityNodeInfo n){
+        if(n==null)return null;
+        if(n.isVisibleToUser()&&n.isScrollable())return n;
+        for(int i=0;i<n.getChildCount();i++){AccessibilityNodeInfo m=scrollable(n.getChild(i));if(m!=null)return m;}
+        return null;
+    }
+    private interface Condition{boolean met();}
+    private static void waitFor(Condition condition){
+        long deadline=SystemClock.uptimeMillis()+WAIT;
+        while(SystemClock.uptimeMillis()<deadline){if(condition.met())return;SystemClock.sleep(100);}
+        throw new AssertionError();
+    }
+    private String shell(String command)throws Exception{
+        try(InputStream in=new ParcelFileDescriptor.AutoCloseInputStream(ui.executeShellCommand(command))){
+            ByteArrayOutputStream out=new ByteArrayOutputStream();
+            byte[] buf=new byte[1024];int size;
+            while((size=in.read(buf))!=-1){if(out.size()+size>65536)throw new AssertionError();out.write(buf,0,size);}
+            return new String(out.toByteArray(),StandardCharsets.UTF_8);
+        }
+    }
+    // Android-delivered callbacks, never holding an Activity (or invoking an app test hook).
+    private static final class Probe implements Application.ActivityLifecycleCallbacks{
+        volatile int created,destroyed,stopped,orientation;
+        volatile boolean resumed;
+        private boolean target(Activity a){return MAIN.equals(a.getClass().getName());}
+        public void onActivityCreated(Activity a,Bundle b){if(target(a))created++;}
+        public void onActivityStarted(Activity a){}
+        public void onActivityResumed(Activity a){if(target(a)){orientation=a.getResources().getConfiguration().orientation;resumed=true;}}
+        public void onActivityPaused(Activity a){if(target(a))resumed=false;}
+        public void onActivityStopped(Activity a){if(target(a))stopped++;}
+        public void onActivitySaveInstanceState(Activity a,Bundle b){}
+        public void onActivityDestroyed(Activity a){if(target(a))destroyed++;}
+    }
+}

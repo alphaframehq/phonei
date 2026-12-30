@@ -61,8 +61,8 @@ status=0
 adb shell am instrument -w -r "$TEST" >"$tmp/qa.log" || status=$?
 # Android prints stream results inline or on the line after its result prefix.
 # Permit only exact synthetic marker syntax, never raw logs/accessibility trees.
-pass_marker='PHONEI_STREAM_UI_PASS realTls=true prefixBeforeRelease=true cancelledUpstream=true exactFinalCommit=true freshRequest=true calls=3 tts=NOT_TESTED'
-failure_pattern='^PHONEI_STREAM_UI_FAIL stage=(startup|fixture ready|real gateway setup|gateway launcher|gateway open AI|gateway open credentials|gateway enter endpoint|gateway enter token|gateway save credential|gateway enable live toggle|gateway return chat|review not sent|actual first prefix before release|Stop and fresh stream) type=[A-Za-z][A-Za-z0-9_$]{0,80}$'
+pass_marker='PHONEI_STREAM_UI_PASS realTls=true prefixBeforeRelease=true cancelledUpstream=true exactFinalCommit=true freshRequest=true homeCancelled=true calls=4 tts=NOT_TESTED'
+failure_pattern='^PHONEI_STREAM_UI_FAIL stage=(startup|fixture ready|real gateway setup|gateway launcher|gateway open AI|gateway open credentials|gateway enter endpoint|gateway enter token|gateway save credential|gateway enable live toggle|gateway return chat|review not sent|actual first prefix before release|Stop and fresh stream|Home drops real pending stream) type=[A-Za-z][A-Za-z0-9_$]{0,80}$'
 tr -d '\r' <"$tmp/qa.log" | sed 's/^INSTRUMENTATION_RESULT: stream=//' >"$tmp/normalized.log"
 pass_count=$(grep -Fxc "$pass_marker" "$tmp/normalized.log" || true)
 fail_count=$(grep -Ec "$failure_pattern" "$tmp/normalized.log" || true)

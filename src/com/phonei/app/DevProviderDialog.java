@@ -66,7 +66,7 @@ final class DevProviderDialog implements AutoCloseable {
         test=activity.button(t("Test selected model","चुने मॉडल का परीक्षण"),false,v->requestTest());form.addView(test);
         enable=activity.button(t("Enable reviewed AI chat for this session","इस सेशन में समीक्षा के साथ AI चैट चालू करें"),true,v->enable());form.addView(enable);
         disable=activity.button(t("Disable development AI session","डेवलपमेंट AI सेशन बंद करें"),false,v->{
-            session.disable();activity.clearDevEndpointEvidence();clearDraft();update();status.setText(t("Development AI session disabled.","डेवलपमेंट AI सेशन बंद है।"));
+            disableSession();clearDraft();update();status.setText(t("Development AI session disabled.","डेवलपमेंट AI सेशन बंद है।"));
         });form.addView(disable);
         status=activity.txt(t("No requests sent.","कोई अनुरोध नहीं भेजा गया।"),14,activity.fg);
         status.setTextIsSelectable(false);status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);form.addView(status);
@@ -121,10 +121,15 @@ final class DevProviderDialog implements AutoCloseable {
         if(p!=lastProvider||!Objects.equals(next,current)){
             // Change any destination/provider invalidates previous key, catalog and enabled session.
             DevProviderSession.Review old=session.review();
-            if(old!=null&&!Objects.equals(old.target,next)){session.disable();activity.clearDevEndpointEvidence();}
+            if(old!=null&&!Objects.equals(old.target,next))disableSession();
             clearDraft();current=next;lastProvider=p;
         }
         update();
+    }
+    private void disableSession(){
+        // Remove exact recognized matches while the retiring key can still identify them.
+        activity.redactDevCredentialDraft();
+        session.disable();activity.clearDevEndpointEvidence();
     }
     private void resetTestEvidence(){
         testObserved=MainActivity.EndpointTest.NOT_RUN;
@@ -209,7 +214,12 @@ final class DevProviderDialog implements AutoCloseable {
             if(closed||!target.equals(current)||!Objects.equals(id,selectedModel())||!available())return;
             char[] secret=credential();
             try{
-                if(session.enable(target,id,secret)){activity.noteDevEndpointEvidence(catalogEvidence,catalogState,testObserved);dialog.dismiss();activity.section("ai");}
+                activity.redactDevCredentialDraft();
+                if(session.enable(target,id,secret)){
+                    // A draft entered before enabling this key might now contain a recognized secret.
+                    activity.redactDevCredentialDraft();
+                    activity.noteDevEndpointEvidence(catalogEvidence,catalogState,testObserved);dialog.dismiss();activity.section("ai");
+                }
                 else status.setText(t("Choose a valid model and API key.","मान्य मॉडल और API कुंजी चुनें।"));
             }finally{Arrays.fill(secret,'\0');}
         });

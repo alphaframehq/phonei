@@ -8,7 +8,7 @@ if text.count(anchor)!=1: raise AssertionError('Expected unique safe parser boun
 tail=text[text.index(anchor):]
 success='PHONEI_STREAM_TTS_PASS realTls=true actualEngine=true offlineVoice=true startBeforeTerminal=true doneCallbacks=true stopAcknowledged=true noStaleState=true freshGeneration=true captionExact=true calls=3 acousticOutput=NOT_MEASURED'
 blocked='PHONEI_STREAM_TTS_BLOCKED reason=NO_OFFLINE_VOICE'
-fail='PHONEI_STREAM_TTS_FAIL stage=TTS actual Stop while speaking type=AssertionError'
+fail='PHONEI_STREAM_TTS_FAIL stage=TTS actual Stop while speaking type=AssertionError probe=LIVE_SPEECH'
 cases=[
  ('bare success',success+'\nINSTRUMENTATION_CODE: -1\n',0,True),
  ('inline success','INSTRUMENTATION_RESULT: stream='+success+'\r\nINSTRUMENTATION_CODE: -1\r\n',0,True),
@@ -23,6 +23,8 @@ cases=[
  ('mixed valid fail',success+'\n'+fail+'\nINSTRUMENTATION_CODE: -1\n',0,False),
  ('mixed blocked',success+'\n'+blocked+'\nINSTRUMENTATION_CODE: -1\n',0,False),
  ('unsafe line','PHONEI_STREAM_TTS_FAIL stage=unknown secret value type=AssertionError\nINSTRUMENTATION_CODE: 0\n',0,False),
+ ('unsafe probe',fail.replace('LIVE_SPEECH','unknown secret value')+'\nINSTRUMENTATION_CODE: 0\n',0,False),
+ ('mixed unknown probe',success+'\n'+fail.replace('LIVE_SPEECH','unknown secret value')+'\nINSTRUMENTATION_CODE: -1\n',0,False),
  ('process crash','shortMsg=Process crashed\nINSTRUMENTATION_CODE: 0\n',0,False),
  ('acoustic claim not allowed',success.replace('NOT_MEASURED','VERIFIED')+'\nINSTRUMENTATION_CODE: -1\n',0,False),
 ]

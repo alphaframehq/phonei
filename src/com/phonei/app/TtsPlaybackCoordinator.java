@@ -58,6 +58,12 @@ final class TtsPlaybackCoordinator<G> implements AutoCloseable {
     private G current;
     private long lastGeneration,lastNow=-1,nextOrdinal,dispatchAt,startedAt=-1;
     private int outstandingBytes,totalSegments,totalBytes;
+    // O(1), content-free evidence for the currently admitted generation only.
+    // An actual start and done can both arrive between two owner/UI observations;
+    // never infer a start from speak(), a dispatch, or even an accepted done.
+    private int acceptedStarts,acceptedDones;
+    synchronized int acceptedStarts(){return acceptedStarts;}
+    synchronized int acceptedDones(){return acceptedDones;}
     private State state=State.IDLE;
     private Reason reason=Reason.NONE;
     private Utterance<G> inFlight;
@@ -76,7 +82,7 @@ final class TtsPlaybackCoordinator<G> implements AutoCloseable {
         if(stopRequest!=null)return Start.STOP_PENDING;
         if(active())return Start.BUSY;
         if(!time(nowMs))return Start.INVALID;
-        current=ticket;lastGeneration=generation;nextOrdinal=0;
+        current=ticket;lastGeneration=generation;nextOrdinal=0;acceptedStarts=0;acceptedDones=0;
         totalSegments=0;totalBytes=0;outstandingBytes=0;reason=Reason.NONE;
         if(!explicitlyAuthorized||source!=Source.REVIEWED_ASSISTANT_TEXT){
             state=State.DENIED;reason=Reason.NOT_AUTHORIZED;return Start.DENIED;
@@ -133,11 +139,11 @@ final class TtsPlaybackCoordinator<G> implements AutoCloseable {
     synchronized Callback onStart(String id,long nowMs){
         Callback status=callbackStatus(id,nowMs);if(status!=Callback.ACCEPTED)return status;
         if(startedAt>=0)return Callback.DUPLICATE;
-        startedAt=nowMs;return Callback.ACCEPTED;
+        startedAt=nowMs;acceptedStarts++;return Callback.ACCEPTED;
     }
     synchronized Callback onDone(String id,long nowMs){
         Callback status=callbackStatus(id,nowMs);if(status!=Callback.ACCEPTED)return status;
-        outstandingBytes-=inFlight.utf8Bytes;inFlight=null;startedAt=-1;claimed=false;
+        acceptedDones++;outstandingBytes-=inFlight.utf8Bytes;inFlight=null;startedAt=-1;claimed=false;
         completeIfDrained();return Callback.ACCEPTED;
     }
     /** Also covers an immediate engine.speak() rejection for the exact issued ID. */

@@ -82,7 +82,7 @@ final class HomeScreen {
         // input, text scale, draft and selection (editor scrolls internally).
         a.input.setMaxLines(HomeEntryFlow.editorLines(width,height,scale));
         a.input.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(2000)});
-        a.input.setText(a.draft);a.draft="";composeRow.addView(a.input,inline?new LinearLayout.LayoutParams(0,-2,1):new LinearLayout.LayoutParams(-1,-2));
+        a.input.setText(a.draft);a.restoreComposerSelection();a.draft="";composeRow.addView(a.input,inline?new LinearLayout.LayoutParams(0,-2,1):new LinearLayout.LayoutParams(-1,-2));
         a.voicePreview=a.txt("",14,a.fg);a.voicePreview.setVisibility(View.GONE);
         a.voicePreview.setMaxLines(3);a.voicePreview.setEllipsize(android.text.TextUtils.TruncateAt.END);
         composer.addView(a.voicePreview,new LinearLayout.LayoutParams(-1,-2));

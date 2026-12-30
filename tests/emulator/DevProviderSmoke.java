@@ -43,6 +43,7 @@ public final class DevProviderSmoke extends Instrumentation {
             AccessibilityServiceInfo info=ui.getServiceInfo();
             info.flags|=AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS;
             ui.setServiceInfo(info);
+            if(android.os.Build.VERSION.SDK_INT==26)VerifiedEditor26.enable(ui);
             Context context=getTargetContext();
             if(!APP.equals(context.getPackageName())||!(("1".equals(shell("getprop ro.kernel.qemu").trim()))||
                 "1".equals(shell("getprop ro.boot.qemu").trim())))
@@ -110,11 +111,13 @@ public final class DevProviderSmoke extends Instrumentation {
             // This session was opened from the Chat Connect AI action, not Settings.
             stage="direct AI entry back to chat";tap("Back");await("Send ↑");assertAbsent("AI & language",350);
 
-            stage="local action stays local";
-            setComposer("calculate 4+8");tap("Send ↑");awaitContains("4+8 = 12");assertAbsent("Send to development AI?",350);
-            setComposer("Open calculator");tap("Send ↑");await("Allow once");
-            assertAbsent("Send to development AI?",350);
-            tap("Cancel");await("Send ↑");
+            stage="local arithmetic editor";setComposer("calculate 4+8");
+            stage="local arithmetic submit";tap("Send ↑");
+            stage="local arithmetic result";awaitContains("4+8 = 12");assertAbsent("Send to development AI?",350);
+            stage="native action editor";setComposer("Open calculator");
+            stage="native action submit";tap("Send ↑");
+            stage="native action review";await("Allow once");assertAbsent("Send to development AI?",350);
+            stage="native action cancel";tap("Cancel");await("Send ↑");
 
             stage="actual reviewed prompt and cancel";
             setComposer(DRAFT);tap("Send ↑");
@@ -151,7 +154,7 @@ public final class DevProviderSmoke extends Instrumentation {
             finish(Activity.RESULT_OK,result);
         }catch(Throwable failure){
             // No window dumps, screenshots, credential values, or stack messages.
-            result.putString("stream","PHONEI_DEV_PROVIDER_FAIL stage="+stage+" type="+failure.getClass().getSimpleName()+"\n");
+            result.putString("stream","PHONEI_DEV_PROVIDER_FAIL stage="+stage+" type="+failure.getClass().getSimpleName()+(failure instanceof VerifiedEditor26.Failure?" "+failure.getMessage():"")+"\n");
             finish(Activity.RESULT_CANCELED,result);
         }
     }
@@ -285,6 +288,7 @@ public final class DevProviderSmoke extends Instrumentation {
         if(!password&&(target.getText()==null||!value.contentEquals(target.getText())))throw new AssertionError("Synthetic field changed");
     }
     private void setComposer(String value){
+        if(android.os.Build.VERSION.SDK_INT==26){VerifiedEditor26.set(ui,getTargetContext(),0,value,WAIT);return;}
         long until=SystemClock.uptimeMillis()+WAIT;
         while(SystemClock.uptimeMillis()<until){
             AccessibilityNodeInfo target=firstField(root());

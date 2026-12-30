@@ -22,4 +22,7 @@
     <instrumentation android:name="com.phonei.emulator.PhoneiStreamTtsSmoke"
         android:targetPackage="com.phonei.app.dev"
         android:label="Phonei installed offline streaming TTS QA"/>
+    <instrumentation android:name="com.phonei.emulator.PhoneiCoreLifecycleSmoke"
+        android:targetPackage="com.phonei.app.dev"
+        android:label="Phonei installed core lifecycle QA"/>
 </manifest>

@@ -6,8 +6,11 @@ text=runner.read_text()
 anchor="# Android prints stream results inline"
 if text.count(anchor)!=1:raise AssertionError("Expected unique safe parser boundary")
 tail=text[text.index(anchor):]
-success="PHONEI_STREAM_UI_PASS realTls=true prefixBeforeRelease=true cancelledUpstream=true exactFinalCommit=true freshRequest=true calls=3 tts=NOT_TESTED"
+success="PHONEI_STREAM_UI_PASS realTls=true prefixBeforeRelease=true cancelledUpstream=true exactFinalCommit=true freshRequest=true homeCancelled=true calls=4 tts=NOT_TESTED"
+previous=success.replace(" homeCancelled=true calls=4", " calls=3")
 cases=[
+("old success without lifecycle",previous+"\nINSTRUMENTATION_CODE: -1\n",0,False),
+("home lifecycle failed","PHONEI_STREAM_UI_FAIL stage=Home drops real pending stream type=AssertionError\nINSTRUMENTATION_CODE: 0\n",0,False),
 ("bare success",success+"\nINSTRUMENTATION_CODE: -1\n",0,True),
 ("inline success","INSTRUMENTATION_RESULT: stream="+success+"\r\nINSTRUMENTATION_CODE: -1\r\n",0,True),
 ("separated success","INSTRUMENTATION_RESULT: stream=\n"+success+"\nINSTRUMENTATION_CODE: -1\n",0,True),

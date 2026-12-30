@@ -81,6 +81,7 @@ public class MainActivity extends Activity {
     private final BroadcastReceiver speechScreenOff=new BroadcastReceiver(){
         @Override public void onReceive(Context context,Intent intent){
             if(!Intent.ACTION_SCREEN_OFF.equals(intent.getAction()))return;
+            configTransferAllowed=false;
             boolean active=speech!=null||speechSession.handoffPending()||capturingWake||activeCloud;
             stopSpeech();stopReading();cancelCloud();stopWake();cancelSpeechCapabilityCheck();cancelGatewayStatus();
             if(active)updateState(tr("Stopped","रोक दिया"));
@@ -103,7 +104,13 @@ public class MainActivity extends Activity {
     private boolean containsActiveSecret(String value){
         return gatewaySession.containsActiveBearer(value)||devProviderSession.containsSecret(value);
     }
+    private void observeKnownChatCredentials(){
+        configCredentials.inspect(messages.length(),i->{
+            JSONObject row=messages.optJSONObject(i);return row==null?null:row.optString("text",null);
+        },this::containsActiveSecret);
+    }
     void redactDevCredentialDraft(){
+        observeKnownChatCredentials();
         if(gatewaySession.containsActiveBearer(draft))draft="";
         if(devProviderSession.enabled())draft=devProviderSession.redactDraft(draft);
         if(input!=null){
@@ -119,6 +126,10 @@ public class MainActivity extends Activity {
     AlertDialog activeDialog;
     Dialog menuDrawer;
     String draft="";
+    int restoredSelectionStart=-1,restoredSelectionEnd=-1;
+    private Object historyEra;
+    private boolean configTransferAllowed;
+    private final CoreSessionState.CredentialBoundary configCredentials=new CoreSessionState.CredentialBoundary();
     WorkflowSession workflow;
     WorkflowSession.Checkpoint routineCheckpoint;
     TeachSession teaching;
@@ -276,11 +287,15 @@ public class MainActivity extends Activity {
 
     @Override public void onCreate(Bundle stateBundle){
         super.onCreate(stateBundle);store=new LocalStore(this);uiPack=new UiPack(this,store);PhoneiVoiceService.attachActivity(this);
-        if(store.bool("historyEnabled",false)){
+        historyEra=store.historyEra();
+        boolean retained=restoreConfigTranscript(getLastNonConfigurationInstance());
+        if(!retained&&store.bool("historyEnabled",false)){
             try{ messages=new JSONArray(store.str("currentChat","[]")); }catch(JSONException ignored){}
         }
         if(stateBundle!=null){
             draft=stateBundle.getString("draft","");
+            restoredSelectionStart=stateBundle.getInt("draftAnchor",-1);
+            restoredSelectionEnd=stateBundle.getInt("draftFocus",-1);
             sharedDraft=stateBundle.getBoolean("analysis",false);
             String source = stateBundle.getString("researchSource", "");
             if (sharedDraft && Command.safeWebUrl(source)) researchSource = source;
@@ -294,9 +309,38 @@ public class MainActivity extends Activity {
         if(stateBundle==null)readEntryIntent(getIntent());
         else if(AssistantEntry.isAssist(getIntent()))setIntent(new Intent(Intent.ACTION_MAIN));
         else if(getIntent()!=null&&AssistantSessionGate.DRAFT_ACTION.equals(getIntent().getAction()))setIntent(new Intent(Intent.ACTION_MAIN));
-        if(recovered!=null)append("assistant",tr("Recovered routine. Review or check the previous result before continuing; nothing was replayed.","रूटीन फिर मिली। आगे बढ़ने से पहले चरण या पिछला परिणाम देखें; कुछ दोबारा नहीं चला।"));
+        if(recovered!=null&&!retained)append("assistant",tr("Recovered routine. Review or check the previous result before continuing; nothing was replayed.","रूटीन फिर मिली। आगे बढ़ने से पहले चरण या पिछला परिणाम देखें; कुछ दोबारा नहीं चला।"));
         if(stateBundle!=null&&stateBundle.getBoolean("teachingStopped",false))
             append("assistant",tr("Teaching stopped when Phonei reopened. Unsaved teaching steps were discarded; nothing was replayed.","Phonei फिर खुलने पर सिखाना बंद हुआ। बिना सहेजे चरण हट गए; कुछ दोबारा नहीं चला।"));
+    }
+    // Pending speech, provider work, approvals and operation buffers belong to the outgoing
+    // Activity. Only finalized display messages may cross a foreground configuration change.
+    @Override public Object onRetainNonConfigurationInstance(){
+        observeKnownChatCredentials();
+        boolean eligible=configTransferAllowed&&isChangingConfigurations()&&!isFinishing()
+            &&configCredentials.permitsHandoff()&&store.historyEra()==historyEra;
+        return CoreSessionState.capture(eligible,PhoneiVoiceService.unlocked(this),historyEra,
+            store.bool("historyEnabled",false),messages.length(),historyBoundary.startIndex(messages.length()),new CoreSessionState.Rows(){
+                public String role(int i){JSONObject m=messages.optJSONObject(i);return m==null?null:m.optString("role",null);}
+                public String text(int i){JSONObject m=messages.optJSONObject(i);return m==null?null:m.optString("text",null);}
+            },getTaskId(),SystemClock.elapsedRealtime());
+    }
+    private boolean restoreConfigTranscript(Object retained){
+        if(!(retained instanceof CoreSessionState))return false;
+        CoreSessionState.Transcript chat=((CoreSessionState)retained).take(PhoneiVoiceService.unlocked(this),historyEra,
+            store.bool("historyEnabled",false),getTaskId(),SystemClock.elapsedRealtime());
+        if(chat==null)return false;
+        JSONArray restored=new JSONArray();
+        try{for(int i=0;i<chat.size();i++)restored.put(new JSONObject().put("role",chat.role(i)).put("text",chat.text(i)));}
+        catch(JSONException invalid){return false;}
+        messages=restored;historyBoundary.beginAfter(chat.privatePrefix);return true;
+    }
+    void restoreComposerSelection(){
+        if(restoredSelectionStart>=0&&restoredSelectionEnd>=0){
+            CharSequence value=input.getText();
+            input.setSelection(CoreSessionState.caret(value,restoredSelectionStart),CoreSessionState.caret(value,restoredSelectionEnd));
+        }
+        restoredSelectionStart=restoredSelectionEnd=-1;
     }
     @Override protected void onNewIntent(Intent incoming){
         super.onNewIntent(incoming);setIntent(incoming);readEntryIntent(incoming);
@@ -350,16 +394,20 @@ public class MainActivity extends Activity {
         redactDevCredentialDraft(); // before Android or our Bundle can snapshot the composer
         super.onSaveInstanceState(stateBundle);
         stateBundle.putString("draft",teaching==null?(page.equals("home")&&input!=null?input.getText().toString():draft):"");
+        if(teaching==null&&page.equals("home")&&input!=null){
+            stateBundle.putInt("draftAnchor",input.getSelectionStart());stateBundle.putInt("draftFocus",input.getSelectionEnd());
+        }
         stateBundle.putBoolean("analysis",teaching==null&&sharedDraft);stateBundle.putString("researchSource",teaching==null?researchSource:"");stateBundle.putString("page",page);stateBundle.putStringArrayList("pageTrail",navigation.snapshot());
         // Routine authorization is never saved in UI state; LocalStore keeps only the recovery marker.
         // Teaching steps and pending handoff are memory-only until explicit save.
         stateBundle.putBoolean("teachingStopped",teaching!=null);
     }
-    @Override protected void onResume(){super.onResume();foreground=true;registerSpeechScreenOff();
+    @Override protected void onResume(){super.onResume();foreground=true;configTransferAllowed=true;registerSpeechScreenOff();
         if(page.equals("home"))updateState(sharedDraft ? analysisStatus() : modeStatus());
         else refreshConnectionStatus();
     }
     @Override protected void onPause(){
+        if(!isChangingConfigurations())configTransferAllowed=false;
         redactDevCredentialDraft(); // while the active key is still available for inspection
         cancelGatewayStatus();closeDevProviderDialog();devProviderSession.disable();clearDevEndpointEvidence();
         foreground=false;stopSpeech();stopReading();stopWake();cancelPack();cancelReader();unregisterSpeechScreenOff();cancelSpeechCapabilityCheck();
@@ -367,6 +415,10 @@ public class MainActivity extends Activity {
         if(menuDrawer!=null){menuDrawer.dismiss();menuDrawer=null;}
         // A cloud response may finish after leaving the screen. Cancel and ignore it.
         cancelCloud();persist();super.onPause();
+    }
+    @Override protected void onStop(){
+        if(!isChangingConfigurations())configTransferAllowed=false;
+        super.onStop();
     }
     @Override protected void onDestroy(){redactDevCredentialDraft();cancelGatewayStatus();closeDevProviderDialog();devProviderSession.close();gatewayStatusClient.close();unregisterSpeechScreenOff();cancelSpeechCapabilityCheck();if(streamedReplies!=null)streamedReplies.close();if(streamTts!=null)streamTts.close();cloud.close();reader.close();personalWake.close();stopSpeech();if(tts!=null)tts.shutdown();super.onDestroy();}
     @Override public void onBackPressed(){
@@ -469,7 +521,7 @@ public class MainActivity extends Activity {
         return eligible;
     }
     void persist(){
-        if(store.bool("historyEnabled",false))store.set("currentChat",historyForStorage().toString());
+        if(store.bool("historyEnabled",false))store.saveCurrentChat(historyEra,historyForStorage());
     }
     private void privacyChangeFailed(){
         Toast.makeText(this,tr("Could not confirm local data change. Try again or clear app storage.","लोकल डेटा बदलाव की पुष्टि नहीं हुई। फिर कोशिश करें या ऐप स्टोरेज मिटाएँ।"),Toast.LENGTH_LONG).show();
@@ -495,7 +547,7 @@ public class MainActivity extends Activity {
         finishNewChat();
     }
     private void finishNewChat(){
-        store.saveChat(historyForStorage());
+        store.saveChat(historyEra,historyForStorage());
         messages=new JSONArray();historyBoundary.reset();persist();draft="";sharedDraft=false;researchSource="";go("home");
     }
     AlertDialog.Builder dialogBuilder(){return new AlertDialog.Builder(this,design.dark?AlertDialog.THEME_DEVICE_DEFAULT_DARK:AlertDialog.THEME_DEVICE_DEFAULT_LIGHT);}
@@ -799,7 +851,7 @@ public class MainActivity extends Activity {
             role="assistant";message=tr("Private content blocked.","निजी सामग्री रोकी गई।");
         }
         try{
-            if(messages.length()>=80){JSONArray next=new JSONArray();for(int i=2;i<messages.length();i++)next.put(messages.opt(i));messages=next;historyBoundary.removedPrefix(2);}
+            if(messages.length()>=CoreSessionState.MAX_MESSAGES){JSONArray next=new JSONArray();for(int i=2;i<messages.length();i++)next.put(messages.opt(i));messages=next;historyBoundary.removedPrefix(2);}
             messages.put(new JSONObject().put("role",role).put("text",message));
         }catch(JSONException ignored){}
         persist();
@@ -975,8 +1027,9 @@ public class MainActivity extends Activity {
         }
         activeCloud=true;send.setText(tr("Stop","रोकें"));updateState(tr("Thinking…","सोच रहा है…"));
         boolean started=devProviderSession.send(review,prompt,role,(pageResult,answer,error)->{
+            if(!activeCloud||!devProviderSession.stillCurrent(review))return;
+            if(!streamScreenInteractive()||!routineForeground()){cancelCloud();return;}
             activeCloud=false;
-            if(!foreground||!page.equals("home")||!devProviderSession.stillCurrent(review))return;
             send.setText(tr("Send ↑","भेजें ↑"));updateState(modeStatus());
             if(error!=null)append("assistant",safety("Development AI request failed. No automatic retry or fallback.","डेवलपमेंट AI अनुरोध विफल। स्वतः दोबारा प्रयास या फ़ॉलबैक नहीं।")+"\n"+error);
             else append("assistant",safety("Development AI response (untrusted):","डेवलपमेंट AI उत्तर (अविश्वसनीय):")+"\n"+answer);
@@ -997,9 +1050,10 @@ public class MainActivity extends Activity {
         String server=review.origin;
         activeCloud=true;send.setText(tr("Stop","रोकें"));updateState(tr("Thinking…","सोच रहा है…"));
         cloud.ask(server,gatewaySession.tokenFor(server),review.operation,prompt,review.language,(answer,ok,httpStatus)->{
-            activeCloud=false;
-            if(!foreground||!page.equals("home")||gatewayRevision!=review.revision||
+            if(!activeCloud||gatewayRevision!=review.revision||
                 !GatewaySession.sameOrigin(server,store.str("server","")))return;
+            if(!streamScreenInteractive()||!routineForeground()){cancelCloud();return;}
+            activeCloud=false;
             if(httpStatus==401)recordGatewayRejection(server,review.revision);
             send.setText(tr("Send ↑","भेजें ↑"));updateState(modeStatus());
             if(containsActiveSecret(answer)){append("assistant",tr("Private content blocked.","निजी सामग्री रोकी गई।"));return;}
@@ -1454,6 +1508,7 @@ public class MainActivity extends Activity {
             if(key.equals("historyEnabled")||key.equals("personalize")){
                 if(key.equals("historyEnabled"))historyBoundary.beginAfter(messages.length());
                 if(!store.setPrivacyEnabled(key,on))privacyChangeFailed();
+                if(key.equals("historyEnabled"))historyEra=store.historyEra();
                 // Render actual fail-closed local state. Never persist the pre-opt-in visible chat.
                 section(page);
             }else store.set(key,on);
@@ -1573,7 +1628,7 @@ public class MainActivity extends Activity {
                         Toast.makeText(this,tr("Android app settings could not be opened.","Android ऐप सेटिंग्स नहीं खुल सकीं।"),Toast.LENGTH_SHORT).show();
                     }
                 });
-                row(tr("Clear saved chats","सहेजी गई चैट मिटाएँ"),tr("Also clears current conversation","वर्तमान चैट भी मिटेगी"),()->dialogBuilder().setTitle(tr("Clear saved chats?","सहेजी गई चैट मिटाएँ?")).setNegativeButton(tr("Cancel","रद्द"),null).setPositiveButton(tr("Clear","मिटाएँ"),(d,w)->{boolean cleared=store.clearHistory();messages=new JSONArray();historyBoundary.reset();if(!cleared)privacyChangeFailed();}).show());
+                row(tr("Clear saved chats","सहेजी गई चैट मिटाएँ"),tr("Also clears current conversation","वर्तमान चैट भी मिटेगी"),()->dialogBuilder().setTitle(tr("Clear saved chats?","सहेजी गई चैट मिटाएँ?")).setNegativeButton(tr("Cancel","रद्द"),null).setPositiveButton(tr("Clear","मिटाएँ"),(d,w)->{boolean cleared=store.clearHistory();historyEra=store.historyEra();messages=new JSONArray();historyBoundary.reset();if(!cleared)privacyChangeFailed();}).show());
                 label(content,tr("No accessibility access, contact database access, automatic telemetry or notification reading in this build. AI text is sent only after confirmation.","इस बिल्ड में एक्सेसिबिलिटी, संपर्क डेटाबेस, टेलीमेट्री या नोटिफिकेशन पढ़ना नहीं है। AI टेक्स्ट पुष्टि के बाद ही भेजा जाता है।"),14,muted);
                 break;
             default:
@@ -2179,7 +2234,7 @@ public class MainActivity extends Activity {
                 JSONObject first=chat.optJSONObject(0);String title=first==null?tr("Conversation","चैट"):first.optString("text");
                 if(title.length()>70)title=title.substring(0,70)+"…";
                 row(title,chat.length()+tr(" messages"," संदेश"),()->{
-                    store.saveChat(historyForStorage());
+                    store.saveChat(historyEra,historyForStorage());
                     messages=chat;historyBoundary.reset();persist();go("home");
                 });
             }

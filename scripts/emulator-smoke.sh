@@ -25,10 +25,10 @@ if [ "${1:-}" = "--build-only" ]; then
     echo "App and emulator test packages verified."
     exit 0
 fi
-case "${ANDROID_SERIAL:-}" in
-    emulator-*) ;;
-    *) echo "Set ANDROID_SERIAL to an Android emulator, for example emulator-5554." >&2; exit 1 ;;
-esac
+if [[ ! "${ANDROID_SERIAL:-}" =~ ^emulator-[0-9]+$ ]]; then
+    echo "Set ANDROID_SERIAL to an Android emulator, for example emulator-5554." >&2
+    exit 1
+fi
 adb wait-for-device
 api=$(adb shell getprop ro.build.version.sdk | tr -d '\r')
 full_api=$(adb shell getprop ro.build.version.sdk_full | tr -d '\r')
@@ -48,7 +48,7 @@ case "$expected_api" in
         fi
         ;;
 esac
-if [[ "${1:-}" = "--live-voice-only" || "${1:-}" = "--installed-stream-only" || "${1:-}" = "--routine-storage-only" || "${1:-}" = "--installed-tts-only" ]]; then
+if [[ "${1:-}" = "--live-voice-only" || "${1:-}" = "--installed-stream-only" || "${1:-}" = "--routine-storage-only" || "${1:-}" = "--installed-tts-only" || "${1:-}" = "--core-lifecycle-only" ]]; then
     if [[ "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" != 1 &&
           "$(adb shell getprop ro.boot.qemu | tr -d '\r')" != 1 ]]; then
         echo "Refusing installed synthetic QA on a non-emulator." >&2; exit 1
@@ -57,9 +57,16 @@ fi
 if [[ "${1:-}" = "--installed-tts-only" && "$api" != 36 ]]; then
     echo "Installed streaming TTS QA requires API36." >&2; exit 1
 fi
+if [[ "${1:-}" = "--core-lifecycle-only" && ( "$api" != 36 || "${PHONEI_CORE_LIFECYCLE_QA:-false}" != true ) ]]; then
+    echo "Core lifecycle QA requires a disposable API36 emulator and PHONEI_CORE_LIFECYCLE_QA=true." >&2; exit 1
+fi
 adb install -r build/play.apk
 adb shell pm clear com.phonei.app.dev
 adb install -r -t "$out/test.apk"
+if [ "${1:-}" = "--core-lifecycle-only" ]; then
+    bash scripts/core-lifecycle-qa.sh --disposable-emulator
+    exit 0
+fi
 if [ "${1:-}" = "--routine-storage-only" ]; then
     # This runner requires a dedicated QEMU debug package and clears every
     # synthetic profile; no alarm/device action/notification execute path.

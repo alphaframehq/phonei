@@ -38,7 +38,16 @@ final class LocalStore {
             try{return prefs.getString(k,d);}catch(ClassCastException invalid){return d;}
         }
     }
-    boolean setPrivacyEnabled(String key,boolean enabled){return PRIVACY.setEnabled(privacyStorage,key,enabled);}
+    // Invalidates old in-process display handoffs even when consent toggles off and back on.
+    // It contains no chat, is never persisted, and is shared by stores in this process only.
+    private static Object historyEra=new Object();
+    Object historyEra(){synchronized(PRIVACY){return historyEra;}}
+    boolean setPrivacyEnabled(String key,boolean enabled){
+        synchronized(PRIVACY){
+            if("historyEnabled".equals(key))historyEra=new Object();
+            return PRIVACY.setEnabled(privacyStorage,key,enabled);
+        }
+    }
     void set(String k,boolean b){
         if(PrivacyPreferencePolicy.protectedToggle(k))setPrivacyEnabled(k,b);
         else prefs.edit().putBoolean(k,b).apply();
@@ -413,9 +422,14 @@ final class LocalStore {
         return saved;
     }
     JSONArray history(){if(!bool("historyEnabled",false))return new JSONArray();try{return new JSONArray(str("history","[]"));}catch(JSONException ex){return new JSONArray();}}
-    void saveChat(JSONArray messages){
+    void saveCurrentChat(Object ownerEra,JSONArray messages){
         synchronized(PRIVACY){
-            if(!bool("historyEnabled",false)||messages.length()==0)return;
+            if(ownerEra==historyEra&&bool("historyEnabled",false))set("currentChat",messages.toString());
+        }
+    }
+    void saveChat(Object ownerEra,JSONArray messages){
+        synchronized(PRIVACY){
+            if(ownerEra!=historyEra||!bool("historyEnabled",false)||messages.length()==0)return;
             JSONArray old=history(), next=new JSONArray();
             // Private storage, max ten chats; no upload or backup.
             next.put(messages);
@@ -423,5 +437,5 @@ final class LocalStore {
             set("history",next.toString());
         }
     }
-    boolean clearHistory(){return PRIVACY.clear(privacyStorage,PrivacyPreferencePolicy.HISTORY);}
+    boolean clearHistory(){synchronized(PRIVACY){historyEra=new Object();return PRIVACY.clear(privacyStorage,PrivacyPreferencePolicy.HISTORY);}}
 }

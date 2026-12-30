@@ -234,7 +234,7 @@ jobs:
           profile: pixel_6
           disable-animations: true
           enable-hw-keyboard: true
-          script: env PHONEI_EXPECTED_EMULATOR_API=36 bash scripts/emulator-smoke.sh --routine-storage-only
+          script: env PHONEI_EXPECTED_EMULATOR_API=36 bash -e -c 'bash scripts/emulator-smoke.sh --routine-storage-only; PHONEI_CORE_LIFECYCLE_QA=true bash scripts/emulator-smoke.sh --core-lifecycle-only'
   android-live-stream:
     if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/phonei/next-batch') || (github.event_name == 'workflow_dispatch' && inputs.live_stream_ui) }}
     name: Installed real TLS streaming UI (API 36, synthetic gateway)

@@ -20,7 +20,7 @@ public final class PhoneiSmoke extends Instrumentation {
     private static final String SETTINGS = "com.android.settings";
     private static final long UI_TIMEOUT_MS = 16000;
     private UiAutomation ui;
-    private int passed;
+    private int passed, editorAttempt;
 
     @Override public void onCreate(Bundle arguments) {
         super.onCreate(arguments);
@@ -31,6 +31,7 @@ public final class PhoneiSmoke extends Instrumentation {
         Bundle result = new Bundle();
         try {
             ui = getUiAutomation();
+            if(android.os.Build.VERSION.SDK_INT==26)VerifiedEditor26.enable(ui);
             launch(null);
             verifyNavigation();
             verifyLanguagePhrases();
@@ -40,7 +41,8 @@ public final class PhoneiSmoke extends Instrumentation {
             finish(Activity.RESULT_OK, result);
         } catch (Throwable error) {
             android.util.Log.e("PhoneiSmoke", "Emulator assertion failed", error);
-            report(result, "PHONEI_SMOKE_FAIL " + error + "\nVisible UI: " + visibleLabels());
+            if(android.os.Build.VERSION.SDK_INT==26)report(result,"PHONEI_SMOKE_FAIL case="+(passed+1)+" edit="+editorAttempt+" "+error);
+            else report(result, "PHONEI_SMOKE_FAIL " + error + "\nVisible UI: " + visibleLabels());
             finish(Activity.RESULT_CANCELED, result);
         }
     }
@@ -656,6 +658,10 @@ public final class PhoneiSmoke extends Instrumentation {
     }
 
     private void setField(int index, String value) {
+        if(android.os.Build.VERSION.SDK_INT==26){
+            editorAttempt++;
+            VerifiedEditor26.set(ui,getTargetContext(),index,value,UI_TIMEOUT_MS);return;
+        }
         long until = SystemClock.uptimeMillis() + UI_TIMEOUT_MS;
         while (SystemClock.uptimeMillis() < until) {
             List<AccessibilityNodeInfo> fields = new ArrayList<>();
