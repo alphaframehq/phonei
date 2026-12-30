@@ -51,6 +51,9 @@ build_unsigned() {
 }
 build_unsigned 4
 build_unsigned 5
+python3 scripts/build-play-bundle.py --apk "$work/output-4/play-unsigned.apk" \
+    --aapt2 "$tools/aapt2" --bundletool "${PHONEI_BUNDLETOOL:?Set the verified bundletool path}" \
+    --out "$work/play-evidence.aab"
 
 mkdir "$work/classes" "$work/dex"
 javac -encoding UTF-8 -source 8 -target 8 -classpath "$platform" \
