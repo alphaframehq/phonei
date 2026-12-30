@@ -1,0 +1,63 @@
+name: Phonei local Android test APK
+
+on:
+  push:
+    branches: ['work/phonei-local-test']
+    paths: ['.github/workflows/local-test-apk.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  local-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+        with:
+          packages: 'platforms;android-36 build-tools;36.0.0'
+      - name: Build a side-by-side Android test package
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = d4d6a5bb274d781cc881291e78225925781f6bde
+          work=$(mktemp -d "$RUNNER_TEMP/phonei-local.XXXXXX")
+          trap 'rm -rf -- "$work"' EXIT
+          git archive HEAD | tar -x -C "$work"
+          cd "$work"
+          python3 - <<'PY'
+          from pathlib import Path
+          script = Path("build.sh")
+          data = script.read_text()
+          for old, new in (
+              ("id=com.phonei.app.dev", "id=com.phonei.app.localqa"),
+              ("id=com.phonei.app.direct.dev", "id=com.phonei.app.direct.localqa"),
+          ):
+              if data.count(old) != 1:
+                  raise SystemExit("Expected exact development application ID")
+              data = data.replace(old, new)
+          script.write_text(data)
+          PY
+          bash build.sh
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          "$tools/apksigner" verify --verbose build/play.apk
+          "$tools/aapt" dump badging build/play.apk | grep -E "^package: name='com\.phonei\.app\.localqa' "
+          deliver="$RUNNER_TEMP/phonei-local-delivery"
+          mkdir -p "$deliver"
+          file=Phonei-Local-Test-d4d6a5b.apk
+          cp build/play.apk "$deliver/$file"
+          (cd "$deliver" && sha256sum "$file")
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Phonei-Local-Test-d4d6a5b
+          path: ${{ runner.temp }}/phonei-local-delivery/Phonei-Local-Test-d4d6a5b.apk
+          if-no-files-found: error
+          retention-days: 7
