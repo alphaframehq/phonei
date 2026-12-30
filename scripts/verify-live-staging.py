@@ -14,11 +14,15 @@ TOKEN = re.compile(r"[A-Za-z0-9._~-]{16,512}")
 
 
 def stage_origin(value):
-    url = urlsplit(value)
+    try:
+        url = urlsplit(value)
+        port = url.port or 443
+    except ValueError:
+        raise ValueError("Configure an approved HTTPS gateway origin.") from None
     if (url.scheme != "https" or not url.hostname or url.username is not None or url.password is not None
             or url.path not in ("", "/") or url.query or url.fragment):
         raise ValueError("Configure an approved HTTPS gateway origin.")
-    return url.hostname, url.port or 443
+    return url.hostname, port
 
 
 def exchange(origin, method, path, token=None, payload=None):

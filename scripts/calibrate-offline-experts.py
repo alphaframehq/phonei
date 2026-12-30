@@ -53,7 +53,9 @@ def supports_raising_threshold(scores):
 
 
 def calibrate(data):
-    if not isinstance(data, dict) or set(data) != {"schema", "train", "holdout"} or data["schema"] != 1:
+    if not isinstance(data, dict) or set(data) != {"schema", "train", "holdout"}:
+        raise ValueError("Invalid feedback format")
+    if type(data["schema"]) is not int or data["schema"] != 1:
         raise ValueError("Invalid feedback format")
     train, holdout = data["train"], data["holdout"]
     if (not isinstance(train, dict) or not isinstance(holdout, dict) or set(train) != set(holdout)
